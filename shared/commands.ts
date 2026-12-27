@@ -160,10 +160,10 @@ const rules: Rule[] = [
   [new RegExp(`^(?:cual es el )?estado de (${longestFirst(AGENT_ALIASES)})$`), (m) => cmd('agent_info', { agent: AGENT_ALIASES[fold(m[1])], what: 'estado' })],
 ]
 
+/** What follows is typed as it is. */
+const TYPED = /^[\s¿¡]*(?:(?:por favor|oye|vale|puedes|quiero que)[, ]+)?teclea\s+/i
+
 export function parseCommand(input: string, customApps: string[] = [], routines: string[] = []): Command | null {
-  // What is going to be typed goes as it is, also how it ends.
-  const typed = /^[\s¿¡]*(?:(?:por favor|oye|vale|puedes|quiero que)[, ]+)?teclea\s+([\s\S]+)$/i.exec(input.normalize('NFC'))?.[1].replace(/[, ]+por favor[\s.!]*$/i, '').trim()
-  if (typed) return cmd('pc_act', { action: 'escribir', target: typed })
   const text = input
     .normalize('NFC')
     .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
@@ -173,6 +173,9 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
   // The name of a routine is an order by itself: «buenos días».
   const routine = routines.find((name) => fold(name) === folded)
   if (routine) return cmd('run_routine', { name: routine })
+  // Also how it ends.
+  const typed = TYPED.test(input) && input.normalize('NFC').replace(TYPED, '').replace(/[, ]+por favor[\s.!]*$/i, '').trim()
+  if (typed) return cmd('pc_act', { action: 'escribir', target: typed })
   const app = /^abre (?:el |la |los |las )?(.+)$/.exec(folded)?.[1]
   const custom = app && customApps.find((name) => fold(name) === app)
   if (custom) return cmd('open_app', { name: custom })
@@ -201,7 +204,7 @@ const SPOKEN = [
  */
 export function repair(heard: string): string {
   // Whisper ends each phrase with a full stop that nobody has said, and this would be typed.
-  if (/^\W*teclea\s/i.test(heard)) return heard.replace(/(?<!\.)\.$/, '')
+  if (TYPED.test(heard)) return heard.replace(/(?<!\.)\.$/, '')
   // «no minimices la ventana» sounds almost like its opposite.
   if (parseCommand(heard) || /\b(?:no|nunca|jamas)\b/.test(fold(heard))) return heard
   const bare = (t: string) => fold(t).replace(/[^a-z]/g, '').replace(/v/g, 'b')

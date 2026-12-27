@@ -32,6 +32,7 @@ export const host = {
   /** Only the agent that answers as the brain. */
   cancelChat: () => invoke<void>('cancel_chat'),
   /** Why the last order to turn the computer off was not obeyed, once. */
+  /** Answers when the action that is waiting has finished, or will not happen. */
   powerFailure: () => invoke<string | null>('power_failure').then((e) => e && fromNative(e)),
   allowEdits: (on: boolean) => invoke<void>('allow_edits', { on }),
   /** Open with the user's session. */
@@ -88,7 +89,7 @@ export async function connect(onEvent: (e: MainEvent) => void, onClose: () => vo
   const token = await host.token()
   const ws = new WebSocket(URL)
   await new Promise<void>((resolve, reject) => {
-    ws.onopen = () => ws.send(token)
+    ws.onopen = () => (wanted() ? ws.send(token) : ws.close()) // the core serves only the last one to arrive
     ws.onclose = (e) => reject(new Error(e.code === 4001 ? t`El contenedor tiene otra clave de acceso. Pulsa «Reintentar» para recrearlo.` : t`Sin conexión con la infraestructura.`))
     ws.onmessage = () => resolve()
   })

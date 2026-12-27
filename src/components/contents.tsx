@@ -41,14 +41,21 @@ export function useLoad<T>(work: () => Promise<T>, deps: unknown[], every = 0): 
   const [problem, setProblem] = useState('')
   const online = useApp((s) => s.infra.state === 'online')
   const last = useRef(0)
+  const busy = useRef(false)
   // An answer that arrives after a later one, or once nobody is looking, is old.
   const load = useCallback(() => {
     const mine = ++last.current
-    void work().then((d) => mine === last.current && (setData(d), setProblem('')), (e) => mine === last.current && setProblem(errorText(e)))
+    busy.current = true
+    const answer = (show: () => void) => {
+      if (mine !== last.current) return
+      busy.current = false
+      show()
+    }
+    void work().then((d) => answer(() => (setData(d), setProblem(''))), (e) => answer(() => setProblem(errorText(e))))
   }, deps)
   useEffect(() => {
     load()
-    const timer = every ? setInterval(load, every) : 0
+    const timer = every ? setInterval(() => busy.current || load(), every) : 0 // or a slow answer would always be old
     return () => (clearInterval(timer), void last.current++)
   }, [load, online, every])
   return [data, load, data !== null && !problem ? null : <Waiting problem={problem} retry={load} />]

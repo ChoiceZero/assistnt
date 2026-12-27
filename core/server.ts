@@ -250,12 +250,13 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     'models:list': async () => [...(await brains()), ...speech.list()],
     'models:remove': async (kind, id) => {
       if (kind !== 'ia') return speech.remove(text(id, 200))
+      const url = baseUrl('ollama') // the one that is asked, though the setting changes meanwhile
       const m = (await brains()).find((m) => m.removable && m.id === id)
       if (!m) throw new Error(t`Dato no válido`)
       // Asked again: another one may have been chosen while the engines were answering.
       const now = brain('ollama').model
       if (settings.ai.provider === 'ollama' && [now, `${now}:latest`].includes(m.id)) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
-      await removeModel(baseUrl('ollama'), m.id)
+      await removeModel(url, m.id)
     },
     'speech:pull': (id) => {
       const file = key(id, SPEECH)

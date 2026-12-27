@@ -8,11 +8,7 @@ export function counting(action: string, said = ''): void {
   clearTimeout(timer)
   set({ countdown: action === 'cancelar' ? '' : said })
   if (action === 'cancelar') return
-  // The native side waits 15 seconds. If this still runs afterwards, the computer may have refused.
-  // shortcut: a refusal that takes longer, like a password asked by the system, goes unsaid; send it from the native side if it matters
-  timer = window.setTimeout(() => {
-    set({ countdown: '' })
-    // Loaded then: from the start, each would need the other to begin.
-    void host.powerFailure().then(async (why) => why && (await import('./jarvis')).fail(why)).catch(() => {})
-  }, 18_000)
+  timer = window.setTimeout(() => set({ countdown: '' }), 15_000) // what the native side waits
+  // Loaded then: from the start, each would need the other to begin.
+  void host.powerFailure().then(async (why) => why && (await import('./jarvis')).fail(why)).catch(() => {})
 }

@@ -76,11 +76,27 @@ export class Threads {
 
   /** From a backup. The ones that are already here, even if they have gone on, stay as they are. Returns how many are new. */
   restore(found: Omit<Thread, 'id' | 'kept'>[]): number {
+    // Message by message, as a tree: comparing each one with all the others would take seconds.
+    interface Step { next: Map<string, Step>; end?: boolean }
+    const root: Step = { next: new Map() }
+    const key = (m: Turn) => `${m.role} ${m.content}`
+    for (const { messages } of this.all) {
+      let at = root
+      for (const m of messages) {
+        if (!at.next.has(key(m))) at.next.set(key(m), { next: new Map() })
+        at = at.next.get(key(m))!
+      }
+      if (at !== root) at.end = true
+    }
     // The same one, or one that is the beginning of the other.
-    const known = (x: { messages: Turn[] }) => this.all.some((y) => {
-      const [short, long] = x.messages.length < y.messages.length ? [x.messages, y.messages] : [y.messages, x.messages]
-      return short.every((m, i) => m.role === long[i].role && m.content === long[i].content)
-    })
+    const known = (x: { messages: Turn[] }) => {
+      let at: Step | undefined = root
+      for (const m of x.messages) {
+        at = at.next.get(key(m))
+        if (!at || at.end) return !!at
+      }
+      return true
+    }
     const next = Math.max(0, ...this.all.map((x) => x.id)) + 1
     const fresh = found.filter((x) => !known(x)).map((x, i) => ({ ...x, id: next + i, kept: true }))
     for (const x of fresh) this.store.saveThread(x)

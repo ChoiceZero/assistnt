@@ -117,6 +117,8 @@ it('prepara el texto para leerlo en voz alta', () => {
   expect(sentences('['.repeat(200_000))).toEqual([])
   expect(performance.now() - began).toBeLessThan(1000) // it took minutes
   expect(repair('Teclea hola.')).toBe('Teclea hola') // the full stop is Whisper's
+  expect(repair('Por favor, teclea hola.')).toBe('Por favor, teclea hola')
+  expect(parseCommand('teclea buenos días', [], ['Teclea buenos días'])).toMatchObject({ tool: 'run_routine' })
   const long = sentences('palabra '.repeat(400))
   expect(long.every((s) => s.length <= 1000 && /^palabra.*palabra$/.test(s))).toBe(true)
   expect(long.join(' ')).toBe('palabra '.repeat(400).trim())

@@ -239,7 +239,7 @@ export class Routines {
         this.mail.set(r.id, newest)
         if (before !== undefined && newest > before) this.push(r.id, turn)
       } catch (e) {
-        this.d.log(`Rutina «${r.name}»: ${(e as Error).message}`)
+        this.d.log(`Rutina ${r.id}: ${(e as Error).message}`) // not its name: erasing the data does not reach the log
       }
     }
   }

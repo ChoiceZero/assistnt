@@ -21,7 +21,7 @@ use std::{
     ffi::OsStr,
     fs,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, mpsc::{Receiver, channel}},
     time::Duration,
 };
 use tauri::{Manager, State, ipc::Channel};
@@ -56,14 +56,15 @@ struct Host {
 /// How long the answer has to be heard, and the user to change their mind.
 const WAIT: Duration = Duration::from_secs(15);
 #[derive(Default)]
-struct Countdown { turn: u64, on: bool, failed: Option<String> }
+struct Countdown { turn: u64, on: bool, outcome: Option<Receiver<Option<String>>> }
 impl Countdown {
-    /// The last order replaces the previous one.
-    fn start(this: &Arc<Mutex<Self>>, wait: Duration, go: impl FnOnce() + Send + 'static) {
+    /// The last order replaces the previous one. Each has its own outcome: why it failed, if it did, or nothing at all if it was not carried out.
+    fn start(this: &Arc<Mutex<Self>>, wait: Duration, go: impl FnOnce() -> Option<String> + Send + 'static) {
         let mut now = this.lock().unwrap();
         now.turn += 1;
         now.on = true;
-        now.failed = None;
+        let (tell, outcome) = channel();
+        now.outcome = Some(outcome);
         let (turn, this) = (now.turn, this.clone());
         std::thread::spawn(move || {
             std::thread::sleep(wait);
@@ -71,7 +72,7 @@ impl Countdown {
             if now.on && now.turn == turn {
                 now.on = false;
                 drop(now);
-                go();
+                let _ = tell.send(go());
             }
         });
     }
@@ -141,12 +142,7 @@ impl Host {
         };
         power::check(action)?;
         let action = action.to_string();
-        let countdown = self.countdown.clone();
-        // The window asks for the reason a moment later, if it is still there.
-        Countdown::start(&self.countdown, WAIT, move || {
-            let failed = power::act(&action).err();
-            countdown.lock().unwrap().failed = failed;
-        });
+        Countdown::start(&self.countdown, WAIT, move || power::act(&action).err());
         Ok(said.into())
     }
 
@@ -242,9 +238,13 @@ fn cancel_agents(host: State<Host>) {
 fn cancel_chat(host: State<Host>) {
     host.chat.all();
 }
+/// Waits for the last order to finish, however long the computer takes to answer.
 #[tauri::command]
-fn power_failure(host: State<Host>) -> Option<String> {
-    host.countdown.lock().unwrap().failed.take()
+async fn power_failure(app: tauri::AppHandle) -> Res<Option<String>> {
+    work(app, |h| {
+        let outcome = h.countdown.lock().unwrap().outcome.take();
+        Ok(outcome.and_then(|o| o.recv().ok().flatten()))
+    }).await
 }
 #[tauri::command]
 fn allow_edits(host: State<Host>, on: bool) -> Res<()> {
@@ -292,13 +292,18 @@ async fn set_secret(app: tauri::AppHandle, provider: String, host: String, value
         return Err("Dato no válido.".into());
     }
     work(app, move |h| {
+        let known = h.config().secrets.contains(&provider);
         secrets::set(&provider, (!value.trim().is_empty()).then(|| secrets::Secret { host, value: value.trim().into() }))?;
-        h.change(|c| {
+        let noted = h.change(|c| {
             c.secrets.retain(|s| *s != provider);
             if !value.trim().is_empty() {
-                c.secrets.push(provider);
+                c.secrets.push(provider.clone());
             }
-        })?;
+        });
+        if noted.is_err() && !known {
+            let _ = secrets::set(&provider, None); // nobody would find it to erase it
+        }
+        noted?;
         h.sync()
     }).await
 }
@@ -508,12 +513,16 @@ mod tests {
     #[test]
     fn se_puede_cancelar_antes_de_apagar() {
         let (countdown, off) = (Arc::new(Mutex::new(Countdown::default())), Arc::new(Mutex::new(Vec::new())));
-        let order = |name: &'static str| { let off = off.clone(); Countdown::start(&countdown, Duration::from_millis(100), move || off.lock().unwrap().push(name)) };
-        order("cancelada");
+        let order = |name: &'static str| {
+            let off = off.clone();
+            Countdown::start(&countdown, Duration::from_millis(100), move || { off.lock().unwrap().push(name); Some(name.into()) });
+            countdown.lock().unwrap().outcome.take().unwrap()
+        };
+        let cancelled = order("cancelada");
         assert!(countdown.lock().unwrap().cancel() && !countdown.lock().unwrap().cancel());
-        order("sustituida");
-        order("última");
-        std::thread::sleep(Duration::from_millis(400));
+        let (replaced, last) = (order("sustituida"), order("última"));
+        assert_eq!(last.recv().unwrap().as_deref(), Some("última"));
+        assert!(cancelled.recv().is_err() && replaced.recv().is_err());
         assert_eq!(*off.lock().unwrap(), ["última"]);
         assert!(!countdown.lock().unwrap().cancel());
     }
