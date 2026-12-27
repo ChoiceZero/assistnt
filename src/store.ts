@@ -1,32 +1,19 @@
 import { useSyncExternalStore } from 'react'
 import { defaults } from '../shared/settings'
-import type { AiStatus, Api, CameraState, Channel, CoreState, Gesture, MainEvent, PanelId, PanelLayout, Settings, SpeechStatus } from '../shared/types'
+import type { AiStatus, CameraState, CoreState, Gesture, PanelId, PanelLayout, Settings, SpeechStatus } from '../shared/types'
+import type { Host } from './bridge'
 import type { Hand } from './vision/landmarks'
 
-declare global {
-  interface Window {
-    jarvis: {
-      call: (channel: string, ...args: unknown[]) => Promise<unknown>
-      onEvent: (listener: (e: MainEvent) => void) => () => void
-    }
-  }
-}
+export const errorText = (e: unknown) => String((e as Error)?.message ?? e)
 
-/** Electron prefixes errors that cross processes; people should not see that part. */
-export const errorText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
-
-export async function call<C extends Channel>(channel: C, ...args: Parameters<Api[C]>): Promise<ReturnType<Api[C]>> {
-  try {
-    return (await window.jarvis.call(channel, ...args)) as ReturnType<Api[C]>
-  } catch (e) {
-    throw new Error(errorText(e))
-  }
-}
-
-export interface Message { id: number; from: 'user' | 'jarvis' | 'action'; text: string; status?: 'running' | 'ok' | 'error' }
+export interface Message { id: number; from: 'user' | 'jarvis' | 'action'; text: string; status?: 'running' | 'ok' | 'error'; /** data: address */ image?: string }
 
 export interface State {
   settings: Settings
+  /** This computer: agents, programs and their permissions. */
+  host: Host | null
+  /** The container with everything else. `detail` is its last line of progress, or what went wrong. */
+  infra: { state: 'starting' | 'online' | 'error'; detail: string }
   ai: AiStatus | null
   speech: SpeechStatus | null
   mic: 'off' | 'on' | 'error'
@@ -56,7 +43,7 @@ export interface State {
 
 const panel = (x: number, y: number, w: number, h: number, open = false): PanelLayout => ({ open, x, y, w, h })
 export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
-  conversacion: panel(0.17, 0.48, 380, 520, true),
+  conversacion: panel(0.16, 0.48, 380, 520, true),
   estado: panel(0.85, 0.36, 330, 330, true),
   ia: panel(0.78, 0.5, 420, 560),
   memoria: panel(0.76, 0.5, 440, 540),
@@ -66,10 +53,14 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   herramientas: panel(0.76, 0.5, 460, 540),
   agentes: panel(0.74, 0.5, 480, 580),
   configuracion: panel(0.72, 0.5, 500, 620),
+  escritorio: panel(0.74, 0.5, 480, 560),
+  telefono: panel(0.8, 0.5, 400, 640),
+  conexiones: panel(0.74, 0.5, 480, 600),
+  seguridad: panel(0.75, 0.5, 460, 600),
 }
 
 let state: State = {
-  settings: defaults, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
+  settings: defaults, host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
   thinking: false, speaking: false, executing: 0, failed: false, heard: '', camera: 'DISABLED', cameraError: '', hands: false,
   handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, confirm: null, pull: null, memoryVersion: 0,
 }

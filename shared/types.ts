@@ -34,13 +34,15 @@ export const PANELS = {
   herramientas: 'Herramientas',
   agentes: 'Agentes',
   estado: 'Estado general',
+  escritorio: 'Escritorio',
+  telefono: 'Teléfono',
+  conexiones: 'Conexiones',
+  seguridad: 'Seguridad',
   configuracion: 'Configuración',
 } as const
 export type PanelId = keyof typeof PANELS
 /** x and y are the panel centre as a fraction of the window; w and h are pixels. */
 export interface PanelLayout { open: boolean; x: number; y: number; w: number; h: number }
-
-export interface CustomApp { name: string; path: string }
 
 export interface Settings {
   userName: string
@@ -64,9 +66,14 @@ export interface Settings {
     awaitMs: number
     sttModel: string
     voice: string
+    /** ElevenLabs is optional and sends what JARVIS says to its servers. */
+    engine: 'piper' | 'elevenlabs'
+    elevenVoice: string
     rate: number
     volume: number
   }
+  images: { provider: '' | 'openai' | 'gemini' | 'xai'; model: string }
+  email: { server: string; user: string }
   camera: { deviceId: string; width: number; fps: number; voiceControl: boolean }
   gestures: {
     enabled: boolean
@@ -86,9 +93,17 @@ export interface Settings {
     theme: 'electrico' | 'cian' | 'hielo'
     panels: Partial<Record<PanelId, PanelLayout>>
   }
-  agents: { workspace: string; allowEdits: boolean }
-  customApps: CustomApp[]
 }
+
+/** What belongs to this computer and never leaves the desktop application. */
+export interface HostConfig { workspace: string; allowEdits: boolean; apps: string[] }
+/** What the application tells the core about the computer. */
+export interface HostInfo { apps: string[]; agents: string[]; phone: boolean; secrets: Record<string, { host: string; value: string }> }
+/** Everything the core may ask the application to do on the computer. */
+export type HostFunction =
+  | 'open_app' | 'open_folder' | 'open_file' | 'search_files' | 'create_folder' | 'locate' | 'trash'
+  | 'window' | 'window_find' | 'window_list' | 'system_info' | 'agent_run' | 'agent_chat' | 'agent_info' | 'agent_send'
+  | 'phone_look' | 'phone_act' | 'save_image'
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
@@ -120,23 +135,24 @@ export interface AiStatus {
   model: string
   modelReady: boolean
   hasKey: boolean
-  /** Ollama only: the program exists even if the server is stopped. */
-  installed?: boolean
 }
 
 export interface SpeechStatus { stt: boolean; tts: boolean; models: string[]; voices: string[] }
 export interface ToolInfo { name: string; description: string; group: string; confirms: boolean }
 export interface AgentInfo { id: string; label: string; installed: boolean; ownPermissions: boolean; info: string[]; url: string }
+/** `image` is a PNG in base64. It stays in the interface; the core only gets the names. */
+export interface PhoneScreen { elements: { label: string; x: number; y: number }[]; image: string }
+export interface OpenWindow { id: string; title: string; app: string }
 export interface SystemInfo {
   os: string; host: string; cpu: string; cores: number; cpuLoad: number
   memTotal: number; memFree: number; diskTotal: number; diskFree: number
   gpu: string; uptime: number
 }
 
-/** Requests main sends to the interface because only it owns the camera, panels and dialogs. */
+/** Requests the core sends to the application, which owns the camera, panels, dialogs and the computer. */
 export type UiCommand =
   | 'camera_on' | 'camera_off' | 'camera_status' | 'hands_on' | 'hands_off' | 'describe_view'
-  | 'open_panel' | 'close_panel' | 'apply_mode' | 'confirm'
+  | 'open_panel' | 'close_panel' | 'close_panels' | 'apply_mode' | 'confirm' | 'host'
 
 export type MainEvent =
   | { type: 'command'; id: number; name: UiCommand; arg: string }
@@ -144,10 +160,12 @@ export type MainEvent =
   | { type: 'tool'; id: number; name: string; say: string; status: 'running' | 'ok' | 'error' }
   | { type: 'settings'; settings: Settings }
   | { type: 'memory' }
+  /** Something the user should know that is not the answer to anything. */
+  | { type: 'notice'; text: string }
   | { type: 'pull'; model: string; status: string; percent: number; done: boolean; error?: string }
 
-/** Every channel the renderer may call. The preload exposes exactly these. */
-export interface Api {
+/** Every request the core accepts. Audio travels as base64. */
+export interface CoreApi {
   'settings:get': () => Settings
   'settings:patch': (patch: DeepPartial<Settings>) => Settings
   'settings:reset': () => Settings
@@ -156,11 +174,11 @@ export interface Api {
   'assistant:clear': () => void
   'ai:status': () => AiStatus
   'ai:pull': (model: string) => void
-  'ai:start': () => void
-  'ai:secret': (provider: ProviderId, key: string) => void
   'speech:status': () => SpeechStatus
-  'speech:transcribe': (wav: ArrayBuffer) => string
-  'speech:synthesize': (text: string) => ArrayBuffer
+  /** The voices of the user's ElevenLabs account. */
+  'speech:voices': () => { id: string; name: string }[]
+  'speech:transcribe': (wav: string) => string
+  'speech:synthesize': (text: string) => string
   'memory:list': (query: string) => Memory[]
   'memory:save': (category: Category, text: string) => void
   'memory:update': (id: number, text: string, done: boolean) => void
@@ -168,15 +186,9 @@ export interface Api {
   'memory:clear': () => void
   'actions:list': () => ActionRecord[]
   'actions:clear': () => void
-  'system:info': () => SystemInfo
   'tools:list': () => ToolInfo[]
-  'agents:list': () => AgentInfo[]
   'agents:run': (id: string, task: string) => string
-  'agents:info': (id: string, what: string) => string
-  'agents:cancel': () => void
-  'agents:workspace': () => Settings
-  'apps:add': (name: string) => Settings
   'ui:result': (id: number, ok: boolean, value: string) => void
   'log:error': (message: string) => void
 }
-export type Channel = keyof Api
+export type CoreChannel = keyof CoreApi

@@ -1,11 +1,12 @@
 import { afterWake, isEcho } from '../shared/wake'
 import { repair } from '../shared/commands'
 import { fold } from '../shared/text'
-import { GESTURES, MODES, PANELS, type DeepPartial, type MainEvent, type Mode, type PanelId, type Settings, type UiCommand } from '../shared/types'
+import { GESTURES, MODES, PANELS, type DeepPartial, type HostFunction, type MainEvent, type Mode, type PanelId, type PhoneScreen, type Settings, type UiCommand } from '../shared/types'
+import { call, connect, host } from './bridge'
 import { applyGesture, toScreen } from './gestures/controller'
 import { GestureEngine } from './gestures/engine'
-import { activePanel, closePanel, openPanel, restorePanels } from './panels'
-import { call, errorText, get, live, set, type Message } from './store'
+import { activePanel, closePanel, closePanels, openPanel, restorePanels } from './panels'
+import { errorText, get, live, set, type Message } from './store'
 import { CameraManager } from './vision/camera'
 import { HandTrackingService } from './vision/hands'
 import { LandmarkProcessor, type RawHand } from './vision/landmarks'
@@ -15,7 +16,7 @@ import { toWav, Vad } from './voice/vad'
 
 const mic = new Mic()
 const vad = new Vad(get().settings.voice)
-export const player = new Player((text) => call('speech:synthesize', text))
+export const player = new Player(async (text) => Uint8Array.fromBase64(await call('speech:synthesize', text)).buffer)
 export const camera = new CameraManager((state, error) => {
   set({ camera: state, cameraError: error })
   if (state === 'ERROR' || state === 'DISABLED') stopHands()
@@ -38,7 +39,10 @@ export function fail(text: string): void {
 
 let messageId = 0
 function add(m: Omit<Message, 'id'>): number {
-  set({ messages: [...get().messages, { id: ++messageId, ...m }].slice(-200) })
+  const messages = [...get().messages, { id: ++messageId, ...m }].slice(-200)
+  // Pictures weigh megabytes: only the last ten stay.
+  const old = messages.filter((x) => x.image).slice(0, -10)
+  set({ messages: messages.map((x) => (old.includes(x) ? { ...x, image: undefined } : x)) })
   return messageId
 }
 
@@ -46,6 +50,12 @@ function add(m: Omit<Message, 'id'>): number {
 
 export const patch = (p: DeepPartial<Settings>) => call('settings:patch', p).catch((e) => fail(errorText(e)))
 export const setMode = (mode: Mode) => patch({ mode }).then(() => applyMode(mode)).catch((e) => fail(errorText(e)))
+
+/** Reads again what this computer has and tells the core. */
+export async function refreshHost(): Promise<void> {
+  set({ host: await host.state() })
+  if (get().infra.state === 'online') await host.sync()
+}
 
 export async function refreshAi(): Promise<void> {
   set({ ai: await call('ai:status') })
@@ -62,7 +72,7 @@ function applySettings(next: Settings, first = false): void {
   engine.config = next.gestures
   if (first || !sameAudio(old, next)) void syncMic()
   if (next.mode === 'silencioso') player.stop()
-  if (first || JSON.stringify(old.ai) !== JSON.stringify(next.ai)) void refreshAi()
+  if (first || JSON.stringify(old.ai) !== JSON.stringify(next.ai)) void refreshAi().catch(() => {})
   if (old.gestures.confidence !== next.gestures.confidence && tracker.running) void startHands().catch((e) => fail(errorText(e)))
 }
 
@@ -125,7 +135,7 @@ async function understand(audio: Float32Array, interrupted: boolean): Promise<vo
   set({ transcribing: true })
   let text = ''
   try {
-    text = await call('speech:transcribe', toWav(audio))
+    text = await call('speech:transcribe', new Uint8Array(toWav(audio)).toBase64())
   } catch (e) {
     fail(errorText(e))
   } finally {
@@ -169,7 +179,8 @@ export async function listen(): Promise<void> {
 
 export function stopTalking(): void {
   player.stop()
-  void call('assistant:cancel')
+  void call('assistant:cancel').catch(() => {})
+  void host.cancelAgents()
 }
 
 let turn = 0
@@ -283,13 +294,13 @@ async function applyMode(mode: Mode): Promise<string> {
   return `Modo ${MODES[mode].toLowerCase()}.`
 }
 
-// --- Requests from the main process ---------------------------------------------------------------
+// --- Requests from the core -----------------------------------------------------------------------
 
 export function answerConfirm(yes: boolean): void {
   const c = get().confirm
   if (!c) return
   set({ confirm: null })
-  void call('ui:result', c.id, true, yes ? 'yes' : 'no')
+  void call('ui:result', c.id, true, yes ? 'yes' : 'no').catch(() => {})
 }
 
 const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | Promise<string>> = {
@@ -306,14 +317,30 @@ const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | 
     closePanel(id)
     return `Panel ${PANELS[id]} cerrado.`
   },
+  close_panels: () => (closePanels(), 'Hecho.'),
   apply_mode: (mode) => applyMode(mode as Mode),
+  host: async (request) => {
+    const { fn, args } = JSON.parse(request) as { fn: HostFunction; args: Record<string, string> }
+    const result = await host.act(fn, args)
+    if (fn === 'save_image') add({ from: 'jarvis', text: 'Imagen creada', image: picture(args.data) })
+    if (fn !== 'phone_look') return result
+    // The user sees the picture; the core only needs what is written on it.
+    const { elements, image } = JSON.parse(result) as PhoneScreen
+    add({ from: 'jarvis', text: 'Pantalla del teléfono', image: picture(image) })
+    return JSON.stringify({ elements })
+  },
 }
+
+/** Base64 tells the format in its first letters. */
+export const picture = (data: string) => `data:image/${data.startsWith('/9j') ? 'jpeg' : data.startsWith('UklG') ? 'webp' : 'png'};base64,${data}`
 
 const actions = new Map<number, number>()
 function onEvent(e: MainEvent): void {
   switch (e.type) {
     case 'settings':
       return applySettings(e.settings)
+    case 'notice':
+      return void add({ from: 'jarvis', text: e.text, status: 'error' })
     case 'thinking':
       return set({ thinking: e.on })
     case 'memory':
@@ -335,7 +362,7 @@ function onEvent(e: MainEvent): void {
       if (e.name === 'confirm') {
         if (get().confirm) answerConfirm(false)
         set({ confirm: { id: e.id, question: e.arg } })
-        // No answer means no. Shorter than the main process waits.
+        // No answer means no. Shorter than the core waits.
         setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), 55_000)
         void say(e.arg.length > 300 ? `${e.arg.slice(0, 200)}... El texto completo está en pantalla. ¿Lo autorizas?` : e.arg)
         return
@@ -344,8 +371,43 @@ function onEvent(e: MainEvent): void {
       void (async () => run(e.arg))().then(
         (value) => call('ui:result', e.id, true, value),
         (error) => call('ui:result', e.id, false, errorText(error)),
-      )
+      ).catch(() => {}) // disconnected meanwhile: the core has already given up
     }
+  }
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+let first = true
+
+/** Connects, starting the containers if they are not running. Called again whenever the connection drops. */
+export async function start(): Promise<void> {
+  set({ infra: { state: 'starting', detail: 'Conectando...' } })
+  const attempt = () => connect(onEvent, () => {
+    // Nothing that was in progress will finish.
+    set({ thinking: false, executing: 0, transcribing: false, confirm: null, pull: null, ai: null })
+    void start()
+  })
+  try {
+    try {
+      await attempt()
+    } catch {
+      await host.startInfra((detail) => set({ infra: { state: 'starting', detail } }))
+      for (let left = 30; ; left--) {
+        try {
+          await attempt()
+          break
+        } catch (e) {
+          if (!left) throw e
+          await pause(1000)
+        }
+      }
+    }
+    set({ infra: { state: 'online', detail: '' }, speech: await call('speech:status') })
+    applySettings(await call('settings:get'), true)
+    if (first) restorePanels()
+    first = false
+  } catch (e) {
+    set({ infra: { state: 'error', detail: errorText(e) } })
   }
 }
 
@@ -353,12 +415,10 @@ let booted = false
 export async function boot(): Promise<void> {
   if (booted) return
   booted = true
-  window.jarvis.onEvent(onEvent)
   player.onChange = (speaking) => set({ speaking })
   player.onError = (e) => fail(`No puedo hablar: ${errorText(e)}`)
-  set({ speech: await call('speech:status') })
-  applySettings(await call('settings:get'), true)
-  restorePanels()
-  // Notice Ollama starting or stopping without the user asking.
-  setInterval(() => document.visibilityState === 'visible' && !get().thinking && void refreshAi().catch(() => {}), 15_000)
+  // Notice the AI engine starting or stopping without the user asking.
+  setInterval(() => document.visibilityState === 'visible' && get().infra.state === 'online' && !get().thinking && void refreshAi().catch(() => {}), 15_000)
+  await refreshHost()
+  await start()
 }

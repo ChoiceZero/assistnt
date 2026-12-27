@@ -1,12 +1,16 @@
-// Drives the real application. Each part has its own profile, so they run at the same time.
-//   node tests/e2e/run.mjs            every part
-//   JARVIS_EXE=path node tests/e2e/run.mjs   an installed copy instead of the build in out/
+// Runs the end-to-end parts, each with its own profile. See app.mjs for the two ways of opening JARVIS.
+//   node tests/e2e/run.mjs [part...]
 import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 const parts = process.argv.slice(2).length ? process.argv.slice(2) : ['desk', 'voice', 'hands', 'brain']
-const codes = await Promise.all(parts.map((part) => new Promise((resolve) => {
-  const child = spawn(process.execPath, [new URL(`./${part}.mjs`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1')], { stdio: ['ignore', 'pipe', 'pipe'] })
+const run = (part) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL(`./${part}.mjs`, import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] })
   for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (d) => process.stdout.write(d.replace(/^(?=.)/gm, `[${part}] `)))
   child.on('close', resolve)
-})))
+})
+const codes = []
+// The real application is single instance and has one fixed port.
+if (process.env.JARVIS_EXE) for (const part of parts) codes.push(await run(part))
+else codes.push(...(await Promise.all(parts.map(run))))
 process.exit(codes.some(Boolean) ? 1 : 0)

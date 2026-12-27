@@ -1,0 +1,292 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! The part of JARVIS that owns the computer: files, programs, windows, agents, the phone and the keys.
+
+mod agents;
+mod desktop;
+mod infra;
+mod phone;
+mod process;
+mod secrets;
+mod system;
+mod text;
+mod window;
+
+use base64::{Engine, prelude::BASE64_STANDARD};
+use desktop::{Desktop, Res};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashMap},
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{Manager, State, ipc::Channel};
+use tauri_plugin_dialog::DialogExt;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Program { name: String, path: PathBuf }
+/// Kept here, out of reach of the core and of any model.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Config { workspace: Option<PathBuf>, allow_edits: bool, programs: Vec<Program>, secrets: Vec<String> }
+
+struct Host {
+    dir: PathBuf,
+    config: Mutex<Config>,
+    desktop: Desktop,
+    stop: process::Stop,
+    /// The agent acting as the brain, apart from the ones doing a task.
+    chat: process::Stop,
+    token: String,
+    /// JARVIS_CORE_TOKEN is set: whoever set it runs the core, so Docker is left alone.
+    external: bool,
+}
+
+impl Host {
+    fn config(&self) -> Config {
+        self.config.lock().unwrap().clone()
+    }
+    fn change(&self, edit: impl FnOnce(&mut Config)) -> Res<()> {
+        let mut config = self.config.lock().unwrap();
+        let mut next = config.clone();
+        edit(&mut next);
+        process::write_private(&self.dir.join("host.json"), &serde_json::to_string_pretty(&next).unwrap())?;
+        *config = next;
+        Ok(())
+    }
+    fn workspace(&self) -> PathBuf {
+        self.config().workspace.unwrap_or_else(|| self.desktop.folders["inicio"].join("JARVIS"))
+    }
+
+    fn open_app(&self, name: &str) -> Res {
+        let wanted = text::fold(name);
+        if let Some(p) = self.config().programs.iter().find(|p| text::fold(&p.name) == wanted) {
+            if !p.path.exists() {
+                return Err(format!("No encuentro el programa de «{name}» en este ordenador."));
+            }
+            (self.desktop.open)(p.path.as_os_str())?;
+            return Ok(format!("He abierto {}.", p.name));
+        }
+        let target = desktop::program(&wanted).ok_or_else(|| format!("«{name}» no está en la lista de aplicaciones autorizadas. Puedes añadirla en Configuración."))?;
+        (self.desktop.open)(OsStr::new(&target))?;
+        Ok(format!("He abierto {wanted}."))
+    }
+
+    fn save_image(&self, data: &str) -> Res {
+        let bytes = BASE64_STANDARD.decode(data).map_err(|_| "La imagen no es válida.")?;
+        let ext = match bytes.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => "png",
+            [0xff, 0xd8, ..] => "jpg",
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "webp",
+            _ => return Err("El proveedor no ha devuelto una imagen.".into()),
+        };
+        let folder = self.desktop.folders["imagenes"].join("JARVIS");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+        let file = folder.join(format!("imagen-{now}.{ext}"));
+        fs::create_dir_all(&folder).and_then(|_| fs::write(&file, bytes)).map_err(|e| format!("No he podido guardar la imagen: {e}"))?;
+        Ok(file.display().to_string())
+    }
+
+    /// Everything the core may ask for. Names and arguments are the ones of HostFunction in shared/types.ts.
+    fn act(&self, function: &str, args: &HashMap<String, String>) -> Res {
+        let maybe = |k: &str| args.get(k).map(String::as_str).filter(|v| !v.is_empty());
+        let need = |k: &str| maybe(k).ok_or_else(|| format!("Falta «{k}»."));
+        let json = |v: serde_json::Value| Ok(v.to_string());
+        let (d, dir) = (&self.desktop, self.workspace());
+        match function {
+            "open_app" => self.open_app(need("name")?),
+            "open_folder" => d.open_folder(need("name")?),
+            "open_file" => d.open_file(need("name")?),
+            "search_files" => d.search(need("query")?).and_then(|(found, partial)| json(serde_json::json!({ "found": found, "partial": partial }))),
+            "create_folder" => d.create_folder(need("name")?, maybe("parent")),
+            "locate" => d.locate(need("path")?, false).map(|p| p.display().to_string()),
+            "trash" => d.to_trash(need("path")?),
+            "window" => window::act(need("action")?, maybe("title")),
+            "window_find" => window::find(maybe("title")).and_then(|(id, title)| json(serde_json::json!({ "id": id, "title": title }))),
+            "window_list" => window::list().and_then(|w| json(serde_json::to_value(w).unwrap())),
+            "system_info" => system::info(&d.folders["inicio"]).and_then(|i| json(serde_json::to_value(i).unwrap())),
+            "save_image" => self.save_image(need("data")?),
+            "agent_run" => agents::task(need("agent")?, need("task")?, self.config().allow_edits, &dir, &self.stop),
+            // As the brain it answers without asking first, so it never gets permission to change files.
+            "agent_chat" => {
+                self.chat.all(); // a new message replaces the previous one
+                agents::task(need("agent")?, need("task")?, false, &dir, &self.chat)
+            }
+            "agent_info" => agents::info(need("agent")?, need("what")?, &dir, &self.stop),
+            "agent_send" => agents::send(need("agent")?, need("channel")?, maybe("target"), need("message")?, &dir, &self.stop),
+            "phone_look" => phone::look(&self.stop).and_then(|s| json(serde_json::to_value(s).unwrap())),
+            "phone_act" => phone::act(need("action")?, maybe("target").unwrap_or(""), &self.stop),
+            _ => Err(format!("La función «{function}» no existe.")),
+        }
+    }
+
+    fn sync(&self) -> Res<()> {
+        let config = self.config();
+        let secrets: HashMap<&String, secrets::Secret> = config.secrets.iter().filter_map(|id| Some((id, secrets::get(id)?))).collect();
+        infra::tell(&self.token, &serde_json::json!({
+            "apps": config.programs.iter().map(|p| &p.name).collect::<Vec<_>>(),
+            "agents": agents::list().iter().filter(|a| a.installed).map(|a| a.id).collect::<Vec<_>>(),
+            "phone": process::which("adb").is_some(),
+            "secrets": secrets,
+        }).to_string())
+    }
+}
+
+/// Runs blocking work away from the interface's thread.
+async fn work<T: Send + 'static>(app: tauri::AppHandle, f: impl FnOnce(&Host) -> Res<T> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<Host>())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn host_state(app: tauri::AppHandle) -> Res<serde_json::Value> {
+    work(app, |h| {
+        let c = h.config();
+        Ok(serde_json::json!({
+            "config": { "workspace": c.workspace, "allowEdits": c.allow_edits, "apps": c.programs.iter().map(|p| &p.name).collect::<Vec<_>>() },
+            "agents": agents::list(),
+            "phone": process::which("adb").is_some(),
+            "secrets": c.secrets,
+        }))
+    }).await
+}
+#[tauri::command]
+async fn act(app: tauri::AppHandle, function: String, args: HashMap<String, String>) -> Res {
+    work(app, move |h| h.act(&function, &args)).await
+}
+#[tauri::command]
+fn cancel_agents(host: State<Host>) {
+    host.stop.all();
+    host.chat.all();
+}
+#[tauri::command]
+fn allow_edits(host: State<Host>, on: bool) -> Res<()> {
+    host.change(|c| c.allow_edits = on)
+}
+/// Folders and programs are chosen in the system's own dialog, so nothing else can authorise them.
+#[tauri::command]
+async fn pick_workspace(app: tauri::AppHandle) -> Res<()> {
+    let dialog = app.dialog().file().set_title("Carpeta de trabajo de los agentes");
+    work(app, move |h| match dialog.blocking_pick_folder().and_then(|f| f.into_path().ok()) {
+        Some(path) => h.change(|c| c.workspace = Some(path)),
+        None => Ok(()),
+    }).await
+}
+#[tauri::command]
+async fn add_app(app: tauri::AppHandle, name: String) -> Res<()> {
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err("Escribe primero el nombre con el que la llamarás.".into());
+    }
+    let mut dialog = app.dialog().file().set_title(format!("Programa para «{name}»"));
+    if cfg!(windows) {
+        dialog = dialog.add_filter("Programas", &["exe", "lnk"]);
+    }
+    work(app, move |h| match dialog.blocking_pick_file().and_then(|f| f.into_path().ok()) {
+        Some(path) => h.change(|c| {
+            c.programs.retain(|p| p.name != name);
+            c.programs.push(Program { name, path });
+        }),
+        None => Ok(()),
+    }).await
+}
+#[tauri::command]
+fn remove_app(host: State<Host>, name: String) -> Res<()> {
+    host.change(|c| c.programs.retain(|p| p.name != name))
+}
+#[tauri::command]
+async fn set_secret(app: tauri::AppHandle, provider: String, host: String, value: String) -> Res<()> {
+    if provider.is_empty() || !provider.chars().all(|c| c.is_ascii_lowercase()) || host.len() > 300 || value.len() > 1000 {
+        return Err("Dato no válido.".into());
+    }
+    work(app, move |h| {
+        secrets::set(&provider, (!value.trim().is_empty()).then(|| secrets::Secret { host, value: value.trim().into() }))?;
+        h.change(|c| {
+            c.secrets.retain(|s| *s != provider);
+            if !value.trim().is_empty() {
+                c.secrets.push(provider);
+            }
+        })?;
+        h.sync()
+    }).await
+}
+#[tauri::command]
+fn core_token(host: State<Host>) -> String {
+    host.token.clone()
+}
+#[tauri::command]
+async fn sync_core(app: tauri::AppHandle) -> Res<()> {
+    work(app, |h| h.sync()).await
+}
+#[tauri::command]
+async fn start_infra(app: tauri::AppHandle, lines: Channel<String>) -> Res<bool> {
+    let folder = app.path().resource_dir().map_err(|e| e.to_string())?.join("infra");
+    work(app, move |h| {
+        if h.external {
+            return Ok(false);
+        }
+        infra::start(dunce::simplified(&folder), &h.token, |l| drop(lines.send(l)))?;
+        Ok(true)
+    }).await
+}
+
+/// The key the interface and the core recognise each other by. Made once and kept with the user's data.
+fn token(dir: &Path) -> Res {
+    let file = dir.join("core-token");
+    if let Ok(t) = fs::read_to_string(&file) && t.len() == 64 {
+        return Ok(t);
+    }
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    process::write_private(&file, &token)?;
+    Ok(token)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let p = app.path();
+            let dir = std::env::var_os("JARVIS_DATA").map_or_else(|| p.app_local_data_dir(), |d| Ok(d.into()))?;
+            fs::create_dir_all(&dir)?;
+            let home = p.home_dir()?;
+            let or = |found: tauri::Result<PathBuf>, name: &str| found.unwrap_or_else(|_| home.join(name));
+            let folders = BTreeMap::from([
+                ("escritorio", or(p.desktop_dir(), "Desktop")), ("documentos", or(p.document_dir(), "Documents")), ("descargas", or(p.download_dir(), "Downloads")),
+                ("imagenes", or(p.picture_dir(), "Pictures")), ("musica", or(p.audio_dir(), "Music")), ("videos", or(p.video_dir(), "Videos")), ("inicio", home.clone()),
+            ]);
+            let external = std::env::var("JARVIS_CORE_TOKEN").ok();
+            let config = fs::read_to_string(dir.join("host.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+            app.manage(Host {
+                config: Mutex::new(config),
+                desktop: Desktop { folders, open: desktop::shell_open, trash: desktop::shell_trash },
+                stop: process::Stop::default(),
+                chat: process::Stop::default(),
+                external: external.is_some(),
+                token: external.map_or_else(|| token(&dir), Ok)?,
+                dir,
+            });
+            // Links never open inside the application.
+            let window = tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
+            window.on_navigation(|url| matches!(url.host_str(), Some("tauri.localhost" | "localhost")) || url.scheme() == "tauri").build()?;
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if matches!(e, tauri::WindowEvent::Destroyed) {
+                w.state::<Host>().stop.all();
+                w.state::<Host>().chat.all();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            host_state, act, cancel_agents, allow_edits, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra
+        ])
+        .run(tauri::generate_context!())
+        .expect("JARVIS no ha podido arrancar");
+}

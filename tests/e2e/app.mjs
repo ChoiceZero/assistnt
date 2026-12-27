@@ -1,37 +1,159 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { createRequire } from 'node:module'
+// Opens JARVIS for the end-to-end tests, in one of two ways:
+//   JARVIS_EXE=path   the real application on Windows, through WebView2's debugging port.
+//   otherwise         the same interface in the installed Chrome, with a stand-in for the native side.
+// In both cases the core is the real one, running here instead of in its container.
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { _electron } from 'playwright-core'
+import { extname, join } from 'node:path'
+import { chromium } from 'playwright-core'
 
 export const root = join(import.meta.dirname, '../..')
 export const shots = join(root, 'out/e2e')
+export const exe = process.env.JARVIS_EXE
 mkdirSync(shots, { recursive: true })
 const profiles = []
 export const profile = () => (profiles.push(mkdtempSync(join(tmpdir(), 'jarvis-e2e-'))), profiles.at(-1))
+const children = new Set()
 process.on('exit', () => {
+  for (const c of children) c.kill()
   for (const p of profiles) try { rmSync(p, { recursive: true, force: true, maxRetries: 3 }) } catch { /* Windows may still hold a file */ }
 })
+const start = (...args) => {
+  const child = spawn(...args)
+  children.add(child)
+  child.on('exit', () => children.delete(child))
+  return child
+}
+
+const freePort = () => new Promise((ok) => {
+  const s = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address()
+    s.close(() => ok(port))
+  })
+})
+
+const token = randomBytes(32).toString('hex')
+async function startCore(data, port) {
+  const child = start(process.execPath, [join(root, 'infra/core.mjs')], { env: { ...process.env, JARVIS_TOKEN: token, DATA_DIR: data, SPEECH_DIR: join(root, 'resources/speech'), PORT: port }, stdio: ['ignore', 'ignore', 'inherit'] })
+  await until(() => fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false), 'el núcleo no arranca')
+  return child
+}
+
+/** The answers of src-tauri, for the parts of the interface that need one. */
+function nativeSide(port) {
+  const config = { workspace: null, allowEdits: false, apps: [] }
+  const secrets = {}
+  const acts = []
+  let phone = false
+  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude'], phone, secrets }) }).then(() => null)
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+  const act = ({ function: fn, args }) => {
+    acts.push([fn, args])
+    switch (fn) {
+      case 'system_info': return JSON.stringify({ os: 'Windows 11', host: 'PRUEBA', cpu: 'CPU', cores: 8, cpuLoad: 12, memTotal: 16e9, memFree: 8e9, diskTotal: 5e11, diskFree: 2e11, gpu: 'GPU', uptime: 4000 })
+      case 'window_list': return JSON.stringify([{ id: '#1', title: 'Informe: Word', app: 'WINWORD' }])
+      case 'phone_look': return JSON.stringify({ elements: [{ label: 'Enviar', x: 1, y: 1 }], image: pixel })
+      case 'open_app': return `He abierto ${args.name}.`
+      default: return 'Hecho.'
+    }
+  }
+  return {
+    acts, setPhone: (on) => (phone = on, sync()),
+    invoke: async (cmd, a) => {
+      if (cmd === 'act') return act(a)
+      if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }] }
+      if (cmd === 'core_token') return token
+      if (cmd === 'allow_edits') return void (config.allowEdits = a.on)
+      if (cmd === 'set_secret') a.value ? (secrets[a.provider] = { host: a.host, value: a.value }) : delete secrets[a.provider]
+      if (cmd === 'set_secret' || cmd === 'sync_core') return sync()
+      if (cmd === 'start_infra') return false
+      if (cmd === 'cancel_agents') return null
+      throw `no simulado: ${cmd}`
+    },
+  }
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }
+/** The built interface with the application's own security policy. */
+async function serveWeb(port) {
+  const { csp } = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8')).app.security
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, 'http://x').pathname
+    const file = join(root, 'out/web', path === '/' ? 'index.html' : path)
+    if (path === '/favicon.ico') return res.writeHead(204).end() // only Chrome asks for it
+    if (!existsSync(file)) return res.writeHead(404).end()
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp.replace('48765', port) }).end(readFileSync(file))
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  return `http://localhost:${server.address().port}`
+}
+
+async function inChrome(data, port, flags) {
+  const native = nativeSide(port)
+  const context = await chromium.launchPersistentContext(join(data, 'chrome'), {
+    channel: 'chrome', headless: true, viewport: { width: 1440, height: 900 }, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', ...flags],
+  })
+  const page = context.pages()[0]
+  await page.exposeFunction('nativeSide', (cmd, args) => native.invoke(cmd, args).then((value) => ({ value }), (error) => ({ error })))
+  await page.addInitScript((port) => {
+    window.__TAURI_INTERNALS__ = {
+      invoke: async (cmd, args) => {
+        const { value, error } = await window.nativeSide(cmd, JSON.parse(JSON.stringify(args ?? {})))
+        if (error) throw error
+        return value
+      },
+      transformCallback: () => 0,
+    }
+    // Each part has its own core, so they can run at the same time.
+    const Real = WebSocket
+    window.WebSocket = class extends Real {
+      constructor(url) {
+        super(url.replace('48765', port))
+      }
+    }
+  }, port)
+  const address = await serveWeb(port)
+  return { page, native, open: () => page.goto(address), close: () => context.close() }
+}
+
+async function inTauri(data, flags) {
+  const debug = await freePort()
+  const child = start(exe, [], { env: { ...process.env, JARVIS_DATA: data, JARVIS_CORE_TOKEN: token, WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [`--remote-debugging-port=${debug}`, '--mute-audio', '--use-fake-ui-for-media-stream', ...flags].join(' ') }, stdio: 'ignore' })
+  const browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${debug}`).catch(() => null), 'la ventana no aparece', 60_000)
+  const page = await until(() => browser.contexts()[0]?.pages()[0], 'la ventana está vacía')
+  return { page, open: async () => {}, close: async () => {
+    await browser.close()
+    const gone = new Promise((ok) => child.once('exit', ok))
+    child.kill()
+    await gone
+  } }
+}
 
 export async function launch(data, flags = []) {
-  const exe = process.env.JARVIS_EXE
-  const app = await _electron.launch({
-    executablePath: exe ?? createRequire(import.meta.url)('electron'),
-    args: [...(exe ? [] : [root]), '--mute-audio', ...(process.platform === 'linux' ? ['--ozone-platform=headless'] : []), ...flags],
-    env: { ...process.env, JARVIS_DATA: data },
-  })
-  const page = await app.firstWindow()
+  const port = exe ? 48765 : await freePort()
+  const core = await startCore(data, port)
+  const app = await (exe ? inTauri(data, flags) : inChrome(data, port, flags))
+  const { page } = app
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {})
+  await app.open()
   await page.waitForSelector('.command input')
-  return { app, page, errors }
+  await page.waitForSelector('.infra', { state: 'detached', timeout: 30_000 })
+  return { page, errors, native: app.native, core: { call: caller(page), stop: () => core.kill() }, close: async () => (await app.close(), await stop(core)) }
 }
+const stop = (child) => new Promise((ok) => (child.exitCode !== null || child.signalCode ? ok() : (child.once('exit', ok), child.kill())))
+
+/** Asks the core directly, as the interface does, over a connection of its own page's making. */
+const caller = (page) => (channel, ...args) => page.evaluate(([channel, args]) => window.jarvisCall(channel, ...args), [channel, args])
 
 let failed = 0
-setTimeout(() => (console.log('FALLO tiempo máximo'), process.exit(1)), 120_000).unref()
+setTimeout(() => (console.log('FALLO tiempo máximo'), process.exit(1)), 150_000).unref()
 export async function step(name, work) {
   const start = Date.now()
   try {

@@ -1,13 +1,18 @@
 import { existsSync, rmdirSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { check, finish, launch, profile, shots, step, until } from './app.mjs'
+import { check, exe, finish, launch, profile, shots, step, until } from './app.mjs'
 
+const PANELS = {
+  ia: 'Inteligencia artificial', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
+  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', configuracion: 'Configuración',
+}
 const data = profile()
 const flags = ['--use-fake-device-for-media-stream']
-let { app, page, errors } = await launch(data, flags)
+let { page, errors, core, native, close } = await launch(data, flags)
 // The fake microphone beeps: keep it out of these checks.
-await page.evaluate(() => window.jarvis.call('settings:patch', { voice: { wakeEnabled: false } }))
+await core.call('settings:patch', { voice: { wakeEnabled: false } })
 
 const order = async (text) => {
   await page.fill('.command input', text)
@@ -21,17 +26,13 @@ const ask = async (text, ms = 15_000) => {
   return page.locator('.chat .jarvis').last().innerText()
 }
 
-await step('el proceso de la interfaz está aislado', async () => {
-  const r = await page.evaluate(async () => ({
-    node: typeof globalThis.require, process: typeof globalThis.process, keys: Object.keys(window.jarvis),
-    bad: await window.jarvis.call('shell:exec', 'x').then(() => 'pasa', () => 'rechazado'),
-    net: await fetch('https://example.com').then(() => 'pasa', () => 'bloqueado'),
-    escape: (await fetch('app://jarvis/..%2f..%2fpackage.json')).status,
-  }))
-  check(r.node === 'undefined' && r.process === 'undefined', 'Node visible en la interfaz')
-  check(r.keys.join() === 'call,onEvent' && r.bad === 'rechazado', 'canales de más')
-  check(r.net === 'bloqueado', 'la interfaz puede salir a Internet')
-  check(r.escape === 403 || r.escape === 404, `se puede leer fuera de la interfaz: ${r.escape}`)
+await step('la interfaz está aislada', async () => {
+  const net = await page.evaluate(() => fetch('https://example.com').then(() => 'pasa', () => 'bloqueado'))
+  check(net === 'bloqueado', 'la interfaz puede salir a Internet')
+  check((await core.call('shell:exec', 'x').then(() => 'pasa', () => 'rechazado')) === 'rechazado', 'canales de más')
+  if (!exe) return
+  const extra = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('plugin:dialog|open', { options: {} }).then(() => 'pasa', () => 'rechazado'))
+  check(extra === 'rechazado', 'la interfaz puede usar más de lo concedido')
 })
 await step('la cámara está apagada al iniciar', async () => {
   check(await page.locator('.indicator', { hasText: 'Cámara' }).innerText().then((t) => t.includes('Apagada')), 'cámara no apagada')
@@ -64,7 +65,7 @@ await step('paneles: abrir, mover, redimensionar y cerrar con ratón y teclado',
   check((await ask('cierra el panel')).includes('Herramientas'), 'cierra otro panel')
   check((await p.count()) === 0, 'no se cierra')
 })
-if (process.platform === 'win32') await step('Windows de verdad: abre una aplicación, la ve, la cierra con permiso y crea una carpeta', async () => {
+if (exe) await step('Windows de verdad: abre una aplicación, la ve, la cierra con permiso y crea una carpeta', async () => {
   check((await ask('abre el bloc de notas')).includes('He abierto'), 'no abre')
   let list
   await until(async () => /notepad/i.test((list = await ask('qué ventanas hay abiertas', 30_000))), () => list, 60_000)
@@ -73,8 +74,8 @@ if (process.platform === 'win32') await step('Windows de verdad: abre una aplica
   await until(async () => (await page.locator('.chat .jarvis').last().innerText()).includes('He cerrado'), 'no la cierra', 30_000)
   const name = `jarvis-e2e-${process.pid}`
   await ask(`crea una carpeta llamada ${name}`)
-  const path = join(await app.evaluate(({ app }) => app.getPath('desktop')), name)
-  check(existsSync(path), 'la carpeta no existe')
+  const path = [homedir(), process.env.OneDrive].filter(Boolean).map((d) => join(d, 'Desktop', name)).find(existsSync)
+  check(path, 'la carpeta no existe')
   rmdirSync(path)
 })
 await step('modo privacidad: micrófono apagado y cámara bloqueada', async () => {
@@ -88,14 +89,38 @@ await step('todos los paneles se abren sin errores', async () => {
   await page.waitForSelector('.menu')
   await page.screenshot({ path: join(shots, 'menu.png') })
   await page.click('.menu-close')
-  for (const id of ['ia', 'memoria', 'sistema', 'camara', 'gestos', 'herramientas', 'agentes', 'configuracion']) {
+  for (const [id, label] of Object.entries(PANELS)) {
+    if (await page.locator(`[data-panel=${id}]`).count()) await page.click(`[data-panel=${id}] .close`)
     await page.click('.menu-button')
-    await page.click(`.menu button >> nth=${['conversacion', 'ia', 'memoria', 'sistema', 'camara', 'gestos', 'herramientas', 'agentes', 'estado', 'configuracion'].indexOf(id)}`)
+    await page.click(`.menu button:text-is("${label}")`)
     await page.waitForSelector(`[data-panel=${id}]`)
     await page.waitForTimeout(350)
     await page.screenshot({ path: join(shots, `panel-${id}.png`) })
+    check(!(await page.locator(`[data-panel=${id}] .bad:has-text("ha fallado")`).count()), `${id} falla`)
     await page.click(`[data-panel=${id}] .close`)
   }
+  await page.click('.rail button:has-text("Seguridad")')
+  await page.click('.rail button:has-text("Inicio")')
+  check((await page.locator('.panel').count()) === 0, 'Inicio no despeja la pantalla')
+  await page.click('.rail button:has-text("Conversación")')
+})
+if (native) await step('escritorio y teléfono: cada botón pide lo que dice', async () => {
+  const last = () => JSON.stringify(native.acts.at(-1))
+  await page.click('.rail button:has-text("Escritorio")')
+  await page.click('[data-panel=escritorio] button:text-is("Calculadora")')
+  await until(() => last() === '["open_app",{"name":"calculadora"}]', last)
+  await page.click('[aria-label="Cerrar Informe: Word"]')
+  await until(() => native.acts.some((a) => JSON.stringify(a) === '["window",{"action":"close","title":"#1"}]'), last)
+  await page.click('[data-panel=escritorio] .close')
+  await page.click('.rail button:has-text("Teléfono")')
+  check((await page.locator('[data-panel=telefono]').innerText()).includes('platform-tools'), 'no explica cómo ponerlo')
+  await native.setPhone(true)
+  await page.click('[data-panel=telefono] button:has-text("Buscar de nuevo")')
+  await page.click('[data-panel=telefono] .phone')
+  await until(() => native.acts.some(([fn, a]) => fn === 'phone_act' && a.action === 'punto' && /^[01] [01]$/.test(a.target)), last)
+  await page.click('[data-panel=telefono] .close')
+  check((await ask('mira el móvil')).includes('Enviar'), 'no lee la pantalla')
+  check((await page.locator('.chat img').count()) === 1, 'no enseña la pantalla')
 })
 await step('cambiar de motor, con clave cifrada ligada a su servidor', async () => {
   let auth
@@ -106,25 +131,24 @@ await step('cambiar de motor, con clave cifrada ligada a su servidor', async () 
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${server.address().port}/v1`
-  await page.evaluate((url) => window.jarvis.call('settings:patch', { ai: { provider: 'custom', baseUrl: { custom: url }, model: { custom: 'prueba' } } }), url)
-  const stored = await page.evaluate(() => window.jarvis.call('ai:secret', 'custom', 'clave-secreta').then(() => true, (e) => e.message))
+  await core.call('settings:patch', { ai: { provider: 'custom', baseUrl: { custom: url }, model: { custom: 'prueba' } } })
+  await page.click('.menu-button')
+  await page.click('.menu button:text-is("Inteligencia artificial")')
+  await page.fill('[data-panel=ia] input[type=password]', 'clave-secreta')
+  await page.click('[data-panel=ia] form:has(input[type=password]) button')
+  await page.waitForSelector('[data-panel=ia] label:has-text("guardada y cifrada")')
+  await page.click('[data-panel=ia] .close')
   check((await ask('cuéntame algo')).includes('otro motor'), 'no usa el motor elegido')
-  if (stored === true) {
-    check(auth === 'Bearer clave-secreta', 'no manda la clave')
-    await page.evaluate((url) => window.jarvis.call('settings:patch', { ai: { baseUrl: { custom: url.replace('127.0.0.1', 'localhost') } } }), url)
-    await ask('otra cosa').catch(() => {})
-    check(auth !== 'Bearer clave-secreta', 'manda la clave a otro servidor')
-  } else check(stored.includes('cifrar'), stored)
+  check(auth === 'Bearer clave-secreta', 'no manda la clave')
+  await core.call('settings:patch', { ai: { baseUrl: { custom: url.replace('127.0.0.1', 'localhost') } } })
+  await ask('otra cosa').catch(() => {})
+  check(auth !== 'Bearer clave-secreta', 'manda la clave a otro servidor')
   server.close()
-  await page.evaluate(() => window.jarvis.call('settings:patch', { ai: { provider: 'ollama' } }))
-})
-await step('la interfaz no puede autorizar programas por su cuenta', async () => {
-  const s = await page.evaluate(() => window.jarvis.call('settings:patch', { customApps: [{ name: 'x', path: '/bin/sh' }], agents: { workspace: '/etc' } }))
-  check(s.customApps.length === 0 && s.agents.workspace === '', 'se ha colado')
+  await core.call('settings:patch', { ai: { provider: 'ollama' } })
 })
 await step('todo sigue ahí al reiniciar', async () => {
-  await app.close()
-  ;({ app, page } = await launch(data, flags))
+  await close()
+  ;({ page, core, close } = await launch(data, flags))
   check((await page.locator('.mode select').inputValue()) === 'silencioso', 'pierde los ajustes')
   check((await ask('qué recuerdas de color')).includes('verde'), 'pierde la memoria')
 })
@@ -132,5 +156,5 @@ await step('sin errores en la consola', async () => {
   const real = errors.filter((e) => !/Content Security Policy|example\.com|Failed to load resource/.test(e))
   check(!real.length, real.join('\n'))
 })
-await app.close()
+await close()
 finish()

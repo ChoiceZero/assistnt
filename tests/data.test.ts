@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Store } from '../electron/memory/store'
-import { Toolbox } from '../electron/tools/toolbox'
+import { Store } from '../core/memory/store'
+import { Toolbox } from '../core/tools/toolbox'
 import { defaults, merge, RANGES } from '../shared/settings'
 
 describe('memoria', () => {

@@ -1,0 +1,259 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { createServer, type IncomingMessage } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { isLocal, PROVIDERS, type ProviderId } from '../shared/providers'
+import { defaults, merge } from '../shared/settings'
+import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type Settings, type UiCommand } from '../shared/types'
+import { Assistant } from './ai/assistant'
+import { listModels, pullModel, type Brain } from './ai/providers'
+import { Store } from './memory/store'
+import { reachHost } from './net'
+import { catalog } from './tools/catalog'
+import { Toolbox } from './tools/toolbox'
+import { Speech } from './voice/speech'
+
+interface Options { token: string; db: string; speechDir: string; /** Address of SearXNG, if there is one. */ search?: string; port: number; listen: string; log: (m: string) => void }
+
+const text = (v: unknown, max: number): string => {
+  if (typeof v !== 'string' || v.length > max) throw new Error('Dato no válido')
+  return v
+}
+const int = (v: unknown): number => {
+  if (!Number.isSafeInteger(v)) throw new Error('Dato no válido')
+  return v as number
+}
+const key = <T extends object>(v: unknown, of: T): keyof T => {
+  if (typeof v !== 'string' || !Object.hasOwn(of, v)) throw new Error('Dato no válido')
+  return v as keyof T
+}
+const digest = (v: unknown) => createHash('sha256').update(String(v)).digest()
+
+async function body(req: IncomingMessage, max = 1_000_000): Promise<string> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const c of req) {
+    if ((size += c.length) > max) throw new Error('Demasiado grande')
+    chunks.push(c)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+/** The assistant itself. It never touches the computer: it asks the desktop application, which owns that. */
+export async function serve({ token, db, speechDir, search, port, listen, log }: Options): Promise<{ port: number; close: () => Promise<void> }> {
+  const allowed = (given: unknown) => timingSafeEqual(digest(given), digest(token))
+  const store = new Store(db)
+  let client: WebSocket | undefined
+  /** Sent by the desktop application on every connection and change. Keys stay in memory only. */
+  let host: HostInfo = { apps: [], agents: [], phone: false, secrets: {} }
+
+  const send = (m: unknown) => client?.send(JSON.stringify(m))
+  const emit = (event: MainEvent) => send({ event })
+
+  let settings: Settings = defaults
+  try {
+    settings = merge(defaults, JSON.parse(store.get('settings') ?? '{}'))
+  } catch {
+    log('Los ajustes guardados estaban dañados; se usan los de fábrica.')
+  }
+  function save(next: Settings): Settings {
+    settings = next
+    store.set('settings', JSON.stringify(settings))
+    emit({ type: 'settings', settings })
+    return settings
+  }
+
+  const baseUrl = (id: ProviderId) => (settings.ai.baseUrl[id] || PROVIDERS[id].baseUrl).replace(/\/+$/, '')
+  /** A key only ever goes to the server it was entered for. */
+  function secret(id: string, server: string): string | undefined {
+    const saved = Object.hasOwn(host.secrets, id) ? host.secrets[id] : undefined
+    return saved?.host === server ? saved?.value : undefined
+  }
+  const providerKey = (id: ProviderId) => (URL.canParse(baseUrl(id)) ? secret(id, new URL(baseUrl(id)).host) : undefined)
+  function brain(): Brain {
+    const id = settings.ai.provider
+    const p = PROVIDERS[id]
+    const url = baseUrl(id)
+    return { kind: p.kind, baseUrl: url, model: settings.ai.model[id] || p.model || '', key: providerKey(id), local: isLocal(url), ask: (task) => onHost('agent_chat', { agent: url.slice(4), task }) }
+  }
+
+  /** Requests answered by the application: camera, panels, confirmations and everything done on the computer. */
+  const waiting = new Map<number, { resolve: (v: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
+  let nextId = 0
+  function ui(name: UiCommand, arg = '', timeout = 60_000): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (!client) return reject(new Error('La aplicación de escritorio no está conectada.'))
+      const id = ++nextId
+      const timer = setTimeout(() => {
+        waiting.delete(id)
+        reject(new Error('La aplicación no ha respondido a tiempo.'))
+      }, timeout)
+      waiting.set(id, { resolve, reject, timer })
+      emit({ type: 'command', id, name, arg })
+    })
+  }
+  /** The application stops an agent after 15 minutes, so it always answers before this gives up. */
+  const onHost = (fn: HostFunction, args: Record<string, string> = {}) => ui('host', JSON.stringify({ fn, args }), 16 * 60_000)
+  const confirm = (question: string) => ui('confirm', question).then((v) => v === 'yes', () => false)
+
+  const notice = (text: string) => emit({ type: 'notice', text })
+  const speech = new Speech(speechDir, () => settings.voice, () => secret('elevenlabs', 'api.elevenlabs.io'), notice, log)
+  const memoryChanged = () => emit({ type: 'memory' })
+  const mailbox = () => {
+    const { server, user } = settings.email
+    const pass = secret('email', server)
+    return server && user && pass ? { server: reachHost(server), user, pass } : undefined
+  }
+  const painter = () => {
+    const { provider, model } = settings.images
+    const key = provider && providerKey(provider)
+    return provider && key ? { provider, baseUrl: baseUrl(provider), key, model } : undefined
+  }
+  const tools = new Toolbox(catalog({ store, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged }))
+  const assistant = new Assistant({ store, tools, settings: () => settings, apps: () => host.apps, brain, emit, confirm, log })
+
+  const handlers: { [K in CoreChannel]: (...args: Parameters<CoreApi[K]>) => ReturnType<CoreApi[K]> | Promise<ReturnType<CoreApi[K]>> } = {
+    'settings:get': () => settings,
+    'settings:patch': (patch) => save(merge(settings, patch)),
+    'settings:reset': () => save(defaults),
+    'assistant:send': (t) => assistant.handle(text(t, 8000)),
+    'assistant:cancel': () => assistant.cancel(),
+    'assistant:clear': () => assistant.clear(),
+    'ai:status': async () => {
+      const id = settings.ai.provider
+      const b = brain()
+      const base = { provider: id, local: b.local, model: b.model, hasKey: !!b.key }
+      if (b.kind === 'cli') {
+        const online = host.agents.includes(b.baseUrl.slice(4))
+        return { ...base, online, model: PROVIDERS[id].label, models: [], modelReady: online, detail: online ? 'Listo' : 'No encuentro ese programa en tu ordenador.' }
+      }
+      try {
+        const models = await listModels(b)
+        const modelReady = !!b.model && (models.includes(b.model) || models.includes(`${b.model}:latest`))
+        const detail = modelReady ? 'Listo' : !b.model ? 'Elige un modelo.' : id === 'ollama' ? `El modelo ${b.model} no está descargado. Pulsa «Descargar».` : `El proveedor no ofrece ${b.model}.`
+        return { ...base, online: true, detail, models, modelReady }
+      } catch (e) {
+        return { ...base, online: false, detail: (e as Error).message, models: [], modelReady: false }
+      }
+    },
+    'ai:pull': (model) => {
+      if (!/^[\w.\-/]+(:[\w.-]+)?$/.test(text(model, 200))) throw new Error('El nombre del modelo no es válido.')
+      let last = 0
+      pullModel(baseUrl('ollama'), model, (status, percent) => {
+        if (Date.now() - last < 250) return
+        last = Date.now()
+        emit({ type: 'pull', model, status, percent, done: false })
+      }).then(
+        () => emit({ type: 'pull', model, status: 'Descarga completa', percent: 100, done: true }),
+        (e: Error) => emit({ type: 'pull', model, status: '', percent: 0, done: true, error: e.message }),
+      )
+    },
+    'speech:status': () => speech.status(),
+    'speech:voices': () => speech.voices(),
+    'speech:transcribe': (wav) => speech.transcribe(new Uint8Array(Buffer.from(text(wav, 6_000_000), 'base64')).buffer),
+    'speech:synthesize': async (t) => Buffer.from(await speech.synthesize(text(t, 2000))).toString('base64'),
+    'memory:list': (query) => (text(query, 200).trim() ? store.search(query) : store.list()),
+    'memory:save': (category, t) => {
+      store.save(key(category, CATEGORIES) as Category, text(t, 1000))
+      memoryChanged()
+    },
+    'memory:update': (id, t, done) => {
+      store.update(int(id), text(t, 1000), done === true)
+      memoryChanged()
+    },
+    'memory:remove': (id) => {
+      store.remove(int(id))
+      memoryChanged()
+    },
+    'memory:clear': () => {
+      store.clearMemories()
+      memoryChanged()
+    },
+    'actions:list': () => store.actions(),
+    'actions:clear': () => store.clearActions(),
+    'tools:list': () => tools.list(),
+    'agents:run': async (agent, task) => {
+      const args = { agent: text(agent, 40), task: text(task, 8000) }
+      try {
+        const out = await onHost('agent_run', args)
+        store.logAction('delegate_to_agent', args, true, out)
+        return out
+      } catch (e) {
+        store.logAction('delegate_to_agent', args, false, (e as Error).message)
+        throw e
+      }
+    },
+    'ui:result': (id, ok, value) => {
+      const w = waiting.get(int(id))
+      if (!w) return
+      waiting.delete(id)
+      clearTimeout(w.timer)
+      if (ok) w.resolve(text(value, 300_000))
+      else w.reject(new Error(text(value, 300_000)))
+    },
+    'log:error': (message) => log(`Interfaz: ${text(message, 4000)}`),
+  }
+
+  async function answer(raw: string, reply: (m: unknown) => void): Promise<void> {
+    let id: unknown
+    try {
+      const m = JSON.parse(raw) as { id: unknown; channel: unknown; args: unknown[] }
+      id = m.id
+      const handler = handlers[key(m.channel, handlers)] as (...a: unknown[]) => unknown
+      reply({ id, ok: true, value: await handler(...(Array.isArray(m.args) ? m.args : [])) })
+    } catch (e) {
+      reply({ id, ok: false, error: (e as Error).message })
+    }
+  }
+
+  const server = createServer(async (req, res) => {
+    const end = (status: number, data = '') => res.writeHead(status, { 'content-type': 'application/json' }).end(data)
+    if (req.method === 'GET' && req.url === '/health') return end(200, '{"name":"jarvis-core"}')
+    // The application's native side sends the keys here, so the interface never sees them.
+    if (req.method !== 'POST' || req.url !== '/host') return end(404)
+    if (!allowed(req.headers.authorization?.replace(/^Bearer /, ''))) return end(401)
+    try {
+      const h = JSON.parse(await body(req)) as HostInfo
+      if (!Array.isArray(h.apps) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error('Dato no válido')
+      host = h
+      end(204)
+    } catch {
+      end(400)
+    }
+  })
+  const sockets = new WebSocketServer({ server, maxPayload: 8_000_000 })
+  sockets.on('connection', (ws) => {
+    const reply = (m: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
+    const late = setTimeout(() => ws.close(4001), 5000)
+    ws.on('error', (e) => log(`Conexión: ${e.message}`))
+    // Any web page can open a socket to this computer: nothing happens until the first message proves who it is.
+    ws.once('message', (first) => {
+      clearTimeout(late)
+      if (!allowed(first)) return ws.close(4001)
+      client?.close(4000)
+      client = ws
+      ws.on('message', (m) => void answer(String(m), reply))
+      reply({ ready: true })
+    })
+    ws.on('close', () => {
+      clearTimeout(late)
+      if (client !== ws) return
+      client = undefined
+      assistant.cancel()
+      for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error('La aplicación se ha desconectado.')))
+      waiting.clear()
+    })
+  })
+  await new Promise<void>((ok, fail) => server.once('error', fail).listen(port, listen, ok))
+  return {
+    port: (server.address() as AddressInfo).port,
+    close: async () => {
+      assistant.cancel()
+      speech.stop()
+      sockets.clients.forEach((c) => c.terminate())
+      server.closeAllConnections()
+      await new Promise((ok) => server.close(ok))
+      store.close()
+    },
+  }
+}

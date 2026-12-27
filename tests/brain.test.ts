@@ -1,11 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Assistant } from '../electron/ai/assistant'
-import { shrink } from '../electron/ai/headroom'
-import { chat, listModels, pullModel, type Brain, type ChatRequest, type Msg } from '../electron/ai/providers'
-import { Store } from '../electron/memory/store'
-import { Toolbox, type Tool } from '../electron/tools/toolbox'
+import { Assistant } from '../core/ai/assistant'
+import { shrink } from '../core/ai/headroom'
+import { chat, listModels, pullModel, type Brain, type ChatRequest, type Msg } from '../core/ai/providers'
+import { Store } from '../core/memory/store'
+import { Toolbox, type Tool } from '../core/tools/toolbox'
 import { defaults } from '../shared/settings'
 import type { MainEvent } from '../shared/types'
 
@@ -115,7 +115,7 @@ describe('asistente', () => {
     const tool = (name: string, extra: Partial<Tool> = {}): Tool => ({ name, description: name, group: 'escritorio', params: { name: { description: '' } }, say: () => name, run: (a) => (ran.push(`${name}:${a.name}`), `hecho ${a.name}`), ...extra })
     const tools = new Toolbox([tool('open_app'), tool('borrar', { confirm: () => '¿Seguro?' }), tool('falla', { run: () => { throw new Error('acceso denegado') } })])
     const brain: Brain = { kind: 'ollama', baseUrl: url, model: 'm', local: true }
-    const assistant = new Assistant({ store, tools, settings: () => defaults, brain: () => brain, emit: (e) => events.push(e), confirm: async () => confirm, log: () => {} })
+    const assistant = new Assistant({ store, tools, settings: () => defaults, apps: () => [], brain: () => brain, emit: (e) => events.push(e), confirm: async () => confirm, log: () => {} })
     return { assistant, ran, store, events }
   }
   const use = (name: string, args: unknown = { name: 'x' }) => ({ message: { content: '', tool_calls: [{ function: { name, arguments: args } }] } })

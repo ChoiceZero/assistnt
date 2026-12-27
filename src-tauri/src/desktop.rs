@@ -1,0 +1,300 @@
+//! Files, folders and programs. Text that may come from a model only ever picks from lists or names something that
+//! already exists inside the user's own folders.
+use crate::text::fold;
+use std::{
+    collections::{BTreeMap, HashSet, VecDeque},
+    ffi::OsStr,
+    fs,
+    path::{Component, Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+pub type Res<T = String> = Result<T, String>;
+
+const ALIASES: [(&str, &str); 9] = [
+    ("escritorio", "escritorio"), ("documentos", "documentos"), ("descargas", "descargas"), ("imagenes", "imagenes"),
+    ("fotos", "imagenes"), ("musica", "musica"), ("videos", "videos"), ("inicio", "inicio"), ("carpeta personal", "inicio"),
+];
+/// Files that run code when opened.
+const RUNNABLE: &str = " exe msi msix appx appxbundle bat cmd com ps1 psm1 vbs vbe js jse wsf wsh hta scr pif cpl msc reg lnk url jar py pyw inf scf chm application gadget settingcontent-ms library-ms iso img vhd vhdx sh desktop appimage ";
+
+fn hidden(name: &str) -> bool {
+    name.starts_with(['.', '$']) || name.starts_with("~$")
+        || ["appdata", "node_modules", "application data", "local settings"].contains(&name.to_lowercase().as_str())
+}
+fn reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_lowercase();
+    ["con", "prn", "aux", "nul"].contains(&stem.as_str())
+        || (stem.len() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.ends_with(|c: char| c.is_ascii_digit()))
+}
+fn base(path: &Path) -> String {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+}
+
+pub struct Desktop {
+    /// Known folders by the name people use; "inicio" is the home folder.
+    pub folders: BTreeMap<&'static str, PathBuf>,
+    pub open: fn(&OsStr) -> Res<()>,
+    pub trash: fn(&Path) -> Res<()>,
+}
+
+impl Desktop {
+    fn known(&self, name: &str) -> Option<&PathBuf> {
+        let name = fold(name);
+        ALIASES.iter().find(|(alias, _)| *alias == name).and_then(|(_, key)| self.folders.get(key))
+    }
+
+    fn roots(&self) -> Vec<PathBuf> {
+        self.folders.values().filter_map(|p| dunce::canonicalize(p).ok()).collect()
+    }
+
+    /// Resolves links and rejects anything outside the user's own folders, hidden folders included.
+    fn inside(&self, path: &Path) -> Res<PathBuf> {
+        let real = dunce::canonicalize(path).map_err(|_| format!("No existe «{}».", path.display()))?;
+        let ok = self.roots().iter().any(|root| {
+            real.strip_prefix(root).is_ok_and(|rel| {
+                rel.components().all(|c| matches!(c, Component::Normal(n) if !hidden(&n.to_string_lossy())))
+            })
+        });
+        if ok { Ok(real) } else { Err("Esa ruta está fuera de tus carpetas personales.".into()) }
+    }
+
+    /// Accepts a full path or a name; a name must lead to a single result.
+    pub fn locate(&self, name: &str, folder: bool) -> Res<PathBuf> {
+        if Path::new(name).is_absolute() {
+            return self.inside(Path::new(name));
+        }
+        let all: Vec<_> = self.search(name)?.0.into_iter().filter(|p| p.is_dir() == folder).collect();
+        let wanted = fold(name);
+        let exact: Vec<_> = all.iter().filter(|p| {
+            fold(&base(p)) == wanted || p.file_stem().is_some_and(|s| fold(&s.to_string_lossy()) == wanted)
+        }).cloned().collect();
+        let hits = if exact.is_empty() { all } else { exact };
+        match hits.as_slice() {
+            [] => Err(format!("No encuentro {} con el nombre «{name}».", if folder { "ninguna carpeta" } else { "ningún archivo" })),
+            [one] => self.inside(one),
+            many => Err(format!("Hay {} coincidencias con «{name}». Dime cuál.\n{}", many.len(),
+                many.iter().take(10).map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n"))),
+        }
+    }
+
+    /// Breadth first, for five seconds at most. The flag says whether some folder was left out.
+    pub fn search(&self, query: &str) -> Res<(Vec<PathBuf>, bool)> {
+        let query = fold(query);
+        let words: Vec<_> = query.split_whitespace().collect();
+        if words.is_empty() {
+            return Err("Dime qué nombre buscar.".into());
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        // The home folder goes last: what people look for is usually in the others.
+        let mut queue: VecDeque<_> = self.folders.iter().filter(|(k, _)| **k != "inicio").map(|(_, p)| (p.clone(), 0)).collect();
+        queue.extend(self.folders.get("inicio").map(|p| (p.clone(), 0)));
+        let (mut seen, mut found) = (HashSet::new(), Vec::new());
+        while let Some((dir, depth)) = queue.pop_front() {
+            if !seen.insert(dir.clone()) {
+                continue;
+            }
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                if Instant::now() > deadline || found.len() >= 50 {
+                    return Ok((found, true));
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let Ok(kind) = entry.file_type() else { continue };
+                if hidden(&name) || kind.is_symlink() {
+                    continue;
+                }
+                let (path, name) = (entry.path(), fold(&name));
+                if words.iter().all(|w| name.contains(w)) && !found.contains(&path) {
+                    found.push(path.clone());
+                }
+                if kind.is_dir() && depth < 8 {
+                    queue.push_back((path, depth + 1));
+                }
+            }
+        }
+        Ok((found, false))
+    }
+
+    pub fn open_folder(&self, name: &str) -> Res {
+        let path = match self.known(name) {
+            Some(p) => p.clone(),
+            None => self.locate(name, true)?,
+        };
+        if !path.is_dir() {
+            return Err("Eso no es una carpeta.".into());
+        }
+        (self.open)(path.as_os_str())?;
+        Ok(format!("He abierto la carpeta {}.", base(&path)))
+    }
+
+    pub fn open_file(&self, name: &str) -> Res {
+        let path = self.locate(name, false)?;
+        if path.is_dir() {
+            return Err("Eso es una carpeta, no un archivo.".into());
+        }
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if !ext.is_empty() && RUNNABLE.contains(&format!(" {ext} ")) {
+            return Err("Por seguridad no abro programas ni scripts como si fueran archivos.".into());
+        }
+        (self.open)(path.as_os_str())?;
+        Ok(format!("He abierto {}.", base(&path)))
+    }
+
+    pub fn create_folder(&self, name: &str, parent: Option<&str>) -> Res {
+        if name.is_empty() || name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*']) || name.ends_with(['.', ' ']) || reserved(name) || hidden(name) {
+            return Err(format!("«{name}» no es un nombre de carpeta válido."));
+        }
+        let parent = parent.unwrap_or("escritorio");
+        let dir = match self.known(parent) {
+            Some(p) => self.inside(p)?,
+            None => self.locate(parent, true)?,
+        };
+        let path = dir.join(name);
+        match fs::create_dir(&path) {
+            Ok(()) => Ok(format!("He creado la carpeta {name} en {}.\n{}", base(&dir), path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!("Ya existe «{name}» en {}.", base(&dir))),
+            Err(e) => Err(format!("No he podido crear la carpeta: {e}")),
+        }
+    }
+
+    pub fn to_trash(&self, name: &str) -> Res {
+        let path = self.locate(name, false)?;
+        if self.roots().contains(&path) {
+            return Err("No borro carpetas principales del usuario.".into());
+        }
+        (self.trash)(&path)?;
+        if path.exists() {
+            return Err("El archivo sigue en su sitio: Windows no lo ha movido.".into());
+        }
+        Ok(format!("He enviado {} a la papelera.", base(&path)))
+    }
+}
+
+/// Authorised programs. The names are the ones in shared/host.ts.
+pub fn program(name: &str) -> Option<String> {
+    let system = |exe: &str| format!("{}\\System32\\{exe}", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()));
+    Some(match name {
+        "calculadora" => system("calc.exe"),
+        "explorador" => format!("{}\\explorer.exe", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())),
+        "ajustes" => "ms-settings:".into(),
+        "navegador" => "https://duckduckgo.com".into(),
+        "bloc de notas" => system("notepad.exe"),
+        "paint" if Path::new(&system("mspaint.exe")).exists() => system("mspaint.exe"),
+        "paint" => "ms-paint:".into(),
+        "administrador de tareas" => system("taskmgr.exe"),
+        "recortes" => "ms-screenclip:".into(),
+        _ => return None,
+    })
+}
+
+#[cfg(windows)]
+pub fn shell_open(target: &OsStr) -> Res<()> {
+    use windows::{
+        Win32::{System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx}, UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}},
+        core::{HSTRING, w},
+    };
+    // Shell extensions expect COM. An error only means this thread already had it.
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let code = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL) }.0 as usize;
+    if code > 32 { Ok(()) } else { Err(format!("Windows no ha podido abrirlo (error {code}).")) }
+}
+#[cfg(not(windows))]
+pub fn shell_open(target: &OsStr) -> Res<()> {
+    std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(|e| format!("No se ha podido abrir: {e}"))
+}
+
+pub fn shell_trash(path: &Path) -> Res<()> {
+    trash::delete(path).map_err(|e| format!("No se ha podido enviar a la papelera: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn home() -> (tempfile::TempDir, Desktop) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let mut folders = BTreeMap::from([("inicio", root.clone())]);
+        for (key, name) in [("escritorio", "Desktop"), ("documentos", "Documents"), ("descargas", "Downloads")] {
+            fs::create_dir(root.join(name)).unwrap();
+            folders.insert(key, root.join(name));
+        }
+        (dir, Desktop { folders, open: |_| Ok(()), trash: |p| fs::remove_file(p).map_err(|e| e.to_string()) })
+    }
+    fn put(d: &Desktop, path: &str) -> String {
+        let file = d.folders["inicio"].join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "x").unwrap();
+        file.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn busca_sin_acentos_y_no_entra_en_carpetas_ocultas() {
+        let (_dir, d) = home();
+        for f in ["Documents/Trabajo Año 2026.docx", "Documents/a/b/trabajo.txt", "AppData/trabajo.log", ".ssh/trabajo"] {
+            put(&d, f);
+        }
+        assert_eq!(d.search("trabajo").unwrap().0.len(), 2);
+        assert_eq!(d.search("ano trabajo").unwrap().0.len(), 1);
+    }
+    #[test]
+    fn abre_un_archivo_unico_y_pregunta_si_hay_varios() {
+        let (_dir, d) = home();
+        put(&d, "Documents/informe.pdf");
+        assert_eq!(d.open_file("informe").unwrap(), "He abierto informe.pdf.");
+        put(&d, "Downloads/informe.txt");
+        assert!(d.open_file("informe").unwrap_err().contains("Dime cuál"));
+    }
+    #[test]
+    fn no_abre_programas_como_archivos() {
+        let (_dir, d) = home();
+        for f in ["juego.exe", "virus.PS1", "a.lnk", "b.bat", "c.js"] {
+            let path = put(&d, &format!("Downloads/{f}"));
+            assert!(d.open_file(&path).unwrap_err().contains("seguridad"), "{f}");
+        }
+    }
+    #[test]
+    fn no_sale_de_las_carpetas_del_usuario() {
+        let (_dir, d) = home();
+        let outside = tempfile::tempdir().unwrap();
+        let secret = outside.path().join("secreto.txt");
+        fs::write(&secret, "x").unwrap();
+        let secret = secret.to_string_lossy().into_owned();
+        assert!(d.open_file(&secret).unwrap_err().contains("fuera"));
+        assert!(d.to_trash(&secret).unwrap_err().contains("fuera"));
+        assert!(d.open_file(&put(&d, ".ssh/id_rsa")).unwrap_err().contains("fuera"));
+        let up = d.folders["documentos"].join("../../..");
+        assert!(d.open_file(&up.to_string_lossy()).is_err());
+        #[cfg(unix)]
+        {
+            let link = d.folders["documentos"].join("enlace");
+            std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+            assert!(d.open_file(&link.join("secreto.txt").to_string_lossy()).unwrap_err().contains("fuera"));
+        }
+    }
+    #[test]
+    fn crea_carpetas_y_rechaza_nombres_peligrosos() {
+        let (_dir, d) = home();
+        assert!(d.create_folder("Proyectos", None).unwrap().contains("Proyectos"));
+        assert!(d.folders["escritorio"].join("Proyectos").is_dir());
+        assert!(d.create_folder("Proyectos", None).unwrap_err().contains("Ya existe"));
+        d.create_folder("Diseño", Some("documentos")).unwrap();
+        assert!(d.folders["documentos"].join("Diseño").is_dir());
+        for bad in ["../fuera", "a/b", "CON", "nul.txt", "x:", "fin.", ".oculta", "COM1", ""] {
+            assert!(d.create_folder(bad, None).unwrap_err().contains("válido"), "{bad}");
+        }
+    }
+    #[test]
+    fn envia_a_la_papelera_pero_nunca_las_carpetas_principales() {
+        let (_dir, d) = home();
+        let old = put(&d, "Documents/viejo.txt");
+        d.to_trash(&old).unwrap();
+        assert!(!Path::new(&old).exists());
+        assert!(d.to_trash(&d.folders["documentos"].to_string_lossy()).unwrap_err().contains("principales"));
+    }
+    #[test]
+    fn solo_conoce_programas_autorizados() {
+        assert!(program("calculadora").unwrap().ends_with("calc.exe"));
+        assert!(program("cmd.exe").is_none());
+    }
+}

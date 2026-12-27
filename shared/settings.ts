@@ -7,8 +7,10 @@ export const defaults: Settings = {
   ai: { provider: 'ollama', baseUrl: {}, model: {}, temperature: 0.4, contextTokens: 8192, headroomUrl: '' },
   voice: {
     micEnabled: true, wakeEnabled: true, wakeWord: 'jarvis', micId: '', sensitivity: 0.5, language: 'es',
-    silenceMs: 800, awaitMs: 8000, sttModel: 'ggml-base-q5_1.bin', voice: 'es_ES-davefx-medium.onnx', rate: 1, volume: 0.9,
+    silenceMs: 800, awaitMs: 8000, sttModel: 'ggml-base-q5_1.bin', voice: 'es_ES-davefx-medium.onnx', engine: 'piper', elevenVoice: '', rate: 1, volume: 0.9,
   },
+  images: { provider: '', model: '' },
+  email: { server: '', user: '' },
   camera: { deviceId: '', width: 640, fps: 30, voiceControl: true },
   gestures: {
     enabled: true, confidence: 0.6, pinchOn: 0.3, smoothing: 0.5, dwellMs: 350, cooldownMs: 700, moveSpeed: 1.2,
@@ -18,8 +20,6 @@ export const defaults: Settings = {
     },
   },
   ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, theme: 'electrico', panels: {} },
-  agents: { workspace: '', allowEdits: false },
-  customApps: [],
 }
 
 /** [min, max] by path. The settings screen reads the same table. */
@@ -47,6 +47,8 @@ export const RANGES: Record<string, [number, number]> = {
 const CHOICES: Record<string, string[]> = {
   mode: Object.keys(MODES),
   'ai.provider': Object.keys(PROVIDERS),
+  'voice.engine': ['piper', 'elevenlabs'],
+  'images.provider': ['', 'openai', 'gemini', 'xai'],
   'ui.theme': ['electrico', 'cian', 'hielo'],
 }
 /** Maps whose keys are data, so they cannot be checked against the defaults. */
@@ -68,9 +70,7 @@ export function merge(base: Settings, patch: DeepPartial<Settings> | unknown): S
       }
       const current = a[key]
       if (current === undefined) continue
-      if (Array.isArray(current)) {
-        if (Array.isArray(value)) out[key] = value
-      } else if (plain(current)) out[key] = walk(current, value, at)
+      if (plain(current)) out[key] = walk(current, value, at)
       else if (typeof value !== typeof current) continue
       else if (typeof value === 'number') {
         const [min, max] = RANGES[at] ?? [-Infinity, Infinity]

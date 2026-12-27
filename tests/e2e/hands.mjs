@@ -22,7 +22,7 @@ const photos = await Promise.all(Object.entries(PHOTOS).map(async ([name, sha]) 
 
 /** 30 fps film: open hand, fist, two hands together, two hands apart, pause. Chromium plays it in a loop. */
 async function film() {
-  const { app, page } = await launch(profile())
+  const { page, close } = await launch(profile())
   const frames = await page.evaluate(async (urls) => {
     const [left, right, fist] = await Promise.all(urls.map(async (u) => Object.assign(new Image(), { src: u })).map(async (p) => ((p = await p), await p.decode(), p)))
     const c = document.createElement('canvas')
@@ -52,18 +52,18 @@ async function film() {
     shot(20, () => {})
     return out
   }, photos)
-  await app.close()
+  await close()
   const file = join(media, 'manos.mjpeg')
   writeFileSync(file, Buffer.concat(frames.map((f) => Buffer.from(f, 'base64'))))
   return file
 }
 
 const video = await film()
-const { app, page, errors } = await launch(profile(), ['--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`])
+const { page, errors, core, close } = await launch(profile(), ['--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`])
 const gestures = () => page.locator('.indicator', { hasText: 'Gestos' }).innerText()
 const facts = () => page.evaluate(() => document.querySelector('[data-panel=camara] .facts')?.innerText.replace(/\n/g, ' '))
 const state = async () => `${await gestures()} ${await facts()}`
-await page.evaluate(() => window.jarvis.call('settings:patch', { mode: 'silencioso', voice: { micEnabled: false } }))
+await core.call('settings:patch', { mode: 'silencioso', voice: { micEnabled: false } })
 
 await step('apagar el micrófono mientras arranca no es un error', async () => {
   await page.waitForTimeout(500)
@@ -109,5 +109,5 @@ await step('sin errores en la consola', () => {
   const real = errors.filter((e) => !e.startsWith('INFO: ')) // TensorFlow writes its notices to the error output
   check(!real.length, real.join('\n'))
 })
-await app.close()
+await close()
 finish()

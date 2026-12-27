@@ -1,5 +1,6 @@
 import type { PanelId, PanelLayout } from '../shared/types'
-import { call, get, PANEL_DEFAULTS, set } from './store'
+import { call } from './bridge'
+import { get, PANEL_DEFAULTS, set } from './store'
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 const valid = (l: PanelLayout) => [l.x, l.y, l.w, l.h].every(Number.isFinite)
@@ -10,8 +11,12 @@ function update(id: PanelId, change: Partial<PanelLayout>): void {
   const panels = { ...get().panels, [id]: { ...get().panels[id], ...change } }
   set({ panels })
   clearTimeout(timer)
-  timer = window.setTimeout(() => void call('settings:patch', { ui: { panels } }), 400)
+  timer = window.setTimeout(() => void call('settings:patch', { ui: { panels } }).catch(() => {}), 400)
 }
+
+/** Width of the side bar; the rest of the window belongs to the panels. */
+export const RAIL = 84
+export const stageWidth = () => innerWidth - RAIL
 
 export function restorePanels(): void {
   const saved = get().settings.ui.panels
@@ -22,6 +27,11 @@ export function restorePanels(): void {
 export function resetPanels(): void {
   for (const id of Object.keys(PANEL_DEFAULTS) as PanelId[]) update(id, PANEL_DEFAULTS[id])
   restoreOrder()
+}
+/** Leaves only the hologram. */
+export function closePanels(): void {
+  for (const id of get().order) update(id, { open: false })
+  set({ order: [], menu: false })
 }
 const restoreOrder = () => set({ order: get().order.filter((id) => get().panels[id].open) })
 
@@ -45,5 +55,5 @@ export function movePanel(id: PanelId, dx: number, dy: number): void {
 }
 export function resizePanel(id: PanelId, w: number, h: number): void {
   const scale = get().settings.ui.scale
-  update(id, { w: clamp(w, 280, (innerWidth * 0.95) / scale), h: clamp(h, 200, (innerHeight * 0.86) / scale) })
+  update(id, { w: clamp(w, 280, (stageWidth() * 0.95) / scale), h: clamp(h, 200, (innerHeight * 0.86) / scale) })
 }

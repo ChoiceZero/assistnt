@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { MODES, PANELS, type CoreState, type Mode, type PanelId } from '../../shared/types'
 import { Hologram } from '../holograms/Hologram'
-import { answerConfirm, listen, setMode, stopTalking, submit } from '../jarvis'
-import { closePanel, openPanel } from '../panels'
+import { answerConfirm, listen, setMode, start, stopTalking, submit } from '../jarvis'
+import { closePanel, closePanels, openPanel } from '../panels'
 import { coreState, live, set, useApp } from '../store'
 import { CONTENT } from './contents'
 import { Panel } from './Panel'
@@ -33,6 +33,44 @@ function Indicators() {
       ))}
     </ul>
   )
+}
+
+const RAIL: [PanelId, string][] = [
+  ['conversacion', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
+  ['memoria', 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'],
+  ['camara', 'M3 7h12v10H3zM15 11l6-3v8l-6-3'],
+  ['escritorio', 'M3 4h18v12H3zM8 20h8M12 16v4'],
+  ['telefono', 'M7 3h10v18H7zM11 18h2'],
+  ['conexiones', 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8'],
+  ['seguridad', 'M12 3l8 3v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6zM9 12l2 2 4-4'],
+  ['configuracion', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'],
+]
+const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+
+/** The panels used most, always in the same place. The rest are behind "Todos". */
+function Rail() {
+  const panels = useApp((s) => s.panels)
+  const menu = useApp((s) => s.menu)
+  const none = useApp((s) => s.order.length === 0)
+  return (
+    <nav className="rail" aria-label="Paneles">
+      <button aria-pressed={none} onClick={closePanels} title="Cerrar todos los paneles"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Inicio</button>
+      {RAIL.map(([id, d]) => (
+        <button key={id} aria-pressed={panels[id].open} onClick={() => (panels[id].open ? closePanel(id) : openPanel(id))}><Icon d={d} />{id === 'configuracion' ? 'Ajustes' : PANELS[id]}</button>
+      ))}
+      <button className="menu-button" onClick={() => set({ menu: !menu })} aria-expanded={menu}><Icon d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />Todos</button>
+    </nav>
+  )
+}
+
+function Clock() {
+  const mode = useApp((s) => MODES[s.settings.mode])
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <p className="clock">{mode}<time>{now.toLocaleTimeString('es-ES')}</time>{now.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
 }
 
 function CommandBar() {
@@ -117,6 +155,19 @@ function Cursor() {
   return <div ref={el} popover="manual" className="cursor" aria-hidden="true" />
 }
 
+/** Shown until the container answers. The first time it has to be built, which takes several minutes. */
+function Infra() {
+  const { state, detail } = useApp((s) => s.infra)
+  if (state === 'online') return null
+  return (
+    <section className="infra" role="status">
+      <h2>{state === 'error' ? 'No he podido preparar la infraestructura' : 'Preparando la infraestructura'}</h2>
+      <p>{detail}</p>
+      {state === 'error' ? <button onClick={() => void start()}>Reintentar</button> : <p className="note">La primera vez descarga unos gigas y puede tardar varios minutos.</p>}
+    </section>
+  )
+}
+
 export function App() {
   const state = useApp(coreState)
   const ui = useApp((s) => s.settings.ui)
@@ -138,6 +189,7 @@ export function App() {
         </label>
       </header>
       <p className="core-state" role="status">{STATE_TEXT[state]}</p>
+      <Rail />
       <main className="stage">
         {/* Fixed DOM order: moving a node while it is being dragged would drop the pointer. Depth comes from z-index. */}
         {IDS.filter((id) => order.includes(id)).map((id) => {
@@ -145,11 +197,12 @@ export function App() {
           return <Panel key={id} id={id}><Content /></Panel>
         })}
       </main>
+      <Infra />
       {menu && <Menu />}
       <footer>
-        <button className="menu-button" onClick={() => set({ menu: !menu })} aria-expanded={menu}>Paneles</button>
-        <CommandBar />
         <p className={`on-air ${cameraOn ? '' : 'hidden'}`} role="status">{cameraOn && 'Cámara encendida'}</p>
+        <CommandBar />
+        <Clock />
       </footer>
       {confirm && <Confirm key={confirm.id} question={confirm.question} />}
       <Cursor />

@@ -1,0 +1,121 @@
+//! Running other programs: finding them, never through a shell, with a time limit and a way to stop them.
+use crate::desktop::Res;
+use std::{
+    env, fs,
+    io::{Read, Write},
+    path::PathBuf,
+    process::{Child, Command, Stdio},
+    sync::atomic::{AtomicU64, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+fn home() -> PathBuf {
+    env::home_dir().unwrap_or_default()
+}
+
+/// Installers often use folders a desktop application does not inherit in PATH.
+pub fn which(bin: &str) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    dirs.push(home().join(".local/bin"));
+    if cfg!(windows) {
+        let var = |name: &str| PathBuf::from(env::var_os(name).unwrap_or_default());
+        dirs.push(var("APPDATA").join("npm"));
+        dirs.push(var("LOCALAPPDATA").join("Android/Sdk/platform-tools"));
+        dirs.push(var("ProgramFiles").join("Docker/Docker/resources/bin"));
+    } else {
+        dirs.extend([home().join(".opencode/bin"), home().join("Android/Sdk/platform-tools"), "/usr/local/bin".into()]);
+    }
+    let names: Vec<String> = if cfg!(windows) { ["exe", "cmd", "bat"].iter().map(|e| format!("{bin}.{e}")).collect() } else { vec![bin.into()] };
+    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.is_file())
+}
+
+pub fn command(file: &PathBuf) -> Command {
+    let mut c = Command::new(file);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // no console window
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    c
+}
+
+/// The launcher starts other processes: stop the whole tree.
+fn kill(child: &mut Child) {
+    let id = child.id();
+    let _ = if cfg!(windows) {
+        command(&PathBuf::from("taskkill")).args(["/pid", &id.to_string(), "/T", "/F"]).output()
+    } else {
+        Command::new("kill").args(["--", &format!("-{id}")]).output()
+    };
+    let _ = child.kill();
+}
+
+/// Keeps the end of what a program writes, so an endless one cannot fill the memory.
+fn collect(mut from: impl Read + Send + 'static, max: usize) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let (mut all, mut buffer) = (Vec::new(), [0; 16384]);
+        while let Ok(n @ 1..) = from.read(&mut buffer) {
+            all.extend_from_slice(&buffer[..n]);
+            if all.len() > max * 2 {
+                all.drain(..all.len() - max);
+            }
+        }
+        all
+    })
+}
+
+pub struct Output {
+    pub code: i32,
+    pub out: Vec<u8>,
+    pub err: String,
+}
+
+/// Incremented to stop everything that is running.
+#[derive(Default)]
+pub struct Stop(AtomicU64);
+impl Stop {
+    pub fn all(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+    fn now(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+pub fn run(label: &str, mut c: Command, input: &str, limit: Duration, stop: &Stop) -> Res<Output> {
+    let (started, turn) = (Instant::now(), stop.now());
+    let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("No he podido iniciar {label}: {e}"))?;
+    let (mut stdin, input) = (child.stdin.take().unwrap(), input.as_bytes().to_vec());
+    thread::spawn(move || stdin.write_all(&input)); // the program may exit without reading
+    let out = collect(child.stdout.take().unwrap(), 20_000_000);
+    let err = collect(child.stderr.take().unwrap(), 20_000);
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        let reason = if stop.now() != turn { Some("Tarea cancelada.".to_string()) }
+            else if started.elapsed() > limit { Some(format!("{label} ha superado el tiempo máximo.")) } else { None };
+        if let Some(reason) = reason {
+            kill(&mut child);
+            let _ = child.wait();
+            return Err(reason);
+        }
+        thread::sleep(Duration::from_millis(30));
+    };
+    Ok(Output { code: status.code().unwrap_or(-1), out: out.join().unwrap_or_default(), err: plain(&err.join().unwrap_or_default()) })
+}
+
+/// Text without the colours and cursor movements meant for a terminal. The library drops tabs too, so they go first.
+pub fn plain(bytes: &[u8]) -> String {
+    strip_ansi_escapes::strip_str(String::from_utf8_lossy(bytes).replace('\t', "    ")).trim().to_string()
+}
+pub fn tail(text: &str, max: usize) -> &str {
+    let from = text.char_indices().rev().nth(max - 1).map_or(0, |(i, _)| i);
+    &text[from..]
+}
+
+pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
+    let part = path.with_extension("tmp");
+    fs::write(&part, text).and_then(|_| fs::rename(&part, path)).map_err(|e| format!("No he podido guardar {}: {e}", path.display()))
+}

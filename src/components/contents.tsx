@@ -1,27 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { isLocal, PROVIDERS, type ProviderId } from '../../shared/providers'
-import { CATEGORIES, GESTURES, type Api, type Category, type Channel, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
-import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi, tracker } from '../jarvis'
-import { call, errorText, live, set, useApp } from '../store'
+import { CATEGORIES, GESTURES, type Category, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
+import { call, host } from '../bridge'
+import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi, refreshHost, start, submit, tracker } from '../jarvis'
+import { errorText, live, set, useApp } from '../store'
+import { Connections, Phone } from './connections'
+import { Desk, Security } from './desk'
 import { Settings } from './Settings'
 
 export const attempt = (work: Promise<unknown>) => void work.catch((e) => fail(errorText(e)))
 
-/** Loads a channel now, when `version` changes and, optionally, every few seconds. */
-export function useCall<C extends Channel>(channel: C, args: Parameters<Api[C]>, version: unknown = 0, every = 0): [ReturnType<Api[C]> | null, () => void] {
-  const [data, setData] = useState<ReturnType<Api[C]> | null>(null)
-  const key = JSON.stringify(args)
-  const load = useCallback(() => attempt(call(channel, ...(JSON.parse(key) as Parameters<Api[C]>)).then(setData)), [channel, key])
+/** Loads something now, when `deps` or the connection change and, optionally, every few seconds. */
+export function useLoad<T>(work: () => Promise<T>, deps: unknown[], every = 0): [T | null, () => void] {
+  const [data, setData] = useState<T | null>(null)
+  const online = useApp((s) => s.infra.state === 'online')
+  const load = useCallback(() => void work().then(setData, () => {}), deps)
   useEffect(() => {
     load()
-    if (!every) return
-    const timer = setInterval(load, every)
+    const timer = every ? setInterval(load, every) : 0
     return () => clearInterval(timer)
-  }, [load, version, every])
+  }, [load, online, every])
   return [data, load]
 }
+const systemInfo = () => host.act('system_info').then((r) => JSON.parse(r) as SystemInfo)
 
-const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
+export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
   <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 )
 const Meter = ({ label, value, text }: { label: string; value: number; text: string }) => (
@@ -30,17 +33,26 @@ const Meter = ({ label, value, text }: { label: string; value: number; text: str
 
 function Conversation() {
   const messages = useApp((s) => s.messages)
+  const ai = useApp((s) => s.ai)
+  const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [messages])
-  if (!messages.length) return <p className="empty">Prueba con «abre la calculadora», «activa cámara», «recuerda que el dentista es el martes» o pregunta lo que quieras.</p>
   return (
-    <>
+    <div className="talk">
+      <p className="note">{ai ? `${PROVIDERS[ai.provider].label}, ${ai.local ? 'en tu ordenador' : 'servicio externo'}${PROVIDERS[ai.provider].kind === 'cli' ? '' : `, ${ai.model || 'sin modelo'}`}` : 'Comprobando el motor...'}</p>
+      <div className="talk-log">
+      {!messages.length && <p className="empty">Prueba con «abre la calculadora», «activa cámara», «recuerda que el dentista es el martes» o pregunta lo que quieras.</p>}
       <div className="chat" role="log">
-        {messages.map((m) => <p key={m.id} className={`${m.from} ${m.status ?? ''}`}>{m.text}{m.from === 'action' && <span className="sr">{m.status === 'ok' ? ' hecho' : m.status === 'error' ? ' ha fallado' : ' en curso'}</span>}</p>)}
+        {messages.map((m) => <p key={m.id} className={`${m.from} ${m.status ?? ''}`}>{m.text}{m.image && <img src={m.image} alt={m.text} />}{m.from === 'action' && <span className="sr">{m.status === 'ok' ? ' hecho' : m.status === 'error' ? ' ha fallado' : ' en curso'}</span>}</p>)}
         <div ref={end} />
       </div>
-      <button className="quiet" onClick={() => attempt(call('assistant:clear').then(() => set({ messages: [], heard: '' })))}>Empezar de nuevo</button>
-    </>
+      {!!messages.length && <button className="quiet" onClick={() => attempt(call('assistant:clear').then(() => set({ messages: [], heard: '' })))}>Empezar de nuevo</button>}
+      </div>
+      <form className="row" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
+        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escribe una orden o una pregunta" aria-label="Mensaje" maxLength={8000} />
+        <button disabled={!text.trim()}>Enviar</button>
+      </form>
+    </div>
   )
 }
 
@@ -60,7 +72,7 @@ function Brain() {
   const groups: [string, ProviderId[]][] = [
     ['En este ordenador', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
     ['Agentes', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => PROVIDERS[k].agent)],
-    ['Servicios externos', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => !isLocal(PROVIDERS[k].baseUrl))],
+    ['Servicios externos', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => !isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
   ]
   const download = wanted.trim() || model
   return (
@@ -73,9 +85,9 @@ function Brain() {
       {!local && <p className="warning">Con este motor, lo que digas, los recuerdos relacionados y los resultados de las herramientas salen de tu ordenador hacia {p.label}. Puede tener coste.</p>}
       {p.agent && <p className="note">{p.label} usa sus propias herramientas y permisos. Las órdenes directas de JARVIS siguen funcionando.</p>}
       <p className={ai?.modelReady ? 'good' : 'bad'} role="status">{ai ? ai.detail : 'Comprobando...'}</p>
-      {id === 'ollama' && ai && !ai.online && ai.installed && <button onClick={() => attempt(call('ai:start').then(() => new Promise((r) => setTimeout(r, 2500))).then(refreshAi))}>Iniciar Ollama</button>}
       <p className="note">{p.help}</p>
 
+      {p.kind !== 'cli' && <>
       <label>Modelo
         {ai?.models.length
           ? <select value={model} onChange={(e) => void patch({ ai: { model: { [id]: e.target.value } } })}>
@@ -97,11 +109,12 @@ function Brain() {
         <button disabled={draft === url}>Guardar</button>
       </form>
       {id !== 'ollama' && (
-        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(call('ai:secret', id, key).then(() => setKey('')).then(refreshAi)))}>
+        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).host, key).then(() => setKey('')).then(refreshAi)))}>
           <label className="grow">Clave {ai?.hasKey ? '(guardada y cifrada)' : p.needsKey ? '(necesaria)' : '(opcional)'}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
           <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? 'Guardar' : 'Borrar'}</button>
         </form>
       )}
+      </>}
       <button className="quiet" onClick={() => attempt(refreshAi())}>Comprobar conexión</button>
     </div>
   )
@@ -124,7 +137,7 @@ function MemoryPanel() {
   const [query, setQuery] = useState('')
   const [text, setText] = useState('')
   const [category, setCategory] = useState<Category>('personal')
-  const [memories] = useCall('memory:list', [query], version)
+  const [memories] = useLoad(() => call('memory:list', query), [query, version])
   const [sure, setSure] = useState(false)
   return (
     <div className="stack">
@@ -158,7 +171,7 @@ function SystemMeters({ info }: { info: SystemInfo | null }) {
   )
 }
 function System() {
-  const [info] = useCall('system:info', [], 0, 3000)
+  const [info] = useLoad(systemInfo, [], 3000)
   return (
     <div className="stack">
       <SystemMeters info={info} />
@@ -258,16 +271,24 @@ function Gestures() {
   )
 }
 
-function Tools() {
+/** What JARVIS has done, newest first. */
+export function ActionLog() {
   const executing = useApp((s) => s.executing)
-  const [tools] = useCall('tools:list', [])
-  const [actions, reload] = useCall('actions:list', [], executing)
+  const [actions, reload] = useLoad(() => call('actions:list'), [executing])
   return (
-    <div className="stack">
+    <>
       <h3>Últimas acciones</h3>
       {actions?.length === 0 && <p className="empty">Aún no he ejecutado ninguna acción.</p>}
       <ul className="log">{actions?.slice(0, 20).map((a) => <li key={a.id} className={a.ok ? 'ok' : 'error'}><time>{new Date(a.at).toLocaleTimeString('es-ES')}</time> <b>{a.tool}</b> {a.result.split('\n')[0]}</li>)}</ul>
       {!!actions?.length && <button className="quiet" onClick={() => attempt(call('actions:clear').then(reload))}>Borrar el historial de acciones</button>}
+    </>
+  )
+}
+function Tools() {
+  const [tools] = useLoad(() => call('tools:list'), [])
+  return (
+    <div className="stack">
+      <ActionLog />
       <h3>Lo que puedo hacer</h3>
       <ul className="tools">{tools?.map((t) => <li key={t.name}>{t.description}{t.confirms && <em>pide permiso</em>}</li>)}</ul>
     </div>
@@ -275,8 +296,8 @@ function Tools() {
 }
 
 function AgentsPanel() {
-  const [agents, reload] = useCall('agents:list', [])
-  const config = useApp((s) => s.settings.agents)
+  const agents = useApp((s) => s.host?.agents)
+  const config = useApp((s) => s.host?.config)
   const [chosen, choose] = useState('')
   const [task, setTask] = useState('')
   const [output, setOutput] = useState('')
@@ -297,30 +318,32 @@ function AgentsPanel() {
           <label>Tarea<textarea rows={4} value={task} onChange={(e) => setTask(e.target.value)} maxLength={8000} /></label>
           <div className="row">
             <button disabled={busy || !task.trim()}>Encargar</button>
-            {busy && <button type="button" onClick={() => attempt(call('agents:cancel'))}>Cancelar</button>}
-            {agent.info.map((what) => <button type="button" key={what} disabled={busy} onClick={() => run(call('agents:info', agent.id, what))}>{what[0].toUpperCase() + what.slice(1)}</button>)}
+            {busy && <button type="button" onClick={() => attempt(host.cancelAgents())}>Cancelar</button>}
+            {agent.info.map((what) => <button type="button" key={what} disabled={busy} onClick={() => run(host.act('agent_info', { agent: agent.id, what }))}>{what[0].toUpperCase() + what.slice(1)}</button>)}
           </div>
         </form>
       )}
       {(busy || output) && <pre className="output" role="status">{busy ? 'Trabajando...' : output}</pre>}
       <h3>Permisos</h3>
-      <label className="check"><input type="checkbox" checked={config.allowEdits} onChange={(e) => void patch({ agents: { allowEdits: e.target.checked } })} />Permitir que modifiquen archivos en su carpeta de trabajo</label>
+      <label className="check"><input type="checkbox" checked={!!config?.allowEdits} onChange={(e) => attempt(host.allowEdits(e.target.checked).then(refreshHost))} />Permitir que modifiquen archivos en su carpeta de trabajo</label>
       {agent?.ownPermissions && <p className="warning">{agent.label} ignora este ajuste: aplica los permisos de su propia configuración.</p>}
-      <div className="row"><span className="grow path">{config.workspace || 'Carpeta JARVIS de tu usuario'}</span><button onClick={() => attempt(call('agents:workspace'))}>Cambiar carpeta</button></div>
+      <div className="row"><span className="grow path">{config?.workspace || 'Carpeta JARVIS de tu usuario'}</span><button onClick={() => attempt(host.pickWorkspace().then(refreshHost))}>Cambiar carpeta</button></div>
       <h3>Compatibles</h3>
       <ul className="tools">{agents?.map((a) => <li key={a.id}>{a.label}<em>{a.installed ? 'instalado' : a.url.replace('https://', '')}</em></li>)}</ul>
-      <button className="quiet" onClick={reload}>Buscar de nuevo</button>
+      <button className="quiet" onClick={() => attempt(refreshHost())}>Buscar de nuevo</button>
     </div>
   )
 }
 
 function Status() {
   const s = useApp((s) => s)
-  const [info] = useCall('system:info', [], 0, 5000)
+  const [info] = useLoad(systemInfo, [], 5000)
   return (
     <div className="stack">
       <SystemMeters info={info} />
+      {s.infra.state !== 'online' && <button onClick={() => void start()} disabled={s.infra.state === 'starting'}>Reintentar</button>}
       <Facts rows={[
+        ['Infraestructura', s.infra.state === 'online' ? 'En marcha' : s.infra.detail],
         ['Inteligencia', s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : 'Comprobando...'],
         ['Oído', s.mic === 'error' ? s.micError : !s.speech?.stt ? 'Falta Whisper' : s.mic === 'on' ? 'Escuchando la palabra de activación' : 'Micrófono apagado'],
         ['Voz', !s.speech?.tts ? 'Falta Piper' : s.settings.mode === 'silencioso' ? 'En silencio' : 'Lista'],
@@ -333,4 +356,5 @@ function Status() {
 export const CONTENT: Record<PanelId, ComponentType> = {
   conversacion: Conversation, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
   herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
+  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security,
 }

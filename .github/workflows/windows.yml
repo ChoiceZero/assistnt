@@ -13,9 +13,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      JARVIS_TOKEN: only-for-this-test-0123456789
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # The healthcheck decides whether the core is really up. Ollama is only an image to download, so it is left out.
+      - run: docker compose -f infra/compose.yml up -d --build --wait core searxng
+      - run: docker compose -f infra/compose.yml exec -T core node -e "fetch(process.env.SEARCH_URL).then((r) => process.exit(r.ok ? 0 : 1))"
+      - if: failure()
+        run: docker compose -f infra/compose.yml logs
+
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,22 +46,28 @@ jobs:
           path: |
             resources/speech
             resources/public/hand_landmarker.task
-          key: engines-${{ runner.os }}-${{ hashFiles('scripts/setup.mjs') }}
+            ~/.cargo/registry
+            src-tauri/target
+          key: windows-${{ hashFiles('scripts/setup.mjs', 'infra/engines.mjs', 'src-tauri/Cargo.lock') }}
       - run: npm ci
       - run: npm run setup
+      - run: node infra/engines.mjs
       - run: npm run typecheck
+      - run: npm run build
       - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run dist
-      # Accents in the path on purpose: the speech engines mishandle them unless the app works around it.
+      # Accents in the path on purpose: people have them in their user name.
       - name: Install
         run: |
-          $setup = Get-Item dist/JARVIS-Setup-*.exe
+          $setup = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
           Start-Process -Wait $setup.FullName -ArgumentList '/S', '/D=C:\Prueba José\JARVIS'
-          if (-not (Test-Path 'C:\Prueba José\JARVIS\JARVIS.exe')) { throw 'JARVIS.exe is missing' }
+          if (-not (Test-Path 'C:\Prueba José\JARVIS\jarvis.exe')) { throw 'jarvis.exe is missing' }
+      # The core runs outside its container here: these machines cannot run Linux containers.
       - name: Drive the installed application
         run: node tests/e2e/run.mjs desk voice hands
         env:
-          JARVIS_EXE: C:\Prueba José\JARVIS\JARVIS.exe
+          JARVIS_EXE: C:\Prueba José\JARVIS\jarvis.exe
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -51,4 +76,4 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: instalador
-          path: dist/JARVIS-Setup-*.exe
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe

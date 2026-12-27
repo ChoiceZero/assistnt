@@ -1,0 +1,146 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import WebSocket from 'ws'
+import { serve } from '../core/server'
+import type { MainEvent } from '../shared/types'
+
+const token = 'x'.repeat(32)
+let core: Awaited<ReturnType<typeof serve>>
+let search: Server
+/** What the search and AI servers were asked. */
+const seen: { url: string; key?: string; body: string }[] = []
+let base: string
+
+beforeAll(async () => {
+  search = createServer(async (req, res) => {
+    let body = ''
+    for await (const c of req) body += c
+    seen.push({ url: req.url!, key: req.headers.authorization, body })
+    const answer = req.url!.startsWith('/search') ? { results: [{ title: 'Faro', url: 'https://a.b', content: 'Un  faro' }] }
+      : req.url!.endsWith('/images/generations') ? { data: [{ b64_json: 'aW1n' }] } : { choices: [{ message: { content: 'Hola.' } }] }
+    res.setHeader('content-type', 'application/json').end(JSON.stringify(answer))
+  })
+  await new Promise<void>((ok) => search.listen(0, '127.0.0.1', ok))
+  base = `http://127.0.0.1:${(search.address() as AddressInfo).port}`
+  core = await serve({ token, db: ':memory:', speechDir: 'no-existe', search: base, port: 0, listen: '127.0.0.1', log: () => {} })
+})
+const open: WebSocket[] = []
+afterEach(() => open.splice(0).forEach((w) => w.close()))
+afterAll(async () => (await core.close(), search.close()))
+
+/** A stand-in for the desktop application. `act` answers what the core asks of the computer. */
+async function client(act: (fn: string, args: Record<string, string>) => string = () => '', confirm = 'yes') {
+  const ws = new WebSocket(`ws://127.0.0.1:${core.port}`)
+  open.push(ws)
+  const events: MainEvent[] = []
+  const waiting = new Map<number, (m: { ok: boolean; value: any; error: string }) => void>()
+  let id = 0
+  const call = (channel: string, ...args: unknown[]) => new Promise<any>((resolve, reject) => {
+    waiting.set(++id, (m) => (m.ok ? resolve(m.value) : reject(new Error(m.error))))
+    ws.send(JSON.stringify({ id, channel, args }))
+  })
+  await new Promise((ok) => ws.once('open', ok))
+  ws.send(token)
+  await new Promise((ok) => ws.once('message', ok))
+  ws.on('message', (raw) => {
+    const m = JSON.parse(String(raw))
+    if (!m.event) return waiting.get(m.id)?.(m)
+    events.push(m.event)
+    if (m.event.type !== 'command') return
+    const { id, name, arg } = m.event
+    if (name === 'confirm') return void call('ui:result', id, true, confirm)
+    const { fn, args } = JSON.parse(arg)
+    try {
+      void call('ui:result', id, true, act(fn, args))
+    } catch (e) {
+      void call('ui:result', id, false, (e as Error).message)
+    }
+  })
+  return { ws, call, events }
+}
+const tell = (host: object, key = token) => fetch(`http://127.0.0.1:${core.port}/host`, {
+  method: 'POST', headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ apps: [], agents: [], phone: false, secrets: {}, ...host }),
+}).then((r) => r.status)
+
+describe('puerta del contenedor', () => {
+  it('no atiende a quien no tiene la clave', async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${core.port}`)
+    ws.on('open', () => ws.send('otra'))
+    expect(await new Promise((ok) => ws.once('close', ok))).toBe(4001)
+    expect(await tell({}, 'otra')).toBe(401)
+    expect(await tell({ secrets: null })).toBe(400)
+    expect(await tell({})).toBe(204)
+  })
+  it('la aplicación nueva sustituye a la anterior', async () => {
+    const old = await client()
+    const closed = new Promise((ok) => old.ws.once('close', ok))
+    await client()
+    expect(await closed).toBe(4000)
+  })
+  it('rechaza canales que no existen y sobrevive a la basura', async () => {
+    const c = await client()
+    await expect(c.call('toString')).rejects.toThrow('no válido')
+    c.ws.send('{')
+    expect((await c.call('settings:get')).mode).toBe('normal')
+  })
+})
+
+describe('el ordenador se maneja a través de la aplicación', () => {
+  it('ejecuta, devuelve el resultado real y lo registra', async () => {
+    const act = vi.fn((_fn: string, a: Record<string, string>) => `He abierto ${a.name}.`)
+    const c = await client(act)
+    expect(await c.call('assistant:send', 'abre la calculadora')).toMatchObject({ text: 'He abierto calculadora.' })
+    expect(act).toHaveBeenCalledWith('open_app', { name: 'calculadora' })
+    expect((await c.call('actions:list'))[0]).toMatchObject({ tool: 'open_app', ok: true })
+  })
+  it('cuenta el fallo tal cual', async () => {
+    const c = await client(() => { throw new Error('No está.') })
+    expect(await c.call('assistant:send', 'abre la calculadora')).toMatchObject({ text: 'No está.', error: true })
+  })
+  it('teléfono: explica qué falta, y tocar pide permiso', async () => {
+    await tell({})
+    const act = vi.fn((fn: string) => (fn === 'phone_look' ? '{"elements":[{"label":"Enviar"},{"label":"Enviar"}]}' : 'Hecho.'))
+    let c = await client(act, 'no')
+    expect((await c.call('assistant:send', 'mira el móvil')).text).toContain('falta adb')
+    await tell({ phone: true })
+    expect((await c.call('assistant:send', 'mira el móvil')).text).toBe('En la pantalla del teléfono hay 1 elementos.\nEnviar')
+    expect((await c.call('assistant:send', 'toca Enviar en el móvil')).text).toContain('Cancelado')
+    expect(act).toHaveBeenCalledTimes(1)
+    c = await client(act)
+    expect((await c.call('assistant:send', 'toca Enviar en el móvil')).text).toBe('Hecho.')
+    expect(act).toHaveBeenLastCalledWith('phone_act', { action: 'tocar', target: 'Enviar' })
+  })
+  it('Claude Code como cerebro: recibe la conversación, no herramientas', async () => {
+    await tell({ agents: ['claude'] })
+    const act = vi.fn((_: string, _a: Record<string, string>) => 'Buenas tardes.')
+    const c = await client(act)
+    await c.call('settings:patch', { ai: { provider: 'claudecode' } })
+    expect(await c.call('ai:status')).toMatchObject({ online: true, modelReady: true, local: false })
+    expect((await c.call('assistant:send', 'cuéntame algo')).text).toBe('Buenas tardes.')
+    expect(act.mock.calls[0][0]).toBe('agent_chat')
+    expect(act.mock.calls[0][1]).toMatchObject({ agent: 'claude', task: expect.stringMatching(/J\.A\.R\.V\.I\.S\.[\s\S]*Usuario: [\s\S]*cuéntame algo/) })
+    await c.call('settings:reset')
+  })
+})
+
+describe('servicios', () => {
+  it('busca en Internet', async () => {
+    const c = await client()
+    expect((await c.call('assistant:send', 'busca en internet faros & más')).text).toBe('Esto es lo que he encontrado sobre «faros & más».\n1. Faro. Un faro\nhttps://a.b')
+    expect(seen.at(-1)!.url).toBe('/search?q=faros+%26+m%C3%A1s&format=json&language=es')
+  })
+  it('crea y guarda una imagen, y la clave solo va a su servidor', async () => {
+    const act = vi.fn((_: string, _a: Record<string, string>) => 'C:\\imagen.png')
+    const c = await client(act)
+    expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('Conexiones')
+    await c.call('settings:patch', { images: { provider: 'xai' }, ai: { baseUrl: { xai: base } } })
+    await tell({ secrets: { xai: { host: 'api.x.ai', value: 'k' } } })
+    expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('Conexiones')
+    await tell({ secrets: { xai: { host: new URL(base).host, value: 'k' } } })
+    expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('C:\\imagen.png')
+    expect(seen.at(-1)).toMatchObject({ url: '/images/generations', key: 'Bearer k' })
+    expect(JSON.parse(seen.at(-1)!.body)).toMatchObject({ prompt: 'un faro', response_format: 'b64_json' })
+    expect(act).toHaveBeenLastCalledWith('save_image', { data: 'aW1n' })
+  })
+})

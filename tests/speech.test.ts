@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Speech } from '../electron/voice/speech'
+import { Speech } from '../core/voice/speech'
 import { parseCommand, repair } from '../shared/commands'
 import { defaults } from '../shared/settings'
 import { afterWake } from '../shared/wake'
@@ -12,7 +14,9 @@ const dir = join(import.meta.dirname, '../resources/speech')
 /** Piper speaks, Whisper listens: the real engines, no microphone. Needs `npm run setup`. */
 describe.skipIf(!existsSync(join(dir, 'piper')))('motores de voz reales', () => {
   const settings = structuredClone(defaults.voice)
-  const speech = new Speech(dir, () => settings, console.error)
+  let key: string | undefined
+  const notices: string[] = []
+  const speech = new Speech(dir, () => settings, () => key, (m) => notices.push(m), console.error)
   afterAll(() => speech.stop())
 
   /** Piper's 22 kHz to the 16 kHz the microphone delivers. */
@@ -28,6 +32,22 @@ describe.skipIf(!existsSync(join(dir, 'piper')))('motores de voz reales', () => 
   }
   const hear = async (text: string) => speech.transcribe(toWav(resample(await speech.synthesize(text))))
 
+  it('ElevenLabs es opcional: usa la clave y, si falla, avisa una vez y sigue con Piper', async () => {
+    let status = 200
+    const seen: string[] = []
+    const server = createServer((req, res) => (seen.push(`${req.url} ${req.headers['xi-api-key']}`), res.writeHead(status).end('mp3')))
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+    speech.eleven = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    Object.assign(settings, { engine: 'elevenlabs', elevenVoice: 'v/1' })
+    key = 'k'
+    expect(Buffer.from(await speech.synthesize('Hola')).toString()).toBe('mp3')
+    expect(seen).toEqual(['/v1/text-to-speech/v%2F1?output_format=mp3_44100_128 k'])
+    status = 401
+    for (let i = 0; i < 2; i++) expect(Buffer.from(await speech.synthesize('Hola')).toString('latin1', 0, 4)).toBe('RIFF')
+    expect(notices).toEqual(['ElevenLabs no está disponible: la clave no es válida. Uso la voz local.'])
+    settings.engine = 'piper'
+    server.close()
+  })
   it('encuentra motores, modelos y voces', () => expect(speech.status()).toMatchObject({ stt: true, tts: true, voices: { length: 2 } }))
   // Piper never says a phrase the same way twice, so one bad take is allowed.
   it.each([

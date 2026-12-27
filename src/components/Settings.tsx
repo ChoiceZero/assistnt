@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { defaults, RANGES } from '../../shared/settings'
 import type { DeepPartial, Settings as Values } from '../../shared/types'
-import { patch } from '../jarvis'
+import { call, host } from '../bridge'
+import { patch, refreshHost } from '../jarvis'
 import { resetPanels } from '../panels'
-import { call, live, useApp } from '../store'
-import { attempt } from './contents'
+import { live, useApp } from '../store'
+import { attempt, Facts } from './contents'
 
 const at = (o: object, path: string) => path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown>)[k], o)
 const change = (path: string, value: unknown) =>
@@ -60,7 +61,7 @@ function MicLevel() {
 
 export function Settings() {
   const speech = useApp((s) => s.speech)
-  const apps = useApp((s) => s.settings.customApps)
+  const apps = useApp((s) => s.host?.config.apps)
   const mics = useDevices('audioinput')
   const cameras = useDevices('videoinput')
   const [app, setApp] = useState('')
@@ -114,15 +115,18 @@ export function Settings() {
       <button onClick={resetPanels}>Recolocar los paneles</button>
 
       <h3>Aplicaciones autorizadas</h3>
-      <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(call('apps:add', app).then(() => setApp(''))))}>
+      <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.addApp(app).then(() => setApp('')).then(refreshHost)))}>
         <label className="grow">Nombre<input value={app} onChange={(e) => setApp(e.target.value)} placeholder="spotify" maxLength={60} /></label>
         <button disabled={!app.trim()}>Elegir programa</button>
       </form>
-      <ul className="tools">{apps.map((a) => <li key={a.name}>{a.name}<button className="quiet" onClick={() => void patch({ customApps: apps.filter((b) => b !== a) })}>Quitar</button></li>)}</ul>
+      <ul className="tools">{apps?.map((a) => <li key={a}>{a}<button className="quiet" onClick={() => attempt(host.removeApp(a).then(refreshHost))}>Quitar</button></li>)}</ul>
 
       {sure
         ? <div className="row"><span className="grow">¿Volver a los ajustes de fábrica?</span><button onClick={() => setSure(false)}>No</button><button className="danger" onClick={() => (setSure(false), attempt(call('settings:reset').then(resetPanels)))}>Restablecer</button></div>
         : <button className="quiet" onClick={() => setSure(true)}>Restablecer ajustes</button>}
+
+      <h3>Acerca de</h3>
+      <Facts rows={[['Autor', 'ChoiceZero'], ['Colabora', 'markel2547 (github.com/markel2547)']]} />
     </div>
   )
 }

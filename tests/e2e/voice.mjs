@@ -9,7 +9,7 @@ mkdirSync(media, { recursive: true })
 
 /** One recording with every phrase at a known second. Piper is the one the app ships. */
 function recording(lines, seconds) {
-  const speech = join(process.env.JARVIS_EXE ? join(process.env.JARVIS_EXE, '../resources') : join(root, 'resources'), 'speech')
+  const speech = join(root, 'resources/speech')
   const rate = 22050
   const pcm = new Int16Array(rate * seconds).map(() => Math.random() * 20 - 10)
   for (const [at, text] of lines) {
@@ -27,9 +27,9 @@ function recording(lines, seconds) {
 }
 
 const audio = recording([[3, 'Hoy he comido lentejas con mi hermana.'], [8, 'Yarvis, activa cámara.'], [17, 'Yarvis, ¿qué ves?'], [25, 'Yarvis.'], [28, 'Abre el panel de memoria.'], [34, 'Yarvis, desactiva cámara.']], 42)
-const { app, page, errors } = await launch(profile(), ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${audio}%noloop`])
+const { page, errors, core, close } = await launch(profile(), ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${audio}%noloop`])
 // Even if this machine has an AI engine, it must play no part here.
-await page.evaluate(() => window.jarvis.call('settings:patch', { ai: { baseUrl: { ollama: 'http://127.0.0.1:9' } } }))
+await core.call('settings:patch', { ai: { baseUrl: { ollama: 'http://127.0.0.1:9' } } })
 const said = () => page.evaluate(() => document.querySelector('.chat')?.innerText ?? '')
 const seen = new Set()
 const watch = setInterval(() => page.evaluate(() => document.querySelector('.core-state').innerText).then((s) => seen.add(s), () => {}), 60)
@@ -50,7 +50,10 @@ await step('«Jarvis, desactiva cámara»', async () => {
 await step('el núcleo ha pasado por sus estados reales', () => {
   for (const s of ['En espera', 'Escuchando', 'Transcribiendo', 'Hablando']) check(seen.has(s), `falta «${s}»: ${[...seen]}`)
 })
-await step('sin errores en la consola', () => check(!errors.length, errors.join('\n')))
+await step('sin errores en la consola', () => {
+  const real = errors.filter((e) => !e.startsWith('INFO: ')) // TensorFlow writes its notices to the error output
+  check(!real.length, real.join('\n'))
+})
 clearInterval(watch)
-await app.close()
+await close()
 finish()

@@ -33,6 +33,8 @@ const cmd = (tool: string, args: Record<string, string> = {}): Command => ({ too
 const on = '(?:activa|enciende|abre|inicia|conecta)'
 const off = '(?:desactiva|apaga|cierra|deten|desconecta)'
 
+const phone = '(?:en|de|del) (?:el |mi )?(?:telefono|movil)'
+
 /** Patterns run on folded text; captured groups come from the original, accents included. */
 const rules: Rule[] = [
   [new RegExp(`^${on} (?:la )?(?:camara|webcam)$`), () => cmd('camera_on')],
@@ -45,11 +47,30 @@ const rules: Rule[] = [
   [new RegExp(`^(?:pon(?:te)?|activa|cambia|entra|pasa)? ?(?:al?|en|el)? ?modo (${Object.keys(MODES).join('|')})$`), (m) => cmd('set_mode', { mode: fold(m[1]) })],
 
   [/^(?:abre|muestra|ensena)(?:me)? (?:el )?panel (?:de )?(?:la )?(.+)$/, (m) => (panelOf(fold(m[1])) ? cmd('open_panel', { panel: panelOf(fold(m[1])) }) : null)],
+  [/^(?:cierra|oculta|quita) (?:todos )?(?:los )?paneles$/, () => cmd('close_panels')],
   [/^cierra (?:el )?panel(?: (?:de )?(?:la )?(.+))?$/, (m) => cmd('close_panel', m[1] && panelOf(fold(m[1])) ? { panel: panelOf(fold(m[1])) } : {})],
 
   [/^(?:como esta|estado de|informacion de|informacion sobre) (?:mi |el |la )?(?:ordenador|sistema|pc|equipo)$/, () => cmd('system_info')],
   [/^que (?:tiempo|temperatura) hace (?:dentro de|en) (?:mi |el )?(?:ordenador|pc|equipo)$/, () => cmd('system_info')],
   [/^(?:que hora es|que (?:dia|fecha) es(?: hoy)?|dime la hora)$/, () => cmd('datetime')],
+
+  [new RegExp(`^abre (?:la aplicacion |el |la )?(.+?) ${phone}$`), (m) => cmd('phone_act', { action: 'abrir', target: m[1] })],
+  [new RegExp(`^(?:toca|pulsa) (?:en |el boton |el |la )?(.+?) ${phone}$`), (m) => cmd('phone_act', { action: 'tocar', target: m[1] })],
+  [new RegExp(`^escribe (.+?) ${phone}$`), (m) => cmd('phone_act', { action: 'escribir', target: m[1] })],
+  [new RegExp(`^desliza (?:hacia |a )?(?:la )?(arriba|abajo|izquierda|derecha) ${phone}$`), (m) => cmd('phone_act', { action: `deslizar ${fold(m[1])}` })],
+  [new RegExp(`^(?:vuelve )?atras ${phone}$`), () => cmd('phone_act', { action: 'atras' })],
+  [new RegExp(`^(?:ve |vuelve )?(?:al )?inicio ${phone}$`), () => cmd('phone_act', { action: 'inicio' })],
+  [/^(?:mira|que hay en|que se ve en) (?:la pantalla de(?:l| mi) |el |mi )?(?:telefono|movil)$/, () => cmd('phone_look')],
+
+  [/^(?:busca|buscame|mira) (?:en )?(?:internet|google|la web|la red)$/, () => ({ ask: '¿Qué quieres que busque?', prefix: 'busca en internet ' })],
+  [/^(?:busca|buscame|mira) (?:en )?(?:internet|google|la web|la red) (.+)$/, (m) => cmd('web_search', { query: m[1] })],
+  [/^(?:busca|buscame) (.+?) en (?:internet|google|la web|la red)$/, (m) => cmd('web_search', { query: m[1] })],
+  [/^(?:lee(?:me)?|mira|revisa) (?:mis? |los |el )?(?:correos?|emails?)(?: nuevos?| sin leer)?$/, () => cmd('read_email', { which: 'nuevos' })],
+  [/^(?:tengo|hay) (?:algun |algo de )?(?:correos?|emails?)(?: nuevos?| sin leer)?$/, () => cmd('read_email', { which: 'nuevos' })],
+  [/^(?:lee(?:me)?|mira) (?:mis |los )?ultimos (?:correos|emails)$/, () => cmd('read_email', { which: 'ultimos' })],
+  [/^(?:busca|lee(?:me)?) (?:el |los )?(?:correos?|emails?) (?:de|sobre) (.+)$/, (m) => cmd('read_email', { which: 'ultimos', about: m[1] })],
+  [/^(?:crea|genera|dibuja|haz)(?:me)? (?:una )?(?:imagen|foto|ilustracion)$/, () => ({ ask: '¿Qué quieres que aparezca en la imagen?', prefix: 'crea una imagen de ' })],
+  [/^(?:crea|genera|dibuja|haz)(?:me)? una (?:imagen|foto|ilustracion) (?:de |con |que muestre )?(.+)$/, (m) => cmd('create_image', { prompt: m[1] })],
 
   [/^abre (?:la |mi )?carpeta (?:de |llamada )?(.+)$/, (m) => cmd('open_folder', { name: m[1] })],
   [/^abre (?:el |mi )?(?:archivo|fichero|documento) (?:llamado )?(.+)$/, (m) => cmd('open_file', { name: m[1] })],

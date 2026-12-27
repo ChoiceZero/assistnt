@@ -49,6 +49,18 @@ describe('órdenes directas', () => {
     ['llámame Íñigo', 'set_name', { name: 'Íñigo' }],
     ['pregúntale a Claude Code cómo va el proyecto', 'delegate_to_agent', { agent: 'claude', task: 'cómo va el proyecto' }],
     ['pide a moltbot que resuma mis correos', 'delegate_to_agent', { agent: 'openclaw', task: 'resuma mis correos' }],
+    ['busca en internet el tiempo en Bilbao', 'web_search', { query: 'el tiempo en Bilbao' }],
+    ['Busca recetas de pan en Google', 'web_search', { query: 'recetas de pan' }],
+    ['¿Tengo algún correo nuevo?', 'read_email', { which: 'nuevos' }],
+    ['lee mi correo', 'read_email', { which: 'nuevos' }],
+    ['busca correos de Marta', 'read_email', { which: 'ultimos', about: 'Marta' }],
+    ['crea una imagen de un faro de noche', 'create_image', { prompt: 'un faro de noche' }],
+    ['abre WhatsApp en el móvil', 'phone_act', { action: 'abrir', target: 'WhatsApp' }],
+    ['toca Enviar en el teléfono', 'phone_act', { action: 'tocar', target: 'Enviar' }],
+    ['desliza hacia arriba en el móvil', 'phone_act', { action: 'deslizar arriba' }],
+    ['mira la pantalla del móvil', 'phone_look', {}],
+    ['cierra todos los paneles', 'close_panels', {}],
+    ['abre el panel de seguridad', 'open_panel', { panel: 'seguridad' }],
     ['estado de Hermes', 'agent_info', { agent: 'hermes', what: 'estado' }],
   ])('%s', (text, tool, args) => expect(parseCommand(text)).toEqual({ tool, args }))
   it('pregunta lo que falta', () => expect(parseCommand('busca un archivo')).toMatchObject({ prefix: 'busca un archivo llamado ' }))
