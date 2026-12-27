@@ -5,6 +5,7 @@ import { App } from './components/App'
 import { Crash } from './components/crash'
 import { applyLanguage, boot, fail } from './jarvis'
 import { useApp } from './store'
+import '@fontsource-variable/saira/wdth.css'
 import './styles.css'
 
 applyLanguage()

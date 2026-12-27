@@ -126,13 +126,15 @@ function Menu() {
 
 function Confirm({ question }: { question: string }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => void dialog.current?.showModal(), [])
+  const no = useRef<HTMLButtonElement>(null)
+  // On its own the dialog puts the focus on the question, because it can scroll.
+  useEffect(() => (dialog.current?.showModal(), no.current?.focus()), [])
   return (
     <dialog ref={dialog} className="confirm" onCancel={(e) => (e.preventDefault(), answerConfirm(false))}>
       <h2>{t`Necesito tu permiso`}</h2>
       <p>{question}</p>
       <div>
-        <button onClick={() => answerConfirm(false)} autoFocus>{t`No`}</button>
+        <button ref={no} onClick={() => answerConfirm(false)}>{t`No`}</button>
         <button className="danger" onClick={() => answerConfirm(true)}>{t`Sí, adelante`}</button>
       </div>
     </dialog>

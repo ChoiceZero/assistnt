@@ -29,7 +29,7 @@ await step('memoria: guardar, duplicar, consultar, olvidar con permiso', async (
   await ask('recuerda que mi color favorito es el verde')
   check((await ask('qué recuerdas de color')).split('verde').length === 2, 'recuerdo duplicado')
   await order('olvida color favorito')
-  await page.waitForSelector('dialog.confirm')
+  await page.waitForSelector('dialog.confirm button:focus:has-text("No")')
   await page.click('dialog.confirm button:has-text("No")')
   await until(async () => (await page.locator('.chat .jarvis').last().innerText()).includes('Cancelado'), 'el no se ignora')
   check((await ask('qué recuerdas de color')).includes('verde'), 'se borró sin permiso')

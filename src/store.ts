@@ -51,7 +51,7 @@ export interface State {
 const panel = (x: number, y: number, w: number, h: number, open = false): PanelLayout => ({ open, x, y, w, h })
 export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   conversacion: panel(0.16, 0.48, 380, 520, true),
-  estado: panel(0.85, 0.36, 330, 330, true),
+  estado: panel(0.85, 0.38, 330, 390, true),
   hilos: panel(0.76, 0.5, 460, 620),
   ia: panel(0.78, 0.5, 420, 560),
   memoria: panel(0.76, 0.5, 440, 540),

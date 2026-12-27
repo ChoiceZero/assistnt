@@ -104,7 +104,7 @@ Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo
 **Configuración** reúne lo más habitual. **Todos los ajustes** los tiene todos, con un buscador, un filtro para ver solo los que has cambiado y un botón para devolver cada uno a su valor de fábrica.
 
 - **Idioma**: español, inglés, euskera, gallego y catalán. Las órdenes fijas, como «abre la calculadora», solo existen en español; en los demás idiomas interpreta la IA lo que pides. La voz de Piper habla español.
-- **Aspecto**: oscuro, claro o el del sistema, y el color que quieras.
+- **Aspecto**: oscuro, claro o el del sistema, y el color que quieras. El naranja queda para cuando JARVIS te atiende: te escucha, trabaja o te pregunta.
 
 El panel **Ayuda** responde a lo más habitual y los **Tutoriales** te guían en tres primeros usos. También se abren hablando: «abre el panel de ayuda».
 
