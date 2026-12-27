@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { t } from '../../shared/i18n'
 import { call, host } from '../bridge'
 import { attempt } from './contents'
+import { Stats } from './stats'
 
 const save = async () => host.saveExport(`jarvis-${new Date().toISOString().slice(0, 10)}.json`, await call('data:export'))
 
@@ -71,6 +72,7 @@ function Erase() {
 export function Data() {
   return (
     <div className="stack">
+      <Stats />
       <Backup />
       <Erase />
     </div>

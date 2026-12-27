@@ -159,6 +159,14 @@ export type Category = keyof typeof CATEGORIES
 export interface Memory { id: number; category: Category; text: string; done: boolean; updatedAt: number }
 export interface ActionRecord { id: number; at: number; tool: string; args: string; ok: boolean; result: string }
 
+export interface Stats {
+  memories: number; tasks: number; tasksDone: number; routines: number
+  /** The last 14 days, oldest first. */
+  orders: { day: string; count: number }[]
+  /** Among the ones still in the history. */
+  actions: number; actionsOk: number
+}
+
 export interface Reply {
   text: string
   /** What to say aloud when it differs from the text (long lists, paths). */
@@ -245,6 +253,7 @@ export interface CoreApi {
   'app:opened': () => void
   /** Nobody has used this JARVIS yet. */
   'setup:pending': () => boolean
+  'stats:get': () => Stats
   /** One JSON file, without keys. */
   'data:export': () => string
   /** Adds to what there is or replaces it. All of it or nothing. */

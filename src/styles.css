@@ -146,6 +146,15 @@ code { font: 0.92em 'Cascadia Mono', Consolas, monospace; }
 .facts div { display: grid; grid-template-columns: 104px 1fr; gap: 12px; }
 .facts dt { color: rgb(var(--ink) / 0.65); }
 .facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.bars { margin: 0; font-size: 14px; }
+.bars figcaption { display: flex; justify-content: space-between; gap: 12px; }
+.bars output b { font-weight: 600; }
+.plot { display: flex; height: 90px; margin-top: 8px; border-bottom: 1px solid rgb(var(--ink) / 0.3); }
+/* The whole column answers to the pointer, not just the bar. */
+.plot span { flex: 1; display: flex; align-items: end; padding-inline: 1px; }
+.plot i { width: 100%; max-width: 24px; margin: auto auto 0; border-radius: 4px 4px 0 0; background: rgb(var(--c) / 0.62); }
+.plot .over i { background: rgb(var(--c)); }
+.ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 13px; color: rgb(var(--ink) / 0.72); }
 .meter { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; font-size: 14px; }
 .meter b { font-weight: 500; font-variant-numeric: tabular-nums; }
 progress { grid-column: 1 / -1; width: 100%; height: 5px; border: 0; border-radius: 0; background: rgb(var(--c) / 0.16); appearance: none; }

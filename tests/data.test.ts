@@ -97,6 +97,22 @@ it('cada enlace del proyecto está entre los que abre la parte nativa', () => {
   for (const url of [APP.repo, ...APP.developers.map((d) => d.url), ...APP.support.map((s) => s.url)]) expect(native).toContain(`"${url}"`)
 })
 
+it('estadísticas: por día de aquí, con los días vacíos', () => {
+  const s = new Store(':memory:')
+  s.countOrder(new Date(2026, 1, 28, 23, 59))
+  s.countOrder(new Date(2026, 2, 1, 0, 1))
+  s.countOrder(new Date(2026, 2, 1, 12))
+  s.countOrder(new Date(2025, 0, 1))
+  s.save('tarea', 'pan')
+  s.save('personal', 'Ana')
+  s.update(s.list('tarea')[0].id, 'pan', true)
+  s.logAction('x', {}, true, '')
+  s.logAction('x', {}, false, '')
+  const { orders, ...rest } = s.stats(new Date(2026, 2, 1, 13))
+  expect(rest).toEqual({ memories: 1, tasks: 1, tasksDone: 1, actions: 2, actionsOk: 1 })
+  expect([orders.length, orders[0].day, orders[12], orders[13]]).toEqual([14, '2026-02-16', { day: '2026-02-28', count: 1 }, { day: '2026-03-01', count: 2 }])
+})
+
 describe('copia de los datos', () => {
   const routine = { id: 1, name: 'Día', steps: ['qué hora es'], trigger: { type: 'manual' as const }, enabled: true, level: 'aceptar' as const }
   const memory = { category: 'personal' as const, text: 'Ana', done: false, updatedAt: 5 }

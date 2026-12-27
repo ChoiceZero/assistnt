@@ -146,7 +146,11 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     'settings:get': () => settings,
     'settings:patch': (patch) => save(merge(settings, patch)),
     'settings:reset': () => save(defaults),
-    'assistant:send': (said) => assistant.handle(text(said, 8000)),
+    'assistant:send': (said) => {
+      const order = text(said, 8000)
+      store.countOrder()
+      return assistant.handle(order)
+    },
     'assistant:cancel': () => {
       assistant.cancel()
       routines.cancel()
@@ -228,6 +232,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     },
     'app:opened': () => routines.opened(),
     'setup:pending': () => store.get('setup') === 'pending',
+    'stats:get': () => ({ ...store.stats(), routines: routines.all().length }),
     'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all() }),
     'data:import': (file, replace) => {
       const backup = readBackup(text(file, 6_000_000), settings)

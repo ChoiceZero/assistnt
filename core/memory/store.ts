@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { t } from '../../shared/i18n'
 import { fold } from '../../shared/text'
-import type { ActionRecord, Category, Memory } from '../../shared/types'
+import type { ActionRecord, Category, Memory, Stats } from '../../shared/types'
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL;
@@ -28,12 +28,15 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS actions (
     id INTEGER PRIMARY KEY, at INTEGER NOT NULL, tool TEXT NOT NULL, args TEXT NOT NULL, ok INTEGER NOT NULL, result TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS orders (day TEXT PRIMARY KEY, count INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 const COLUMNS = 'm.id, m.category, m.text, m.done, m.updated_at AS updatedAt'
 /** Words too common to say anything about which memory is relevant. */
 const STOP = new Set('que como cual cuando donde quien por para con sin una uno los las del mis tus sus soy eres esta este eso hay muy mas the and'.split(' '))
 
+/** The day where the user is, not in Greenwich. */
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const norm = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 export class Store {
@@ -111,7 +114,7 @@ export class Store {
 
   /** Leaves nothing, not even in the free space of the file. */
   wipe(): void {
-    this.transaction(() => this.db.exec('DELETE FROM memories; DELETE FROM actions; DELETE FROM kv'))
+    this.transaction(() => this.db.exec('DELETE FROM memories; DELETE FROM actions; DELETE FROM orders; DELETE FROM kv'))
     this.db.exec("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild'); VACUUM; PRAGMA wal_checkpoint(TRUNCATE)")
   }
 
@@ -126,6 +129,22 @@ export class Store {
 
   clearActions(): void {
     this.db.exec('DELETE FROM actions')
+  }
+
+  /** Only how many, never which. */
+  countOrder(now = new Date()): void {
+    this.db.prepare('INSERT INTO orders VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET count = count + 1').run(dayOf(now))
+  }
+  stats(now = new Date()): Omit<Stats, 'routines'> {
+    const numbers = this.db.prepare(`SELECT
+      (SELECT count(*) FROM memories WHERE category <> 'tarea') AS memories,
+      (SELECT count(*) FROM memories WHERE category = 'tarea') AS tasks,
+      (SELECT count(*) FROM memories WHERE category = 'tarea' AND done) AS tasksDone,
+      (SELECT count(*) FROM actions) AS actions,
+      (SELECT count(*) FROM actions WHERE ok) AS actionsOk`).get() as unknown as Omit<Stats, 'routines' | 'orders'>
+    const counted = new Map(this.db.prepare('SELECT day, count FROM orders ORDER BY day DESC LIMIT 14').all().map((r) => [r.day, r.count as number]))
+    const orders = Array.from({ length: 14 }, (_, i) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13 + i))).map((day) => ({ day, count: counted.get(day) ?? 0 }))
+    return { ...numbers, orders }
   }
 
   get(key: string): string | undefined {

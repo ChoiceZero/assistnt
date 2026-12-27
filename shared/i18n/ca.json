@@ -915,5 +915,16 @@
   "Borrar mis datos": "Esborra les meves dades",
   "Se borran para siempre los recuerdos, las tareas, las rutinas, los ajustes, el historial, las claves y los programas autorizados. JARVIS vuelve a empezar como el primer día. No se borran los modelos de IA, ni los archivos, carpetas e imágenes que haya creado, ni las copias que hayas exportado.": "S'esborren per sempre els records, les tasques, les rutines, els ajustos, l'historial, les claus i els programes autoritzats. JARVIS torna a començar com el primer dia. No s'esborren els models d'IA, ni els fitxers, carpetes i imatges que hagi creat, ni les còpies que hagis exportat.",
   "Exportar antes": "Exporta abans",
-  "Borrar todos mis datos": "Esborra totes les meves dades"
+  "Borrar todos mis datos": "Esborra totes les meves dades",
+  "Estadísticas": "Estadístiques",
+  "Órdenes por día": "Ordres per dia",
+  "Hoy": "Avui",
+  "Recuerdos": "Records",
+  "Acciones": "Accions",
+  "{0} hechas, {1} pendientes": "{0} fetes, {1} pendents",
+  "{0} % sin fallos, de las últimas {1}": "{0} % sense errors, de les últimes {1}",
+  "Todavía ninguna": "Encara cap",
+  "Ninguna": "Cap",
+  "Aquí verás cuántas órdenes das cada día. Se cuenta desde ahora.": "Aquí veuràs quantes ordres dones cada dia. Es compta des d'ara.",
+  "Se calcula en tu ordenador y no se envía. De las órdenes solo se guarda cuántas hubo cada día.": "Es calcula al teu ordinador i no s'envia. De les ordres només es desa quantes n'hi va haver cada dia."
 }

@@ -915,5 +915,16 @@
   "Borrar mis datos": "Ezabatu nire datuak",
   "Se borran para siempre los recuerdos, las tareas, las rutinas, los ajustes, el historial, las claves y los programas autorizados. JARVIS vuelve a empezar como el primer día. No se borran los modelos de IA, ni los archivos, carpetas e imágenes que haya creado, ni las copias que hayas exportado.": "Oroitzapenak, zereginak, errutinak, ezarpenak, historia, gakoak eta baimendutako programak betiko ezabatzen dira. JARVIS lehen egunean bezala hasten da berriro. Ez dira ezabatzen AA ereduak, ezta sortu dituen fitxategi, karpeta eta irudiak, ezta esportatu dituzun babeskopiak ere.",
   "Exportar antes": "Esportatu lehenengo",
-  "Borrar todos mis datos": "Ezabatu nire datu guztiak"
+  "Borrar todos mis datos": "Ezabatu nire datu guztiak",
+  "Estadísticas": "Estatistikak",
+  "Órdenes por día": "Aginduak egunean",
+  "Hoy": "Gaur",
+  "Recuerdos": "Oroitzapenak",
+  "Acciones": "Ekintzak",
+  "{0} hechas, {1} pendientes": "{0} eginda, {1} egiteko",
+  "{0} % sin fallos, de las últimas {1}": "% {0} hutsik gabe, azken {1}en artean",
+  "Todavía ninguna": "Oraindik bat ere ez",
+  "Ninguna": "Bat ere ez",
+  "Aquí verás cuántas órdenes das cada día. Se cuenta desde ahora.": "Hemen ikusiko duzu egunero zenbat agindu ematen dituzun. Oraintxetik zenbatzen da.",
+  "Se calcula en tu ordenador y no se envía. De las órdenes solo se guarda cuántas hubo cada día.": "Zure ordenagailuan kalkulatzen da eta ez da inora bidaltzen. Aginduetatik, egunean zenbat izan diren bakarrik gordetzen da."
 }
