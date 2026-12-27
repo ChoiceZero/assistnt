@@ -28,7 +28,7 @@ pub fn tell(token: &str, body: &str) -> Res<()> {
 }
 
 /// Builds the image if this version has none, and starts everything. Safe to call when it is already running.
-pub fn start(folder: &Path, token: &str, line: impl Fn(String)) -> Res<()> {
+pub fn start(folder: &Path, token: &str, version: &str, line: impl Fn(String)) -> Res<()> {
     let docker = which("docker").ok_or("Docker no está instalado. Instala Docker Desktop desde docker.com y vuelve a intentarlo.")?;
     let quiet = |args: &[&str]| command(&docker).args(args).output().is_ok_and(|o| o.status.success());
     if !quiet(&["info"]) {
@@ -37,7 +37,6 @@ pub fn start(folder: &Path, token: &str, line: impl Fn(String)) -> Res<()> {
             return Err("Docker no está en marcha. Abre Docker Desktop, espera a que arranque y vuelve a intentarlo.".into());
         }
     }
-    let version = env!("CARGO_PKG_VERSION");
     let compose = |args: &[&str]| -> Res<()> {
         let mut child = command(&docker).args(["compose", "--progress", "plain", "-f"]).arg(folder.join("compose.yml")).args(args)
             .env("JARVIS_TOKEN", token).env("JARVIS_VERSION", version)

@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "Asistente personal local para Windows con voz, memoria, gestos e interfaz holográfica",
   "author": "ChoiceZero",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/ChoiceZero/assistnt",
+  "repository": "github:ChoiceZero/assistnt",
   "private": true,
   "type": "module",
   "scripts": {

@@ -3,6 +3,7 @@ name = "jarvis"
 version = "0.1.0"
 description = "Asistente personal para Windows con voz, memoria, gestos e interfaz holográfica"
 authors = ["ChoiceZero"]
+license = "GPL-3.0-or-later"
 edition = "2024"
 publish = false
 

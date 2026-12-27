@@ -228,11 +228,12 @@ async fn sync_core(app: tauri::AppHandle) -> Res<()> {
 #[tauri::command]
 async fn start_infra(app: tauri::AppHandle, lines: Channel<String>) -> Res<bool> {
     let folder = app.path().resource_dir().map_err(|e| e.to_string())?.join("infra");
+    let version = app.package_info().version.to_string();
     work(app, move |h| {
         if h.external {
             return Ok(false);
         }
-        infra::start(dunce::simplified(&folder), &h.token, |l| drop(lines.send(l)))?;
+        infra::start(dunce::simplified(&folder), &h.token, &version, |l| drop(lines.send(l)))?;
         Ok(true)
     }).await
 }
