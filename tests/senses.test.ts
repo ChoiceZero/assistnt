@@ -41,6 +41,13 @@ describe('LandmarkProcessor', () => {
     const hands = make().process([hand('open', 0.3), { ...hand('open', 0.7), score: 0.8 }], ASPECT, 0)
     expect(hands.map((h) => h.side).sort()).toEqual(['left', 'right'])
   })
+  it('dos manos con la misma etiqueta no se cambian al variar la confianza', () => {
+    const p = make()
+    const both = (a: number, b: number) => [{ ...hand('open', 0.3), score: a }, { ...hand('open', 0.7), score: b }]
+    const left = (h: ReturnType<typeof p.process>) => h.find((x) => x.side === 'left')!.palm.x > 0.5
+    const before = left(p.process(both(0.9, 0.8), ASPECT, 0))
+    expect(left(p.process(both(0.8, 0.9), ASPECT, 33))).toBe(before)
+  })
   it('filtra el temblor pero sigue un movimiento rápido', () => {
     const p = make(0.8)
     const xs: number[] = []
@@ -90,6 +97,25 @@ describe('GestureEngine', () => {
     expect(new Set(types)).toEqual(new Set([type]))
   })
   it('dos manos quietas no hacen nada', () => expect(rig().play(1500, () => [hand('open', 0.3, 0.6, 'Left'), hand('open', 0.7, 0.6, 'Right')])).toEqual([]))
+  it('dos manos muy juntas y quietas tampoco', () => {
+    const r = rig()
+    expect(r.play(1500, () => [hand('open', 0.49, 0.6, 'Left'), hand('open', 0.51, 0.6, 'Right')])).toEqual([])
+  })
+  it('después de un gesto con dos manos, la que sigue en pinza no agarra nada hasta soltarse', () => {
+    const r = rig()
+    r.play(600, () => [hand('pinch', 0.3, 0.6, 'Left'), hand('pinch', 0.7, 0.6, 'Right')])
+    const from = r.events.length
+    r.play(900, () => [hand('pinch', 0.7, 0.6, 'Right')])
+    expect(r.events.slice(from).filter((e) => e.type === 'gesture:pinch-start')).toEqual([])
+  })
+  it('un hueco entre imágenes no hace saltar lo que se arrastra', () => {
+    const r = rig()
+    r.play(400, still('pinch'))
+    const from = r.events.length
+    r.skip(200)
+    r.play(66, still('pinch'))
+    for (const e of r.events.slice(from)) if (e.type === 'gesture:move') expect(Math.hypot(e.dx, e.dy)).toBeLessThan(0.01)
+  })
   it('perder la mano en mitad de un arrastre cancela', () => {
     const r = rig()
     r.play(400, still('pinch'))

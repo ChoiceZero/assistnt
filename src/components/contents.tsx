@@ -40,11 +40,16 @@ export function useLoad<T>(work: () => Promise<T>, deps: unknown[], every = 0): 
   const [data, setData] = useState<T | null>(null)
   const [problem, setProblem] = useState('')
   const online = useApp((s) => s.infra.state === 'online')
-  const load = useCallback(() => void work().then((d) => (setData(d), setProblem('')), (e) => setProblem(errorText(e))), deps)
+  const last = useRef(0)
+  // An answer that arrives after a later one, or once nobody is looking, is old.
+  const load = useCallback(() => {
+    const mine = ++last.current
+    void work().then((d) => mine === last.current && (setData(d), setProblem('')), (e) => mine === last.current && setProblem(errorText(e)))
+  }, deps)
   useEffect(() => {
     load()
     const timer = every ? setInterval(load, every) : 0
-    return () => clearInterval(timer)
+    return () => (clearInterval(timer), void last.current++)
   }, [load, online, every])
   return [data, load, data !== null && !problem ? null : <Waiting problem={problem} retry={load} />]
 }

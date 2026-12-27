@@ -37,6 +37,8 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0 # it would only make the cache bigger
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

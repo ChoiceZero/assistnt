@@ -6,7 +6,7 @@ export const fold = (text: string): string =>
 export function sentences(text: string): string[] {
   const clean = text
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^[\]]+)\]\([^)[]+\)/g, '$1')
     .replace(/https?:\/\/\S+/g, 'enlace')
     .replace(/[*_`#>|]/g, '')
     .replace(/\p{Extended_Pictographic}/gu, '')

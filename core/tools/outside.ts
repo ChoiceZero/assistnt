@@ -59,6 +59,9 @@ async function inbox<T>({ server, user, pass, port = 993, tls }: Mailbox, work: 
 export const newestMail = (box: Mailbox, about: string): Promise<number> =>
   inbox(box, async (client) => Math.max(0, ...((await client.search(matching(false, about), { uid: true })) || []).slice(-1)))
 
+/** Each tag is read once, also when it never closes: a hostile message must not keep the program busy. */
+export const plain = (html: string): string => html.replace(/<(style|script)\b[\s\S]*?(?:<\/\1\s*>|$)|<[^<>]*>/gi, ' ').replace(/&nbsp;/g, ' ')
+
 export function readMail(box: Mailbox, unread: boolean, about = '', count = 5): Promise<string> {
   return inbox(box, async (client) => {
     const uids = (await client.search(matching(unread, about), { uid: true })) || []
@@ -67,7 +70,7 @@ export function readMail(box: Mailbox, unread: boolean, about = '', count = 5): 
     for await (const m of client.fetch(uids.slice(-count), { envelope: true, source: { maxLength: 200_000 } }, { uid: true })) {
       const mail = await PostalMime.parse(m.source!)
       const from = m.envelope?.from?.[0]
-      const text = mail.text || (mail.html ?? '').replace(/<(style|script)[\s\S]*?<\/\1>|<[^>]+>/gi, ' ').replace(/&nbsp;/g, ' ')
+      const text = mail.text || plain(mail.html ?? '')
       found.unshift(`${from?.name || from?.address || t`Remitente desconocido`}: ${m.envelope?.subject || t`sin asunto`} (${m.envelope?.date?.toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) ?? t`sin fecha`})\n${oneLine(text, 400)}`)
     }
     const n = uids.length

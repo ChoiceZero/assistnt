@@ -113,11 +113,16 @@ if (native) await step('servidor: parado no vuelve solo; se arranca con el botó
   await page.screenshot({ path: join(shots, 'servidor.png') })
   await page.click('.infra button:text-is("Arrancar")')
   await page.waitForSelector('.infra', { state: 'detached' })
+  let connections = 0
+  page.on('websocket', (ws) => ws.once('framereceived', () => connections++))
   await order('reinicia el servidor')
   await page.click('dialog.confirm button.danger')
   await until(() => native.server.starts === 2, 'no lo reinicia', 20_000) // it says so aloud first
   await page.waitForSelector('.infra', { state: 'detached' })
-  check((await ask('qué hora es')).includes('Son las'), 'no responde al volver')
+  await page.waitForTimeout(2500) // an attempt left over from the fall would connect now, and close this one
+  check(connections === 1, `${connections} conexiones tras reiniciar`)
+  const back = await ask('qué hora es')
+  check(back.includes('Son las'), `no responde al volver: ${back}`)
   await page.click('[data-panel=estado] .close')
   errors.splice(0, errors.length, ...errors.filter((e) => !/WebSocket connection/.test(e))) // it was not there, on purpose
 })

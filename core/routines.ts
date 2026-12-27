@@ -85,6 +85,7 @@ export class Routines {
     this.since.delete(routine.id)
     this.mail.delete(routine.id)
     this.keep(old ? this.list.map((r) => (r === old ? routine : r)) : [...this.list, routine])
+    if (!routine.enabled) this.queue = this.queue.filter((q) => q.id !== routine.id || !q.auto)
     return routine
   }
   remove = (id: number) => this.keep(this.list.filter((r) => r.id !== id))

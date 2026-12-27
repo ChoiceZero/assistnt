@@ -113,8 +113,11 @@ export class Store {
       .run(m.category, m.text.trim(), norm(m.text), m.done ? 1 : 0, m.updatedAt).changes > 0
   }
 
+  /** How many times everything has been erased. */
+  wipes = 0
   /** Leaves nothing, not even in the free space of the file. */
   wipe(): void {
+    this.wipes++
     this.transaction(() => this.db.exec('DELETE FROM memories; DELETE FROM actions; DELETE FROM threads; DELETE FROM orders; DELETE FROM kv'))
     this.db.exec("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild'); VACUUM; PRAGMA wal_checkpoint(TRUNCATE)")
   }

@@ -38,7 +38,7 @@ export const NATIVE = [
   'Un programa no me responde. Puede que espere a que contestes una pregunta en su ventana.', 'No puedo poner delante «{0}». Hazlo tú y repite la orden.',
   'No encuentro ninguna ventana «{0}». Si está abierta, ciérrala y vuelve a abrirla: algunos navegadores solo se dejan manejar así.',
   'No me has dado permiso para usar el teclado.', 'El escritorio no me deja usar el teclado: {0}', 'El programa no deja pulsar «{0}» desde fuera.',
-  'No sé en qué campo escribir. Pulsa uno antes.', 'Lo he escrito, pero faltan las letras que no están en tu teclado. Revísalo.',
+  'No sé en qué campo escribir. Pulsa uno antes.', 'Lo he escrito, pero faltan las letras que no están en tu teclado. Revísalo.', 'He dejado de escribir porque la ventana ya no está delante. Revisa lo que falta.',
 ]
 
 const fixed = (text: string) => text.replace(/\{\d\}/g, '').length

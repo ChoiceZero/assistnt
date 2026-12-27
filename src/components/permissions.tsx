@@ -49,6 +49,7 @@ export function Permissions() {
         <button onClick={() => attempt(host.openLink('ms-settings:privacy-microphone'))}>{t`Micrófono en Windows`}</button>
         <button onClick={() => attempt(host.openLink('ms-settings:privacy-webcam'))}>{t`Cámara en Windows`}</button>
       </div>}
+      {!windows && <p className="note">{t`Para escribir en otras ventanas con Wayland, el escritorio pide además su propio permiso, una vez cada vez que abres JARVIS.`}</p>}
       <p className="note">{t`JARVIS no pide más permisos al sistema. Lo que puede hacer en tu ordenador se decide en Supervisión.`}</p>
     </>
   )

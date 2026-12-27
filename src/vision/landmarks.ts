@@ -25,7 +25,7 @@ export class LandmarkProcessor {
 
   process(raw: RawHand[], aspect: number, now: number): Hand[] {
     const hands: Hand[] = []
-    const taken = new Set<string>()
+    const found: { score: number; points: Point[]; size: number; side: Hand['side'] }[] = []
     for (const r of [...raw].sort((a, b) => b.score - a.score)) {
       const ok = r.landmarks.length === 21 && r.score >= this.options.confidence &&
         r.landmarks.every((p) => Number.isFinite(p.x + p.y + p.z) && p.x > -0.3 && p.x < 1.3 && p.y > -0.3 && p.y < 1.3)
@@ -33,12 +33,20 @@ export class LandmarkProcessor {
       const points = r.landmarks.map((p) => ({ x: (1 - p.x) * aspect, y: p.y, z: p.z * aspect }))
       const size = dist(points[0], points[9])
       if (size < 0.04) continue
-      let side: Hand['side'] = r.label === 'Left' ? 'left' : 'right'
-      // Two hands with the same label: the less certain one must be the other.
-      if (taken.has(side)) side = side === 'left' ? 'right' : 'left'
-      if (taken.has(side)) continue
-      taken.add(side)
-
+      found.push({ score: r.score, points, size, side: r.label === 'Left' ? 'left' : 'right' })
+    }
+    const [a, b] = found.splice(2) && found
+    if (a && a.side === b?.side) {
+      // Two hands with the same label: each is the one that was closest and, if they are new, the less certain one is the other.
+      const other = a.side === 'left' ? 'right' : 'left'
+      const far = (h: typeof a, side: Hand['side']) => {
+        const last = this.tracks.get(side)
+        return last ? Math.hypot(last.points[0].x - h.points[0].x, last.points[0].y - h.points[0].y) : 0
+      }
+      const swapped = this.tracks.size === 2 && far(a, other) + far(b, a.side) < far(a, a.side) + far(b, other)
+      ;(swapped ? a : b).side = other
+    }
+    for (const { score, points, size, side } of found) {
       const last = this.tracks.get(side)
       const jumped = last && Math.hypot(last.points[0].x - points[0].x, last.points[0].y - points[0].y) > size * 3
       if (last && !jumped && now - last.at < 300) {
@@ -57,7 +65,7 @@ export class LandmarkProcessor {
       this.tracks.set(side, { points, at: now })
       const palm = [0, 5, 9, 13, 17].reduce((c, i) => ({ x: c.x + points[i].x / 5 / aspect, y: c.y + points[i].y / 5 }), { x: 0, y: 0 })
       const tip = { x: (points[4].x + points[8].x) / 2 / aspect, y: (points[4].y + points[8].y) / 2 }
-      hands.push({ side, score: r.score, points, palm, tip, size: dist(points[0], points[9]) })
+      hands.push({ side, score, points, palm, tip, size: dist(points[0], points[9]) })
     }
     for (const [side, t] of this.tracks) if (now - t.at > 300) this.tracks.delete(side)
     return hands

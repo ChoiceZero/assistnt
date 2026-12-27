@@ -177,6 +177,43 @@ it('lo que esperaba una respuesta siempre termina: si no vale, si se cancela o s
   expect((await other.call('actions:list'))[0]).toMatchObject({ tool: 'open_app', ok: false, result: 'Cancelado.' })
 })
 
+it('lo que estaba en marcha al borrarlo todo no deja rastro', async () => {
+  const c = await client()
+  c.ws.removeAllListeners('message')
+  let asked = (_: { id: number }) => {}
+  c.ws.on('message', (raw) => {
+    const m = JSON.parse(String(raw))
+    if (!m.event) return c.waiting.get(m.id)?.(m)
+    if (m.event.type === 'command') asked(m.event)
+  })
+  const question = new Promise<{ id: number }>((ok) => (asked = ok))
+  const reply = c.call('assistant:send', 'abre la calculadora')
+  const { id } = await question
+  await c.call('data:clear')
+  await c.call('ui:result', id, true, 'Abierta.')
+  await reply
+  expect(await c.call('actions:list')).toEqual([])
+})
+
+it('una orden nueva detiene al agente que hace de cerebro', async () => {
+  await tell({ agents: ['claude'] })
+  const c = await client()
+  await c.call('settings:patch', { ai: { provider: 'claudecode' } })
+  c.ws.removeAllListeners('message')
+  const seen: string[] = []
+  c.ws.on('message', (raw) => {
+    const m = JSON.parse(String(raw))
+    if (!m.event) return c.waiting.get(m.id)?.(m)
+    if (m.event.type === 'command' || m.event.type === 'dismiss') seen.push(`${m.event.type} ${m.event.id}`)
+  })
+  const first = c.call('assistant:send', 'cuéntame algo largo')
+  await vi.waitFor(() => expect(seen).toHaveLength(1))
+  await c.call('assistant:send', 'qué hora es')
+  expect((await first).text).toBe('')
+  expect(seen).toEqual([seen[0], seen[0].replace('command', 'dismiss')])
+  await c.call('settings:reset')
+})
+
 it('olvidar borra el recuerdo que se confirmó, o ninguno', async () => {
   const c = await client()
   await c.call('memory:save', 'personal', 'Mi gato se llama Lino')
@@ -291,6 +328,12 @@ describe('hilos', () => {
     await c.call('assistant:send', 'uno')
     const file = await c.call('data:export')
     expect((await c.call('data:import', file, false)).threads).toBe(0)
+    const copy = JSON.parse(file)
+    copy.threads[0].messages.push({ role: 'user', content: 'dos' }, { role: 'assistant', content: 'Hola.' })
+    expect((await c.call('data:import', JSON.stringify(copy), false)).threads).toBe(0) // the same one, further on
+    copy.threads[0].messages[1].content = 'Otra respuesta.'
+    expect((await c.call('data:import', JSON.stringify(copy), false)).threads).toBe(1)
+    await c.call('threads:remove', (await c.call('threads:list', 'otra respuesta'))[0].id)
     const [{ id }] = await c.call('threads:list', '')
     await c.call('threads:remove', id)
     expect(opened(c)).toEqual([])

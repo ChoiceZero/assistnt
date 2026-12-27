@@ -19,7 +19,7 @@ function Backup() {
     setDone(t`Importados ${memories} recuerdos, ${routines} rutinas y ${threads} conversaciones.`)
   }
   const read = async (chosen: File) => {
-    if (chosen.size > 5_000_000) throw new Error(t`El archivo es demasiado grande.`)
+    if (chosen.size > 60_000_000) throw new Error(t`El archivo es demasiado grande.`)
     setFile({ name: chosen.name, text: await chosen.text() })
   }
   return (

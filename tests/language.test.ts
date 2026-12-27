@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { plain } from '../core/tools/outside'
 import { parseCommand, repair } from '../shared/commands'
 import { fold, sentences } from '../shared/text'
 import { afterWake, isEcho } from '../shared/wake'
@@ -72,6 +73,7 @@ describe('órdenes directas', () => {
     ['mira la pantalla', 'pc_look', {}], ['mira la ventana de Word', 'pc_look', { window: 'Word' }],
     ['pulsa Guardar', 'pc_act', { action: 'pulsar', target: 'Guardar' }], ['haz clic en el botón Aceptar', 'pc_act', { action: 'pulsar', target: 'Aceptar' }],
     ['pulsa la tecla Enter', 'pc_act', { action: 'tecla', target: 'Enter' }], ['pulsa Ctrl+S', 'pc_act', { action: 'tecla', target: 'Ctrl+S' }],
+    ['teclea ¿Vienes?', 'pc_act', { action: 'escribir', target: '¿Vienes?' }], ['por favor, teclea Hola. Adiós.', 'pc_act', { action: 'escribir', target: 'Hola. Adiós.' }],
     ['escribe Hola, Ana en la ventana', 'pc_act', { action: 'escribir', target: 'Hola, Ana' }], ['baja la página', 'pc_act', { action: 'bajar' }],
     ['cierra todos los paneles', 'close_panels', {}],
     ['ayuda', 'open_panel', { panel: 'ayuda' }],
@@ -109,6 +111,12 @@ it('fold conserva la longitud', () => {
 it('prepara el texto para leerlo en voz alta', () => {
   expect(sentences('**Hola.** Mira [esto](https://a.b).\n- Uno\n```js\nx\n```')).toEqual(['Hola.', 'Mira esto.', 'Uno'])
   expect(sentences('-5 grados')).toEqual(['-5 grados'])
+  expect(plain('<style>a{}</style ><p>Hola,&nbsp;<b>Ana</b></p><script>x').trim().replace(/\s+/g, ' ')).toBe('Hola, Ana')
+  const began = performance.now()
+  for (const bad of ['<', '<style>', '<a']) plain(bad.repeat(100_000))
+  expect(sentences('['.repeat(200_000))).toEqual([])
+  expect(performance.now() - began).toBeLessThan(1000) // it took minutes
+  expect(repair('Teclea hola.')).toBe('Teclea hola') // the full stop is Whisper's
   const long = sentences('palabra '.repeat(400))
   expect(long.every((s) => s.length <= 1000 && /^palabra.*palabra$/.test(s))).toBe(true)
   expect(long.join(' ')).toBe('palabra '.repeat(400).trim())

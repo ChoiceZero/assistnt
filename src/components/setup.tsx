@@ -21,7 +21,7 @@ export function Setup() {
   const save = async () => {
     const lang = language()
     // JARVIS starts by listening, understanding and searching in the language of the screen.
-    await patch({ userName: name.trim(), voice: { micEnabled: mic, language: lang }, search: { language: lang }, updates: { check } })
+    await call('settings:patch', { userName: name.trim(), voice: { micEnabled: mic, language: lang }, search: { language: lang }, updates: { check } })
     await endSetup()
     openPanel('ayuda')
     if (missing && model) await call('ai:pull', ai.model)

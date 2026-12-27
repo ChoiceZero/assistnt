@@ -47,7 +47,7 @@ function Write({ label, send, button }: { label: string; send: (text: string) =>
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   return (
-    <form className="stack" onSubmit={(e) => (e.preventDefault(), setBusy(true), attempt(send(text).then(() => setText('')).finally(() => setBusy(false))))}>
+    <form className="stack" onSubmit={(e) => (e.preventDefault(), setBusy(true), attempt(send(text).then(() => setText((now) => (now === text ? '' : now))).finally(() => setBusy(false))))}>
       <label>{label}<textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={8000} /></label>
       <div className="row"><button disabled={busy || !text.trim()}>{busy ? t`Espera...` : button}</button></div>
     </form>

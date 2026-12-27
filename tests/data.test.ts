@@ -157,5 +157,6 @@ describe('versiones', () => {
     expect((await updates(s, 'daily', '', '2026.12.1')).newer).toBe('')
     expect(fetch).toHaveBeenCalledTimes(1)
     expect((await updates(s, 'now', '', '2026.12.1-nightly.3')).newer).toBe('2026.12.2-nightly.1')
+    expect((await updates(s, 'stored', '', '2026.12.1')).newer).toBe('') // going back to the normal ones
   })
 })

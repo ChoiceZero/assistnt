@@ -9,13 +9,19 @@ const VERSION = 1
 
 export interface Backup { settings: Settings; memories: Pick<Memory, 'category' | 'text' | 'done' | 'updatedAt'>[]; routines: Routine[]; threads: Omit<Thread, 'id' | 'kept'>[] }
 
+/** A file bigger than this is not read back, so it is not written either. */
+export const MAX = 20_000_000
 /** Everything the user has put in, except the keys: those never leave the application's native side. */
-export const exportData = ({ settings, memories, routines, threads }: Backup): string => JSON.stringify({
-  app: 'jarvis', formatVersion: VERSION, exportedAt: new Date().toISOString(), settings,
-  memories: memories.map(({ category, text, done, updatedAt }) => ({ category, text, done, updatedAt })),
-  routines: routines.map(({ name, steps, trigger, enabled, level }) => ({ name, steps, trigger, enabled, level })),
-  threads: threads.map(({ title, at, messages }) => ({ title, at, messages })),
-}, null, 2)
+export const exportData = ({ settings, memories, routines, threads }: Backup): string => {
+  const text = JSON.stringify({
+    app: 'jarvis', formatVersion: VERSION, exportedAt: new Date().toISOString(), settings,
+    memories: memories.map(({ category, text, done, updatedAt }) => ({ category, text, done, updatedAt })),
+    routines: routines.map(({ name, steps, trigger, enabled, level }) => ({ name, steps, trigger, enabled, level })),
+    threads: threads.map(({ title, at, messages }) => ({ title, at, messages })),
+  }, null, 2)
+  if (text.length > MAX) throw new Error(t`Tus datos no caben en una copia. Borra alguna conversación conservada y vuelve a intentarlo.`)
+  return text
+}
 
 /** Checks the whole file before anything is touched. It may come from somebody else. */
 export function readBackup(text: string, now: Settings): Backup {

@@ -1,5 +1,5 @@
 import type { PanelId } from '../../shared/types'
-import { activePanel, closePanel, focusPanel, movePanel, resizePanel } from '../panels'
+import { activePanel, closePanel, focusPanel, movePanel, resizePanel, stageWidth } from '../panels'
 import { get, live, set } from '../store'
 import type { GestureEvent } from './engine'
 
@@ -35,7 +35,7 @@ export function applyGesture(e: GestureEvent): void {
       return
     case 'gesture:move': {
       const id = e.source === 'pinch' ? grabbed : activePanel()
-      if (id && !get().menu) movePanel(id, e.dx * (e.source === 'pinch' ? GAIN : 1), e.dy * (e.source === 'pinch' ? GAIN : 1))
+      if (id && !get().menu) movePanel(id, e.dx * (e.source === 'pinch' ? (GAIN * innerWidth) / stageWidth() : 1), e.dy * (e.source === 'pinch' ? GAIN : 1))
       return
     }
     case 'gesture:pinch-end':

@@ -192,7 +192,7 @@ mod real {
                 return Ok(());
             };
             if IsIconic(h).as_bool() || IsZoomed(h).as_bool() {
-                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+                let _ = ShowWindowAsync(h, SW_SHOWNOACTIVATE);
             }
             // The real edges include some invisible pixels around the visible ones.
             let (mut real, mut seen) = (RECT::default(), RECT::default());

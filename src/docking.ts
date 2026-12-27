@@ -20,8 +20,10 @@ function keep(windows: OpenWindow[]): void {
   set({ windows, shown: windows.some((w) => w.id === shown) ? shown : windows.at(-1)?.id ?? '' })
 }
 export async function refreshWindows(): Promise<void> {
+  const before = get().windows.map((w) => w.id)
   const open = JSON.parse(await host.act('window_list')) as OpenWindow[]
-  keep(get().windows.flatMap((w) => open.find((o) => o.id === w.id) ?? []))
+  // One that has arrived meanwhile is not in that list.
+  keep(get().windows.flatMap((w) => open.find((o) => o.id === w.id) ?? (before.includes(w.id) ? [] : [w])))
 }
 
 const drop = (id: string) => keep(get().windows.filter((w) => w.id !== id))

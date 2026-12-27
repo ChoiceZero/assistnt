@@ -2,6 +2,7 @@ import { Channel, invoke as invokeNative } from '@tauri-apps/api/core'
 import { t } from '../shared/i18n'
 import type { AgentInfo, CoreApi, CoreChannel, HostConfig, HostFunction, MainEvent, OpenWindow } from '../shared/types'
 import { adopt } from './docking'
+import { counting } from './power'
 import { fromNative } from './native'
 
 const URL = 'ws://127.0.0.1:48765'
@@ -23,9 +24,15 @@ export const host = {
   /** Runs one of the listed functions. `args` is checked again on the other side. */
   act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }).then((said) => {
     if (fn === 'open_app' || fn === 'open_folder' || fn === 'open_file') void adopt()
+    if (fn === 'power') counting(args.action, fromNative(said))
     return fromNative(said)
   }),
-  cancelAgents: () => invoke<void>('cancel_agents'),
+  /** Also what is about to turn the computer off. */
+  cancelAgents: () => invoke<void>('cancel_agents').then(() => counting('cancelar')),
+  /** Only the agent that answers as the brain. */
+  cancelChat: () => invoke<void>('cancel_chat'),
+  /** Why the last order to turn the computer off was not obeyed, once. */
+  powerFailure: () => invoke<string | null>('power_failure').then((e) => e && fromNative(e)),
   allowEdits: (on: boolean) => invoke<void>('allow_edits', { on }),
   /** Open with the user's session. */
   autostart: (on: boolean) => invoke<void>('autostart', { on }),
@@ -70,8 +77,8 @@ function release(): void {
   waiting.clear()
 }
 
-/** One attempt. Resolves when the core has accepted us and knows about this computer. */
-export async function connect(onEvent: (e: MainEvent) => void, onClose: () => void): Promise<void> {
+/** One attempt. Resolves when the core has accepted us and knows about this computer. `wanted` turns false when somebody has started again meanwhile: the connection is theirs. */
+export async function connect(onEvent: (e: MainEvent) => void, onClose: () => void, wanted: () => boolean): Promise<void> {
   // Starting again over a live connection: its end must not start another one.
   if (socket) {
     socket.onclose = null
@@ -103,6 +110,7 @@ export async function connect(onEvent: (e: MainEvent) => void, onClose: () => vo
   })
   try {
     await Promise.race([host.sync(), lost])
+    if (!wanted()) throw new Error(t`Se ha perdido la conexión con la infraestructura.`)
   } catch (e) {
     ws.onclose = ws.onmessage = null
     ws.close()

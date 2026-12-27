@@ -11,7 +11,7 @@ export type Msg =
   | { role: 'assistant'; content: string; calls?: ToolCall[]; raw?: Anthropic.Beta.BetaContentBlock[] }
   | { role: 'tool'; id: string; name: string; content: string; failed: boolean }
 
-export interface Brain { kind: 'ollama' | 'openai' | 'anthropic' | 'cli'; baseUrl: string; model: string; key?: string; local: boolean; /** Asks a terminal agent on the computer. */ ask?: (prompt: string) => Promise<string> }
+export interface Brain { kind: 'ollama' | 'openai' | 'anthropic' | 'cli'; baseUrl: string; model: string; key?: string; local: boolean; /** Asks a terminal agent on the computer. */ ask?: (prompt: string, signal?: AbortSignal) => Promise<string> }
 export interface ChatRequest { system: string; messages: Msg[]; tools: ToolSpec[]; temperature: number; contextTokens: number; signal?: AbortSignal }
 export interface ChatResult { content: string; calls: ToolCall[]; raw?: Anthropic.Beta.BetaContentBlock[] }
 
@@ -160,10 +160,11 @@ async function anthropic(b: Brain, r: ChatRequest): Promise<ChatResult> {
 /** Terminal agents take one text and give one back. They have their own tools, so ours are not offered. */
 async function cli(b: Brain, r: ChatRequest): Promise<ChatResult> {
   const said = r.messages.map((m) => `${m.role === 'user' ? 'Usuario' : 'JARVIS'}: ${m.content}`).join('\n\n')
-  const work = b.ask!(`${r.system}\n\nNo hagas ningún plan ni cambies nada: contesta solo con lo que diría JARVIS a continuación.\n\n${said}`)
-  const stopped = new Promise<never>((_, reject) => r.signal?.addEventListener('abort', () => reject(new DOMException('Cancelado', 'AbortError')), { once: true }))
-  const content = await Promise.race([work, stopped]).catch((e: Error) => {
-    throw e.name === 'AbortError' ? e : new ProviderError(e.message)
+  r.signal?.throwIfAborted()
+  const work = b.ask!(`${r.system}\n\nNo hagas ningún plan ni cambies nada: contesta solo con lo que diría JARVIS a continuación.\n\n${said}`, r.signal)
+  const content = await work.catch((e: Error) => {
+    r.signal?.throwIfAborted()
+    throw new ProviderError(e.message)
   })
   return { content, calls: [] }
 }

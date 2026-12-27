@@ -135,6 +135,7 @@ export class Assistant {
   /** The only way anything gets executed: known tool, valid arguments, confirmation, record. */
   private async use(name: string, raw: unknown, signal: AbortSignal): Promise<{ ok: boolean; result: string }> {
     signal.throwIfAborted()
+    const { wipes } = this.d.store
     const id = nextAction()
     let tool: Tool
     let args: Record<string, string>
@@ -165,7 +166,8 @@ export class Assistant {
       result = signal.aborted ? t`Cancelado.` : (e as Error).message
     }
     this.d.emit({ type: 'tool', id, name, say, status: ok ? 'ok' : 'error' })
-    this.d.store.logAction(name, args, ok, result)
+    // What was running when the user erased everything must not leave a trace afterwards.
+    if (wipes === this.d.store.wipes) this.d.store.logAction(name, args, ok, result)
     signal.throwIfAborted()
     return { ok, result }
   }

@@ -16,9 +16,10 @@ function Power() {
   /** The one that may lose work, until it is pressed again. */
   const [asked, setAsked] = useState('')
   const [said, setSaid] = useState('')
+  const countdown = useApp((s) => s.countdown)
   const act = (action: string) => {
     setAsked('')
-    attempt(host.act('power', { action }).then((text) => setSaid(action === 'bloquear' ? '' : text)))
+    attempt(host.act('power', { action }).then((text) => setSaid(action === 'cancelar' ? text : '')))
   }
   if (asked) return (
     <>
@@ -29,7 +30,7 @@ function Power() {
   return (
     <>
       <div className="row">{Object.entries(POWER).map(([id, label]) => <button key={id} onClick={() => (['cerrar sesion', 'reiniciar', 'apagar'].includes(id) ? setAsked(id) : act(id))}>{label}</button>)}</div>
-      {said && <div className="row"><p role="status">{said}</p><button className="quiet" onClick={() => act('cancelar')}>{t`Cancelar`}</button></div>}
+      {countdown ? <div className="row"><p role="status">{countdown}</p><button className="quiet" onClick={() => act('cancelar')}>{t`Cancelar`}</button></div> : said && <p role="status">{said}</p>}
     </>
   )
 }

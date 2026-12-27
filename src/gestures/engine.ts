@@ -52,6 +52,8 @@ interface HandState {
   fired: boolean
   pinchAt: number
   travelled: number
+  /** Where the fingers were the last time they moved something. */
+  grip: { x: number; y: number }
   trail: { x: number; y: number; t: number }[]
 }
 
@@ -101,7 +103,7 @@ export class GestureEngine {
     // Hysteresis: opening a pinch takes clearly more than closing it.
     const pinching = m.pinch < this.config.pinchOn * (old?.pose === 'pinch' ? 1.6 : 1) && (m.indexOut || old?.pose === 'pinch') && m.curled < 4
     const pose: Pose = pinching ? 'pinch' : m.extended === 4 && m.pinch > 0.6 ? 'open' : m.curled === 4 ? 'fist' : 'none'
-    const s: HandState = old ?? { hand, seen: now, pose: 'none', candidate: 'none', since: now, fired: false, pinchAt: 0, travelled: 0, trail: [] }
+    const s: HandState = old ?? { hand, seen: now, pose: 'none', candidate: 'none', since: now, fired: false, pinchAt: 0, travelled: 0, grip: hand.tip, trail: [] }
     s.hand = hand
     s.seen = now
     if (pose !== s.candidate) {
@@ -131,10 +133,10 @@ export class GestureEngine {
       s.pinchAt = 0
       s.fired = true // releasing two hands must not open the menu
     }
-    const gap = Math.hypot(a.hand.palm.x - b.hand.palm.x, a.hand.palm.y - b.hand.palm.y)
+    const gap = Math.max(0.05, Math.hypot(a.hand.palm.x - b.hand.palm.x, a.hand.palm.y - b.hand.palm.y))
     if (!this.span) this.span = { base: gap, at: now }
     if (now - this.span.at < PINCH_MS * 2) return true
-    const ratio = gap / Math.max(0.05, this.span.base)
+    const ratio = gap / this.span.base
     const gesture = ratio > 1.06 ? 'TWO_HANDS_SPREAD' : ratio < 0.94 ? 'TWO_HANDS_CONTRACT' : null
     if (!gesture) return true
     this.span.base = gap
@@ -149,18 +151,18 @@ export class GestureEngine {
     const { tip } = s.hand
     if (s.pose === 'pinch' && active.PINCH) {
       this.current = 'PINCH'
+      if (!s.pinchAt && s.fired) return // what is left of a gesture with both hands
       if (!s.pinchAt) {
         s.pinchAt = now
         s.travelled = 0
-        s.trail = [{ ...tip, t: now }]
+        s.grip = tip
         out.push({ type: 'gesture:pinch-start', ...tip })
         return
       }
       if (s.candidate !== 'pinch') return // fingers are opening: that is not a drag
-      const last = s.trail[0]
-      const dx = tip.x - last.x
-      const dy = tip.y - last.y
-      s.trail = [{ ...tip, t: now }]
+      const dx = tip.x - s.grip.x
+      const dy = tip.y - s.grip.y
+      s.grip = tip
       s.travelled += Math.hypot(dx, dy)
       out.push({ type: 'gesture:move', source: 'pinch', dx, dy, ...tip })
       return

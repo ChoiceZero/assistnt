@@ -45,6 +45,11 @@ describe('horas', () => {
       expect(due(night, utc(0, 29), utc(0, 30))).toBe(true)
       expect(due(night, utc(1, 29), utc(1, 30))).toBe(false)
       expect(due({ ...night, at: '03:30' }, utc(2, 29), utc(2, 30))).toBe(true)
+      // There it is only half an hour.
+      process.env.TZ = 'Australia/Lord_Howe'
+      const at = (h: number, m: number) => Date.UTC(2026, 3, 4, h, m)
+      expect(due({ ...night, at: '01:45' }, at(14, 44), at(14, 45))).toBe(true)
+      expect(due({ ...night, at: '01:45' }, at(15, 14), at(15, 15))).toBe(false)
     } finally {
       if (before === undefined) delete process.env.TZ
       else process.env.TZ = before
@@ -131,6 +136,17 @@ describe('automatizaciones', () => {
     expect(await r.pass(2)).toBe(1) // the first one is still going, the other waits
     r.routines.remove(2)
     expect(r.routines.save(0, { name: 'Nueva', steps: ['nueva'], trigger: { type: 'manual' } }).id).toBe(3)
+    finish()
+    expect(await r.pass(0)).toBe(0)
+  })
+  it('desactivar una que espera la quita de la cola', async () => {
+    const r = rig({ type: 'every', minutes: 1 })
+    let finish = () => {}
+    r.assistant.handle = (t) => new Promise((ok) => (r.ran.push(t), (finish = () => ok({ text: 'Hecho.' }))))
+    const other = { name: 'Otra', steps: ['otra'], trigger: { type: 'every', minutes: 1 } }
+    r.routines.save(0, other)
+    expect(await r.pass(2)).toBe(1)
+    r.routines.save(2, { ...other, enabled: false })
     finish()
     expect(await r.pass(0)).toBe(0)
   })

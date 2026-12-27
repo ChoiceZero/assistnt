@@ -1,6 +1,6 @@
 //! screen.rs on Linux, through AT-SPI, which is how screen readers know what each program shows. Programs are asked to
 //! press their own buttons, so it also works on Wayland, where nobody can move the pointer over somebody else's window.
-use super::{Element, Screen, TERMINALS, keys, tidy};
+use super::{Element, LOST, NO_PASSWORDS, Screen, TERMINALS, keys, tidy, writes};
 use crate::{desktop::Res, phone::pick, text::fold};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -514,6 +514,10 @@ fn close_menu(bus: &Connection, w: &Win, item: &Item) -> Res<()> {
     press(bus, &[0xFF1B])
 }
 
+fn secret(shown: &Shown) -> Res<()> {
+    if shown.items.iter().any(|i| i.role == PASSWORD && has(i.states, FOCUSED)) { Err(NO_PASSWORDS.into()) } else { Ok(()) }
+}
+
 fn write(bus: &Connection, w: &Win, shown: &Shown, text: &str) -> Res<()> {
     const TEXT: &str = "org.a11y.atspi.Text";
     let fields: Vec<&Item> = shown.elements.iter().filter(|e| e.kind == "campo").map(|e| &shown.items[e.id]).collect();
@@ -524,7 +528,7 @@ fn write(bus: &Connection, w: &Win, shown: &Shown, text: &str) -> Res<()> {
     let field = if w.toolkit(bus) == Toolkit::Gtk4 { pressed.or(focused) } else { focused.or(pressed) }
         .or(match fields.as_slice() { [one] => Some(one), _ => None }).ok_or("No sé en qué campo escribir. Pulsa uno antes.")?;
     if field.role == PASSWORD {
-        return Err("No escribo en los campos de contraseña. Hazlo tú.".into());
+        return Err(NO_PASSWORDS.into());
     }
     let caret = property::<i32>(bus, &field.node, TEXT, "CaretOffset").unwrap_or(0).max(0);
     // Qt counts letters, and the rest, bytes.
@@ -537,8 +541,20 @@ fn write(bus: &Connection, w: &Win, shown: &Shown, text: &str) -> Res<()> {
     }
     // It has to be typed, then.
     ready(bus, w)?;
-    grab(bus, &field.node);
+    if !grab(bus, &field.node) && !has(states(bus, &field.node), FOCUSED) && !reach(bus, w, field)? {
+        return Err("No sé en qué campo escribir. Pulsa uno antes.".into());
+    }
+    let mut moved = false;
     for c in text.replace("\r\n", "\n").chars() {
+        // Just before each key: the user, or a notice, may have taken the keyboard to another window.
+        if !has(states(bus, &w.node), ACTIVE) {
+            return Err(LOST.into());
+        }
+        // A tab or a new line may go on to another field.
+        if std::mem::replace(&mut moved, matches!(c, '\t' | '\n')) {
+            sleep(Duration::from_millis(100));
+            secret(&read(bus, w))?;
+        }
         press(bus, &[match c {
             '\n' => 0xFF0D,
             '\t' => 0xFF09,
@@ -570,7 +586,12 @@ pub fn act(action: &str, target: &str, title: Option<&str>) -> Res {
         ready(&bus, &w)?;
         // A field pressed before that did not take the focus.
         if let Some(field) = FIELD.lock().unwrap().take() && field.0 == w.node.0 && w.toolkit(&bus) == Toolkit::Gtk4 {
-            walk(&bus, &field, FORWARD)?;
+            if !walk(&bus, &field, FORWARD)? {
+                return Err("No sé en qué campo escribir. Pulsa uno antes.".into());
+            }
+        }
+        if writes(codes) {
+            secret(&read(&bus, &w))?;
         }
         press(&bus, &codes.iter().map(|c| symbol(*c)).collect::<Vec<_>>())
     };

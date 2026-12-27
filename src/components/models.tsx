@@ -3,7 +3,7 @@ import { locale, t, tr } from '../../shared/i18n'
 import { SPEECH, type LocalModel, type ModelKind } from '../../shared/models'
 import { PROVIDERS } from '../../shared/providers'
 import { call } from '../bridge'
-import { fail, patch, refreshSpeech } from '../jarvis'
+import { fail, patch, refreshAi, refreshSpeech } from '../jarvis'
 import { errorText, set, useApp } from '../store'
 import { attempt, Meter, useLoad } from './contents'
 
@@ -35,7 +35,7 @@ function Row({ m, changed }: { m: LocalModel; changed: () => void }) {
         {m.onlyTalks && <small className="bad">{t`Solo conversa: no puede usar las funciones de JARVIS.`}</small>}
       </div>
       {sure ? <>
-        <button className="danger" onClick={() => (setSure(false), attempt(call('models:remove', m.kind, m.id).then(refreshSpeech).finally(changed)))}>{t`Borrar`}</button>
+        <button className="danger" onClick={() => (setSure(false), attempt(call('models:remove', m.kind, m.id).then(() => Promise.all([refreshAi(), refreshSpeech()])).finally(changed)))}>{t`Borrar`}</button>
         <button onClick={() => setSure(false)}>{t`No`}</button>
       </> : m.active ? <span className="good">{t`En uso`}</span> : m.ready ? <>
         {m.removable && <button onClick={() => setSure(true)} aria-label={t`Borrar: ${name}`}>{t`Borrar`}</button>}

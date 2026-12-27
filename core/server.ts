@@ -10,7 +10,7 @@ import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFun
 import { fold } from '../shared/text'
 import { Assistant } from './ai/assistant'
 import { listModels, offered, pullModel, removeModel, type Brain } from './ai/providers'
-import { exportData, readBackup } from './data'
+import { exportData, MAX, readBackup } from './data'
 import { Store } from './memory/store'
 import { reachHost } from './net'
 import { listOptions, setOption } from './options'
@@ -87,7 +87,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
   function brain(id = settings.ai.provider): Brain {
     const p = PROVIDERS[id]
     const url = baseUrl(id)
-    return { kind: p.kind, baseUrl: url, model: settings.ai.model[id] || p.model || '', key: providerKey(id), local: isLocal(url), ask: (task) => onHost('agent_chat', { agent: url.slice(4), task }) }
+    return { kind: p.kind, baseUrl: url, model: settings.ai.model[id] || p.model || '', key: providerKey(id), local: isLocal(url), ask: (task, signal) => onHost('agent_chat', { agent: url.slice(4), task }, signal) }
   }
 
   /** The models of every engine of this computer that answers, and the ones Ollama can download. */
@@ -145,7 +145,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     })
   }
   /** The application stops an agent after 15 minutes, so it always answers before this gives up. */
-  const onHost = (fn: HostFunction, args: Record<string, string> = {}) => ui('host', JSON.stringify({ fn, args }), 16 * 60_000)
+  const onHost = (fn: HostFunction, args: Record<string, string> = {}, signal?: AbortSignal) => ui('host', JSON.stringify({ fn, args }), 16 * 60_000, signal)
   let asking: Promise<boolean> = Promise.resolve(false)
   /** One question at a time: a routine must not cover what the user is being asked. */
   function confirm(question: string, signal: AbortSignal): Promise<boolean> {
@@ -252,7 +252,9 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
       if (kind !== 'ia') return speech.remove(text(id, 200))
       const m = (await brains()).find((m) => m.removable && m.id === id)
       if (!m) throw new Error(t`Dato no válido`)
-      if (m.active) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
+      // Asked again: another one may have been chosen while the engines were answering.
+      const now = brain('ollama').model
+      if (settings.ai.provider === 'ollama' && [now, `${now}:latest`].includes(m.id)) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
       await removeModel(baseUrl('ollama'), m.id)
     },
     'speech:pull': (id) => {
@@ -318,7 +320,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     'stats:get': () => ({ ...store.stats(), routines: routines.all().length }),
     'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all(), threads: store.threads() }),
     'data:import': (file, replace) => {
-      const backup = readBackup(text(file, 6_000_000), settings)
+      const backup = readBackup(text(file, MAX), settings)
       const kept = replace === true ? [] : routines.all().map(({ running: _, ...r }) => r)
       const next = Math.max(0, ...kept.map((r) => r.id))
       const added = backup.routines.filter((r) => !kept.some((k) => fold(k.name) === fold(r.name))).map((r) => ({ ...r, id: next + r.id }))
@@ -400,7 +402,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error(t`La aplicación se ha desconectado.`)))
     waiting.clear()
   }
-  const sockets = new WebSocketServer({ server, maxPayload: 8_000_000 })
+  const sockets = new WebSocketServer({ server, maxPayload: 64_000_000 })
   sockets.on('connection', (ws) => {
     const reply = (m: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
     const late = setTimeout(() => ws.close(4001), 5000)

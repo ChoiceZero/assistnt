@@ -51,11 +51,21 @@ export function closePanel(id: PanelId): void {
   update(id, { open: false })
   set({ order: get().order.filter((p) => p !== id) })
 }
+/** Height of the bar at the top. */
+const HEADER = 65
+/** Moves its centre without losing the title and the button that closes it, by which it is brought back. */
+function place(id: PanelId, change: Partial<PanelLayout>): void {
+  const { x, y, w, h } = { ...get().panels[id], ...change }
+  const { scale } = get().settings.ui
+  const right = Math.max(0.5, 1 - (w * scale) / 2 / stageWidth())
+  const top = Math.min(0.5, (HEADER + (Math.min(h * scale, innerHeight - 140) / 2)) / innerHeight)
+  update(id, { ...change, x: clamp(x, 0.04, right), y: clamp(y, top, 0.92) })
+}
 export function movePanel(id: PanelId, dx: number, dy: number): void {
   const p = get().panels[id]
-  update(id, { x: clamp(p.x + dx, 0.04, 0.96), y: clamp(p.y + dy, 0.08, 0.92) })
+  place(id, { x: p.x + dx, y: p.y + dy })
 }
 export function resizePanel(id: PanelId, w: number, h: number): void {
   const scale = get().settings.ui.scale
-  update(id, { w: clamp(w, 280, (stageWidth() * 0.95) / scale), h: clamp(h, 200, (innerHeight * 0.86) / scale) })
+  place(id, { w: clamp(w, 280, (stageWidth() * 0.95) / scale), h: clamp(h, 200, (innerHeight * 0.86) / scale) })
 }

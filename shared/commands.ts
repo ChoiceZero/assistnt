@@ -95,7 +95,7 @@ const rules: Rule[] = [
   [/^haz clic derecho en (?:el |la )?(.+)$/, (m) => cmd('pc_act', { action: 'clic derecho', target: m[1] })],
   [/^(?:pulsa|haz clic|pincha) (?:en )?(?:el boton |el enlace |la pestana |la casilla |el |la )?(?:de )?(.+)$/, (m) => cmd('pc_act', { action: 'pulsar', target: m[1] })],
   // «Escribe un poema» is for the model: only with the place it is an order.
-  [/^(?:teclea (.+)|escribe (.+?) (?:aqui|en (?:el |mi )?(?:ordenador|pc)|en la ventana))$/, (m) => cmd('pc_act', { action: 'escribir', target: m[1] || m[2] })],
+  [/^(?:escribe (.+?) (?:aqui|en (?:el |mi )?(?:ordenador|pc)|en la ventana))$/, (m) => cmd('pc_act', { action: 'escribir', target: m[1] })],
   [/^(sube|baja) (?:por )?(?:la )?(?:pagina|ventana)$/, (m) => cmd('pc_act', { action: fold(m[1]) === 'sube' ? 'subir' : 'bajar' })],
 
   [/^(?:busca|buscame|mira) (?:en )?(?:internet|google|la web|la red)$/, () => ({ ask: '¿Qué quieres que busque?', prefix: 'busca en internet ' })],
@@ -161,6 +161,9 @@ const rules: Rule[] = [
 ]
 
 export function parseCommand(input: string, customApps: string[] = [], routines: string[] = []): Command | null {
+  // What is going to be typed goes as it is, also how it ends.
+  const typed = /^[\s¿¡]*(?:(?:por favor|oye|vale|puedes|quiero que)[, ]+)?teclea\s+([\s\S]+)$/i.exec(input.normalize('NFC'))?.[1].replace(/[, ]+por favor[\s.!]*$/i, '').trim()
+  if (typed) return cmd('pc_act', { action: 'escribir', target: typed })
   const text = input
     .normalize('NFC')
     .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
@@ -197,6 +200,8 @@ const SPOKEN = [
  * fixed order and clearly unlike any order with another meaning, returns that order; otherwise the text as is.
  */
 export function repair(heard: string): string {
+  // Whisper ends each phrase with a full stop that nobody has said, and this would be typed.
+  if (/^\W*teclea\s/i.test(heard)) return heard.replace(/(?<!\.)\.$/, '')
   // «no minimices la ventana» sounds almost like its opposite.
   if (parseCommand(heard) || /\b(?:no|nunca|jamas)\b/.test(fold(heard))) return heard
   const bare = (t: string) => fold(t).replace(/[^a-z]/g, '').replace(/v/g, 'b')

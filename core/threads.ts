@@ -76,10 +76,13 @@ export class Threads {
 
   /** From a backup. The ones that are already here, even if they have gone on, stay as they are. Returns how many are new. */
   restore(found: Omit<Thread, 'id' | 'kept'>[]): number {
-    const start = (x: { messages: Turn[] }) => JSON.stringify(x.messages.slice(0, 2))
-    const known = new Set(this.all.map(start))
+    // The same one, or one that is the beginning of the other.
+    const known = (x: { messages: Turn[] }) => this.all.some((y) => {
+      const [short, long] = x.messages.length < y.messages.length ? [x.messages, y.messages] : [y.messages, x.messages]
+      return short.every((m, i) => m.role === long[i].role && m.content === long[i].content)
+    })
     const next = Math.max(0, ...this.all.map((x) => x.id)) + 1
-    const fresh = found.filter((x) => !known.has(start(x))).map((x, i) => ({ ...x, id: next + i, kept: true }))
+    const fresh = found.filter((x) => !known(x)).map((x, i) => ({ ...x, id: next + i, kept: true }))
     for (const x of fresh) this.store.saveThread(x)
     this.all = [...this.all, ...fresh].sort((a, b) => b.at - a.at)
     return fresh.length

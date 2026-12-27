@@ -70,7 +70,7 @@ export class Speech {
   remove(id: string): void {
     const m = this.list().find((m) => m.id === id)
     if (!m?.removable) throw new Error(t`Dato no válido`)
-    if (m.active) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
+    if (m.active || this.speaking.includes(id)) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
     if (this.server?.model === id) this.stop()
     for (const end of ['', '.json']) rmSync(join(this.own, FOLDER[m.kind as 'oido' | 'voz'], id + end), { force: true })
   }
@@ -163,12 +163,16 @@ export class Speech {
     return this.piper(text)
   }
 
+  /** The voices that Piper is reading: their files cannot go yet. */
+  private speaking: string[] = []
   private async piper(text: string): Promise<ArrayBuffer> {
     const { voices, tts } = this.status()
     if (!tts) throw new Error(t`Falta el motor de voz. Reconstruye la infraestructura.`)
     const { voice, rate } = this.settings()
+    const name = chosen(voices, voice)
+    this.speaking.push(name)
     const child = spawn(join(this.dir, 'piper', exe('piper')), [
-      '--quiet', '--model', this.file('voices', chosen(voices, voice)), '--espeak_data', 'piper/espeak-ng-data',
+      '--quiet', '--model', this.file('voices', name), '--espeak_data', 'piper/espeak-ng-data',
       '--length_scale', (1 / rate).toFixed(2), '--sentence_silence', '0.1', '--output_file', '-',
     ], { cwd: this.dir, windowsHide: true })
     const chunks: Buffer[] = []
@@ -178,7 +182,10 @@ export class Speech {
     child.stdin.on('error', () => {})
     child.stdin.end(`${text.replace(/\s+/g, ' ')}\n`)
     const timer = setTimeout(() => child.kill(), 30_000)
-    const code = await new Promise<number | null>((resolve, reject) => child.on('close', resolve).on('error', reject)).finally(() => clearTimeout(timer))
+    const code = await new Promise<number | null>((resolve, reject) => child.on('close', resolve).on('error', reject)).finally(() => {
+      clearTimeout(timer)
+      this.speaking.splice(this.speaking.indexOf(name), 1)
+    })
     const wav = Buffer.concat(chunks)
     if (code !== 0 || wav.length < 100) throw new Error(t`Piper ha fallado (${code}). ${err}`)
     return new Uint8Array(wav).buffer

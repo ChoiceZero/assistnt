@@ -54,7 +54,7 @@ export function Panel({ id, children }: { id: PanelId; children: ReactNode }) {
 
   return (
     <section
-      data-panel={id} className={`panel ${active ? 'active' : ''}`} aria-label={PANELS[id]} onPointerDown={() => focusPanel(id)}
+      data-panel={id} className={`panel ${active ? 'active' : ''}`} aria-label={PANELS[id]} onPointerDown={() => focusPanel(id)} onFocusCapture={() => focusPanel(id)}
       style={{ left: `${layout.x * 100}%`, top: `${layout.y * 100}%`, width: layout.w, height: layout.h, zIndex: z + 1, '--turn': `${(0.5 - layout.x) * 14}deg` } as CSSProperties}
     >
       <header tabIndex={0} aria-label={t`Mover ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => movePanel(id, x * 0.02, y * 0.02))}

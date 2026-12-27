@@ -36,7 +36,7 @@ Docker Desktop, Windows y WebView2 son programas de otras empresas y tienen sus 
 
 ## Durante cuánto tiempo
 
-Los datos se quedan hasta que los borras. Desinstalar JARVIS no los elimina: usa antes **Borrar todos mis datos** en el panel Tus datos, o borra el volumen `jarvis_data` en Docker Desktop. Lo que ya hayas enviado a un servicio externo se rige por sus condiciones.
+Los datos se quedan hasta que los borras. Desinstalar JARVIS no los elimina: usa antes **Borrar todos mis datos** en el panel Tus datos. Borrar a mano el volumen `jarvis_data` en Docker Desktop quita lo que guarda el servidor, pero no las claves, los programas autorizados ni la carpeta de trabajo, que están en tu usuario del ordenador. Lo que ya hayas enviado a un servicio externo se rige por sus condiciones.
 
 ## Tus opciones
 

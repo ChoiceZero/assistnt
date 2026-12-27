@@ -134,6 +134,10 @@ async function syncMic(): Promise<void> {
   }
 }
 
+/** The orders to stop, which are obeyed at any moment. */
+const STOP = /^(para|parate|silencio|callate|basta|detente|stop|quiet|silence|enough|gelditu|isildu|isilik|nahikoa|cala|calate|abonda|atura|atura't|calla|silenci|prou|(para|deten) (la )?rutina.*)$/
+const stops = (text: string) => STOP.test(fold(text).replace(/^[\s¡]+|[\s.!]+$/g, ''))
+
 let paused = false
 /** The question on screen when the current phrase began: a phrase only answers a question it could have heard. */
 let asked: number | undefined
@@ -156,7 +160,7 @@ function onFrame(frame: Float32Array): void {
   const interrupted = paused
   paused = false
   // Without the wake word enabled, nothing is even transcribed unless the user pressed the button.
-  if (!interrupted && !s.settings.voice.wakeEnabled && !s.awaiting && !s.confirm) return
+  if (!interrupted && !s.settings.voice.wakeEnabled && !s.awaiting && !s.confirm && !s.countdown) return
   void understand(event.audio, interrupted, asked)
 }
 
@@ -173,15 +177,16 @@ async function understand(audio: Float32Array, interrupted: boolean, question: n
   const s = get()
   if (s.mic !== 'on') return
   const command = afterWake(text, s.settings.voice.wakeWord)
+  const stop = stops(command ?? text)
   if (interrupted) {
-    if (!/[\p{L}]{2}/u.test(text) || (command === null && isEcho(text, player.spoken))) return player.resume()
+    if (!/[\p{L}]{2}/u.test(text) || (command === null && !stop && isEcho(text, player.spoken))) return player.resume()
     player.stop()
   }
   if (s.confirm) {
     const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|yes|yeah|ok|okay|sure|go ahead|do it|bai|aurrera|ados|sim|adiante|d'acord|endavant|no|non|ez|cancela|cancel|dejalo|deixao|utzi)\b/.exec(fold(command ?? text))?.[1]
     if (answer) return s.confirm.id === question && s.settings.supervision.voiceAnswers ? answerConfirm(!/^(no|non|ez|cancela|cancel|dejalo|deixao|utzi)$/.test(answer)) : undefined
   }
-  if (!interrupted && !s.awaiting && command === null) return // not for us: forgotten
+  if (!interrupted && !s.awaiting && command === null && !(stop && s.countdown)) return // not for us: forgotten
   set({ heard: text })
   if (command === '') {
     chime()
@@ -226,7 +231,7 @@ export async function submit(text: string): Promise<void> {
   const mine = ++turn
   player.stop()
   add({ from: 'user', text: clean })
-  if (/^(para|parate|silencio|callate|basta|detente|stop|quiet|silence|enough|gelditu|isildu|isilik|nahikoa|cala|calate|abonda|atura|atura't|calla|silenci|prou|(para|deten) (la )?rutina.*)[.!]?$/.test(fold(clean))) return stopTalking()
+  if (stops(clean)) return stopTalking()
   try {
     const reply = await call('assistant:send', clean)
     if (mine !== turn || !reply.text) return
@@ -276,6 +281,7 @@ function stopHands(): void {
 async function startHands(): Promise<void> {
   const { gestures, camera: c } = get().settings
   stopHands()
+  if (get().camera !== 'ACTIVE' || !gestures.enabled) return // turned off meanwhile
   const started = await tracker.start(camera.video, { confidence: gestures.confidence, fps: c.fps }, onHands, (m) => {
     stopHands()
     fail(t`El reconocimiento de manos se ha detenido: ${m}`)
@@ -291,7 +297,7 @@ export async function cameraOn(): Promise<string> {
   if (get().camera === 'ACTIVE') return t`La cámara ya está activada.`
   await camera.start(s.camera)
   openPanel('camara')
-  if (!s.gestures.enabled) return t`Cámara activada. El reconocimiento de manos está desactivado.`
+  if (!get().settings.gestures.enabled) return t`Cámara activada. El reconocimiento de manos está desactivado.`
   try {
     await startHands()
     return get().hands ? t`Cámara activada. Reconocimiento de manos operativo.` : handsStopped()
@@ -364,7 +370,9 @@ async function afterSpeaking(): Promise<void> {
   for (let left = 40; left && (get().thinking || get().speaking); left--) await pause(250)
 }
 
-const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | Promise<string>> = {
+/** The last request to an agent acting as the brain. */
+let chatting = 0
+const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string, id: number) => string | Promise<string>> = {
   camera_on: cameraOn,
   camera_off: cameraOff,
   camera_status: () => `${CAMERA_TEXT[get().camera]}${get().hands ? ` ${t`Reconocimiento de manos operativo.`}` : ''}${get().cameraError ? ` ${get().cameraError}` : ''}`,
@@ -384,8 +392,9 @@ const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | 
     void afterSpeaking().then(SERVER[action]).catch((e) => fail(errorText(e)))
     return SPOKEN[action]
   },
-  host: async (request) => {
+  host: async (request, id) => {
     const { fn, args } = JSON.parse(request) as { fn: HostFunction; args: Record<string, string> }
+    if (fn === 'agent_chat') chatting = id
     const result = await host.act(fn, args)
     if (fn === 'save_image') add({ from: 'jarvis', text: t`Imagen creada`, image: picture(args.data) })
     if (fn !== 'phone_look') return result
@@ -408,6 +417,7 @@ function onEvent(e: MainEvent): void {
     case 'notice':
       return void add({ from: 'jarvis', text: e.text, status: 'error' })
     case 'dismiss':
+      if (e.id === chatting) void host.cancelChat().catch(() => {})
       return void (get().confirm?.id === e.id && set({ confirm: null }))
     case 'thinking':
       return set({ thinking: e.on })
@@ -450,10 +460,10 @@ function onEvent(e: MainEvent): void {
         return
       }
       const run = commands[e.name]
-      void (async () => run(e.arg))().then(
-        (value) => call('ui:result', e.id, true, value),
-        (error) => call('ui:result', e.id, false, errorText(error)),
-      ).catch(() => {}) // disconnected meanwhile: the core has already given up
+      // A core that has started again counts from one: an answer from before would be taken for another.
+      const link = starting
+      const answer = async (ok: boolean, value: string) => void (link === starting && await call('ui:result', e.id, ok, value))
+      void (async () => run(e.arg, e.id))().then((value) => answer(true, value), (error) => answer(false, errorText(error))).catch(() => {}) // disconnected meanwhile: the core has already given up
     }
   }
 }
@@ -470,7 +480,7 @@ export async function start(again = false): Promise<void> {
     // Nothing that was in progress will finish.
     set({ thinking: false, executing: 0, transcribing: false, confirm: null, pull: null, ai: null })
     void start(true)
-  })
+  }, () => mine === starting)
   try {
     try {
       await attempt()
@@ -479,6 +489,7 @@ export async function start(again = false): Promise<void> {
       const wanted = await host.startInfra(again, (detail) => set({ infra: { state: 'starting', detail } }))
       if (!wanted) return void (mine === starting && set({ infra: { state: 'stopped', detail: t`El servidor está parado.` } }))
       for (let left = 30; ; left--) {
+        if (mine !== starting) return // or it would take the place of the connection that is in use
         try {
           await attempt()
           break
@@ -497,7 +508,7 @@ export async function start(again = false): Promise<void> {
     if (first && get().settings.updates.check) void call('updates:list', 'daily').then(({ newer }) => newer && add({ from: 'jarvis', text: t`Hay una versión nueva de JARVIS, la ${newer}. Está en el panel Acerca de.` }), () => {})
     first = false
   } catch (e) {
-    set({ infra: { state: 'error', detail: errorText(e) } })
+    if (mine === starting) set({ infra: { state: 'error', detail: errorText(e) } })
   }
 }
 

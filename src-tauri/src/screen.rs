@@ -72,6 +72,13 @@ fn keys(text: &str) -> Res<Vec<u16>> {
     })).collect()
 }
 
+/// Whether they write something, and are not an order like Ctrl+S or a way to move.
+fn writes(codes: &[u16]) -> bool {
+    !codes.iter().any(|c| matches!(c, 0x11 | 0x12)) && codes.iter().any(|c| matches!(c, 0x20 | 0x30..=0x5A))
+}
+const NO_PASSWORDS: &str = "No escribo en los campos de contraseña. Hazlo tú.";
+const LOST: &str = "He dejado de escribir porque la ventana ya no está delante. Revisa lo que falta.";
+
 #[cfg(not(windows))]
 #[path = "screen_linux.rs"]
 mod linux;
@@ -242,6 +249,9 @@ mod real {
             }
             sleep(Duration::from_millis(200));
         }
+        // Just before each key: the user, or a notice, may have taken the keyboard to another window.
+        let still = || if front() { Ok(()) } else { Err(String::from(LOST)) };
+        let secret = || unsafe { automation()?.GetFocusedElement().and_then(|e| e.CurrentIsPassword()) }.map_or(Ok(()), |b| if b.as_bool() { Err(String::from(NO_PASSWORDS)) } else { Ok(()) });
         let done = match action {
             "pulsar" | "doble clic" | "clic derecho" => {
                 let steps: Vec<_> = target.split(" > ").map(str::trim).collect();
@@ -258,20 +268,31 @@ mod real {
                 format!("He pulsado «{last}» en «{}».", w.title)
             }
             "escribir" => {
-                if unsafe { automation()?.GetFocusedElement().and_then(|e| e.CurrentIsPassword()) }.is_ok_and(|b| b.as_bool()) {
-                    return Err("No escribo en los campos de contraseña. Hazlo tú.".into());
-                }
+                let mut moved = true;
                 for c in target.replace("\r\n", "\n").encode_utf16() {
+                    if std::mem::take(&mut moved) {
+                        secret()?;
+                    }
+                    still()?;
                     match c {
-                        0x0A => press(&[0x0D])?,
-                        0x09 => press(&[0x09])?,
+                        // These may go on to another field.
+                        0x0A | 0x09 => {
+                            press(&[if c == 0x0A { 0x0D } else { 0x09 }])?;
+                            sleep(Duration::from_millis(100));
+                            moved = true;
+                        }
                         _ => send(&[key(0, c, KEYEVENTF_UNICODE), key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)])?,
                     }
                 }
                 format!("He escrito el texto en «{}».", w.title)
             }
             "tecla" => {
-                press(&keys(target)?)?;
+                let codes = keys(target)?;
+                if writes(&codes) {
+                    secret()?;
+                }
+                still()?;
+                press(&codes)?;
                 format!("He pulsado {target} en «{}».", w.title)
             }
             "subir" | "bajar" => {
@@ -361,6 +382,7 @@ mod tests {
     fn entiende_las_teclas() {
         assert_eq!(keys("Ctrl+Mayús+S").unwrap(), [0x11, 0x10, 0x53]);
         assert_eq!((keys("alt + F4").unwrap(), keys("av pag").unwrap(), keys("5").unwrap()), (vec![0x12, 0x73], vec![0x22], vec![0x35]));
+        assert_eq!(["a", "mayus+5", "espacio", "ctrl+v", "tab", "enter", "f5"].map(|k| writes(&keys(k).unwrap())), [true, true, true, false, false, false, false]);
         assert!(keys("win+r").unwrap_err().contains("Windows") && keys("ctrl+").is_err() && keys("f25").is_err() && keys("ñ").is_err());
     }
 }

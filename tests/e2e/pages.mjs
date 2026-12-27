@@ -27,7 +27,8 @@ await step('otro idioma: lo cambia todo, también lo que responde', async () => 
   check((await ask('qué hora es')).startsWith('It is '), 'responde en español')
   await page.click('.rail button:has-text("Desktop")')
   await page.click('[data-panel=escritorio] button:text-is("Calculator")')
-  await until(async () => /I have opened|not in the list/.test(await page.locator('.chat').innerText()) || native, 'no traduce lo nativo')
+  const opened = await ask('abre la calculadora')
+  check(/I have opened|not in the list/.test(opened), `no traduce lo nativo: ${opened}`)
   await page.screenshot({ path: join(shots, 'ingles.png') })
   await page.click('[data-panel=escritorio] .close')
   await core.call('settings:patch', { ui: { language: 'es' } })
@@ -48,8 +49,8 @@ await step('tema claro y color propio', async () => {
   await page.screenshot({ path: join(shots, 'claro-propio.png') })
   await core.call('settings:patch', { ui: { look: 'oscuro', theme: 'electrico' } })
   await until(async () => (await at()) === dark, at)
+  await page.click('[data-panel=configuracion] .close') // in front since its colour was chosen
   await page.click('[data-panel=seguridad] .close')
-  await page.click('[data-panel=configuracion] .close')
 })
 if (native) await step('acerca de: versión, enlaces e informe de un fallo', async () => {
   await ask('abre el panel acerca de')

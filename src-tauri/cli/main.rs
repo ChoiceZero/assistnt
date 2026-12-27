@@ -106,6 +106,15 @@ fn data() -> Res<PathBuf> {
 fn app_image() -> Option<PathBuf> {
     Some(env::home_dir()?.join(".local/bin/JARVIS.AppImage"))
 }
+/// An AppImage does not say its version, so the one installed from here is written down with its size, to know that it is still the same file.
+fn image_note(image: &Path) -> Res<(PathBuf, String)> {
+    let size = fs::metadata(image).map_err(|e| format!("{}: {e}", image.display()))?.len();
+    Ok((data()?.join("appimage-version"), format!(" {size}")))
+}
+fn image_version(image: &Path) -> Option<String> {
+    let (note, size) = image_note(image).ok()?;
+    Some(fs::read_to_string(note).ok()?.strip_suffix(&size)?.into())
+}
 fn output(program: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(program).args(args).output().ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -272,7 +281,7 @@ fn get(first: bool, mut trials: bool, sure: bool) -> Res<()> {
     if first {
         docker(sure)?;
     }
-    let version = current.as_ref().map(|(_, v)| v.clone());
+    let version = current.as_ref().map(|(_, v)| v.clone()).or_else(|| image_version(image.as_ref()?));
     // Whoever uses a trial version wants to know about the next one.
     trials |= version.as_deref().and_then(parse).is_some_and(|v| v.3 != u32::MAX);
     let releases = env::var("RELEASES_URL").unwrap_or_else(|_| RELEASES.into());
@@ -324,9 +333,15 @@ fn get(first: bool, mut trials: bool, sure: bool) -> Res<()> {
             fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
             #[cfg(unix)]
             fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(|e| e.to_string())?;
+            // The one that is open would go on being the old one.
+            if close_app()? {
+                println!("{}", t("JARVIS se ha cerrado.", &[]));
+            }
             // Not a rename: the two folders may be on different disks.
             let part = to.with_extension("part");
             fs::copy(&file, &part).and_then(|_| fs::rename(&part, &to)).map_err(|e| format!("{}: {e}", to.display()))?;
+            let (note, size) = image_note(&to)?;
+            fs::write(&note, format!("{tag}{size}")).map_err(|e| format!("{}: {e}", note.display()))?;
             println!("{}", to.display());
         }
         let _ = fs::remove_dir_all(&folder);
@@ -508,6 +523,10 @@ fn run(args: &[String]) -> Res<()> {
         Some("status") => flags(&[]).and_then(|_| status()),
         Some(order @ ("start" | "stop" | "restart")) => {
             flags(&["server", "app"])?;
+            // With both, neither is left out.
+            if args.len() > 2 && args[1..].iter().all(|a| *a == args[1]) || args.len() > 3 {
+                return Err(t("Faltan datos. Usa «jarvis-cli help».", &[]));
+            }
             control(order, args.get(1).filter(|_| args.len() == 2).map(String::as_str))
         }
         Some("power") => {

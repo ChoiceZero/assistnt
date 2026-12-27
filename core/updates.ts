@@ -19,13 +19,14 @@ export async function updates(store: Store, when: 'stored' | 'daily' | 'now', ur
     if (res.status === 404) throw new Error(t`GitHub no encuentra las versiones: el proyecto todavía no es público.`)
     if (!res.ok) throw new Error(t`GitHub ha respondido con un error (${res.status}). Prueba más tarde.`)
     const list = (await res.json()) as { tag_name: string; published_at: string; body: string | null; prerelease: boolean }[]
-    // Those who use a normal version are not told about the trial ones.
-    const releases = list.filter((r) => /^v?\d+\.\d+\.\d+(-[\w.]+)?$/.test(r.tag_name) && (!r.prerelease || current.includes('-')))
+    const releases = list.filter((r) => /^v?\d+\.\d+\.\d+(-[\w.]+)?$/.test(r.tag_name) && (!r.prerelease || r.tag_name.includes('-')))
       .map((r) => ({ version: r.tag_name, date: r.published_at, notes: (r.body ?? '').slice(0, 20_000) }))
       .sort((a, b) => compare(b.version, a.version))
     stored = { at: Date.now(), releases }
     store.set('releases', JSON.stringify(stored))
   }
-  const [last] = stored.releases
-  return { ...stored, newer: last && compare(last.version, current) > 0 ? last.version : '' }
+  // Those who use a normal version are not told about the trial ones. Not when storing: the next version may be of the other kind.
+  const releases = stored.releases.filter((r) => !r.version.includes('-') || current.includes('-'))
+  const [last] = releases
+  return { ...stored, releases, newer: last && compare(last.version, current) > 0 ? last.version : '' }
 }

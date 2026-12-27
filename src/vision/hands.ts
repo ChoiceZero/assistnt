@@ -37,6 +37,7 @@ export class HandTrackingService {
     })
     if (this.worker !== worker) return false
 
+    worker.onerror = (e) => this.worker === worker && onError(e.message || t`No se ha podido cargar MediaPipe.`)
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (this.worker !== worker) return
       this.busy = false
@@ -61,7 +62,7 @@ export class HandTrackingService {
         if (this.worker === worker) send({ type: 'frame', bitmap, at: now }, [bitmap])
         else bitmap.close()
       } catch {
-        this.busy = false // the video is stopping
+        if (this.worker === worker) this.busy = false // the video is stopping
       }
     }
     this.frame = video.requestVideoFrameCallback(tick)

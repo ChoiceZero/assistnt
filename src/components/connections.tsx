@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { t, texts } from '../../shared/i18n'
 import { PROVIDERS } from '../../shared/providers'
 import type { PhoneScreen, Settings } from '../../shared/types'
@@ -17,6 +17,7 @@ function Key({ id, server, label }: { id: string; server: string; label: string 
     </form>
   )
 }
+/** Nothing until it is known: "not available" would be a lie. */
 const State = ({ ready, children }: { ready: boolean; children: ReactNode }) => <p className={ready ? 'good' : 'note'} role="status">{children}</p>
 
 const IMAGE_PROVIDERS = ['openai', 'gemini', 'xai'] as const
@@ -25,20 +26,22 @@ const MAIL = { 'imap.gmail.com': 'Gmail', 'imap.mail.yahoo.com': 'Yahoo', 'imap.
 export function Connections() {
   const { ai, email, images, voice } = useApp((s) => s.settings)
   const secrets = useApp((s) => s.host?.secrets)
-  const [tools] = useTools()
+  const [tools, , waiting] = useTools()
   const ready = (name: string) => !!tools?.some((tool) => tool.name === name)
   const [server, setServer] = useState(email.server)
   const [user, setUser] = useState(email.user)
   const hasEleven = !!secrets?.includes('elevenlabs')
   const [voices] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [secrets])
-  const base = (id: keyof typeof PROVIDERS) => new URL(ai.baseUrl[id] || PROVIDERS[id].baseUrl).origin // the conversation uses the same key
+  const base = (id: keyof typeof PROVIDERS) => URL.parse(ai.baseUrl[id] || PROVIDERS[id].baseUrl)?.origin // the conversation uses the same key
+  const origin = images.provider && base(images.provider)
   return (
     <div className="stack">
+      {waiting}
       <h3>{t`Búsqueda en Internet`}</h3>
-      <State ready={ready('web_search')}>{ready('web_search') ? t`Lista. Prueba «busca en internet» y lo que quieras saber.` : t`El buscador viene en la infraestructura de Docker y no está en marcha.`}</State>
+      {tools && <State ready={ready('web_search')}>{ready('web_search') ? t`Lista. Prueba «busca en internet» y lo que quieras saber.` : t`El buscador viene en la infraestructura de Docker y no está en marcha.`}</State>}
 
       <h3>{t`Correo`}</h3>
-      <State ready={ready('read_email')}>{ready('read_email') ? t`Listo. Prueba «lee mi correo».` : t`Guarda la dirección, el servidor y la contraseña.`}</State>
+      {tools && <State ready={ready('read_email')}>{ready('read_email') ? t`Listo. Prueba «lee mi correo».` : t`Guarda la dirección, el servidor y la contraseña.`}</State>}
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void patch({ email: { server: server.trim(), user: user.trim() } }))}>
         <label>{t`Dirección de correo`}<input value={user} onChange={(e) => setUser(e.target.value)} type="email" autoComplete="off" /></label>
         <div className="row">
@@ -52,7 +55,7 @@ export function Connections() {
       <button disabled={!ready('read_email')} onClick={() => void submit('lee mi correo')}>{t`Probar`}</button>
 
       <h3>{t`Crear imágenes`}</h3>
-      <State ready={ready('create_image')}>{ready('create_image') ? t`Listo. Prueba «crea una imagen de un faro de noche».` : t`Elige un proveedor y guarda su clave.`}</State>
+      {tools && <State ready={ready('create_image')}>{ready('create_image') ? t`Listo. Prueba «crea una imagen de un faro de noche».` : t`Elige un proveedor y guarda su clave.`}</State>}
       <label>{t`Proveedor`}
         <select value={images.provider} onChange={(e) => void patch({ images: { provider: e.target.value as Settings['images']['provider'], model: '' } })}>
           <option value="">{t`Ninguno`}</option>
@@ -60,7 +63,9 @@ export function Connections() {
         </select>
       </label>
       {images.provider && <>
-        <Key key={images.provider} id={images.provider} server={base(images.provider)} label={t`Clave de ${PROVIDERS[images.provider].label}`} />
+        {origin
+          ? <Key key={images.provider} id={images.provider} server={origin} label={t`Clave de ${PROVIDERS[images.provider].label}`} />
+          : <p className="bad">{t`La dirección de ${PROVIDERS[images.provider].label} no es válida. Corrígela en el panel Inteligencia artificial.`}</p>}
         <label>{t`Modelo`}<input key={images.provider + images.model} defaultValue={images.model} placeholder={t`El recomendado`} onBlur={(e) => e.target.value.trim() !== images.model && void patch({ images: { model: e.target.value.trim() } })} /></label>
         <p className="warning">{t`La descripción sale hacia ${PROVIDERS[images.provider].label} y cada imagen se cobra en tu cuenta.`}</p>
       </>}
@@ -97,10 +102,14 @@ export function Phone() {
     const { image } = JSON.parse(await host.act('phone_look')) as PhoneScreen
     setImage(picture(image))
   }, [])
+  const running = useRef(false)
+  // One thing at a time: until the new picture is here, a tap would land on what is not there any more.
   const run = useCallback((work: () => Promise<unknown>) => {
+    if (running.current) return
+    running.current = true
     setBusy(true)
     setError('')
-    work().then(look).catch((e) => setError(errorText(e))).finally(() => setBusy(false))
+    work().then(look).catch((e) => setError(errorText(e))).finally(() => (setBusy(false), void (running.current = false)))
   }, [look])
   const act = (action: string, target = '') => run(async () => {
     await host.act('phone_act', { action, target })

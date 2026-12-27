@@ -56,13 +56,14 @@ struct Host {
 /// How long the answer has to be heard, and the user to change their mind.
 const WAIT: Duration = Duration::from_secs(15);
 #[derive(Default)]
-struct Countdown { turn: u64, on: bool }
+struct Countdown { turn: u64, on: bool, failed: Option<String> }
 impl Countdown {
     /// The last order replaces the previous one.
     fn start(this: &Arc<Mutex<Self>>, wait: Duration, go: impl FnOnce() + Send + 'static) {
         let mut now = this.lock().unwrap();
         now.turn += 1;
         now.on = true;
+        now.failed = None;
         let (turn, this) = (now.turn, this.clone());
         std::thread::spawn(move || {
             std::thread::sleep(wait);
@@ -140,8 +141,12 @@ impl Host {
         };
         power::check(action)?;
         let action = action.to_string();
-        // shortcut: if the system refuses after the wait, nobody is told; send it to the window if that happens
-        Countdown::start(&self.countdown, WAIT, move || if let Err(e) = power::act(&action) { eprintln!("{e}") });
+        let countdown = self.countdown.clone();
+        // The window asks for the reason a moment later, if it is still there.
+        Countdown::start(&self.countdown, WAIT, move || {
+            let failed = power::act(&action).err();
+            countdown.lock().unwrap().failed = failed;
+        });
         Ok(said.into())
     }
 
@@ -190,6 +195,9 @@ impl Host {
     }
 
     fn sync(&self) -> Res<()> {
+        // One at a time, or an older list could arrive last and bring back a deleted key.
+        static ORDER: Mutex<()> = Mutex::new(());
+        let _guard = ORDER.lock();
         let config = self.config();
         let secrets: HashMap<&String, secrets::Secret> = config.secrets.iter().filter_map(|id| Some((id, secrets::get(id)?))).collect();
         infra::tell(&self.token, &serde_json::json!({
@@ -228,6 +236,15 @@ fn cancel_agents(host: State<Host>) {
     host.stop.all();
     host.chat.all();
     host.countdown.lock().unwrap().cancel();
+}
+/// Not async: it must take effect before the next request to that agent begins.
+#[tauri::command]
+fn cancel_chat(host: State<Host>) {
+    host.chat.all();
+}
+#[tauri::command]
+fn power_failure(host: State<Host>) -> Option<String> {
+    host.countdown.lock().unwrap().failed.take()
 }
 #[tauri::command]
 fn allow_edits(host: State<Host>, on: bool) -> Res<()> {
@@ -479,7 +496,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, stop_infra, quit, open_link, opened_window, dock_window, save_export, clear_computer, ask_again
+            host_state, act, cancel_agents, cancel_chat, power_failure, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, stop_infra, quit, open_link, opened_window, dock_window, save_export, clear_computer, ask_again
         ])
         .run(tauri::generate_context!())
         .expect("JARVIS no ha podido arrancar");
