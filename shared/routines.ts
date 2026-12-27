@@ -73,12 +73,14 @@ export function describe(when: Trigger): string {
   }
 }
 
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+
 /** Whether that hour has come in the interval. */
 export function due(t: Extract<Trigger, { type: 'time' }>, from: number, to: number): boolean {
-  // shortcut: an hour between 2 and 3 runs twice the night clocks go back, keep the last run if it ever matters
   for (let m = Math.floor(from / 60_000) + 1; m * 60_000 <= to; m++) {
     const d = new Date(m * 60_000)
-    if (`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` === t.at && (!t.days.length || t.days.includes(d.getDay()))) return true
+    // The night clocks go back an hour comes twice: only the first one counts.
+    if (hhmm(d) === t.at && hhmm(new Date(m * 60_000 - 3_600_000)) !== t.at && (!t.days.length || t.days.includes(d.getDay()))) return true
   }
   return false
 }

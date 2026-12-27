@@ -36,6 +36,20 @@ describe('horas', () => {
     expect(due(trigger, at(8, 30), at(8, 31))).toBe(false)
     expect(due(trigger, at(8, 29, 2), at(8, 30, 2))).toBe(false)
   })
+  it('vence una sola vez la noche en que se atrasa el reloj', () => {
+    const before = process.env.TZ
+    process.env.TZ = 'Europe/Madrid'
+    try {
+      const utc = (h: number, m: number) => Date.UTC(2026, 9, 25, h, m)
+      const night = { type: 'time' as const, at: '02:30', days: [] }
+      expect(due(night, utc(0, 29), utc(0, 30))).toBe(true)
+      expect(due(night, utc(1, 29), utc(1, 30))).toBe(false)
+      expect(due({ ...night, at: '03:30' }, utc(2, 29), utc(2, 30))).toBe(true)
+    } finally {
+      if (before === undefined) delete process.env.TZ
+      else process.env.TZ = before
+    }
+  })
 })
 
 describe('automatizaciones', () => {
