@@ -221,6 +221,8 @@ async fn set_secret(app: tauri::AppHandle, provider: String, host: String, value
 const LINKS: &[&str] = &[
     "https://github.com/ChoiceZero", "https://github.com/markel2547",
     "https://github.com/sponsors/ChoiceZero", "https://buymeacoffee.com/choicezero",
+    // Windows' own privacy settings.
+    "ms-settings:privacy-microphone", "ms-settings:privacy-webcam",
 ];
 /// Any page of the project itself is fine: reports carry their text in the address.
 const PROJECT: &str = "https://github.com/ChoiceZero/assistnt";
@@ -257,6 +259,11 @@ async fn clear_computer(app: tauri::AppHandle, window: tauri::WebviewWindow) -> 
         h.change(|c| *c = Config::default())?;
         h.sync()
     }).await?;
+    ask_again(window)
+}
+/// WebView2 remembers a blocked microphone and has no screen to change it: the only way is to forget everything it keeps.
+#[tauri::command]
+fn ask_again(window: tauri::WebviewWindow) -> Res<()> {
     window.clear_all_browsing_data().map_err(|e| e.to_string())
 }
 #[tauri::command]
@@ -336,7 +343,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, open_link, save_export, clear_computer
+            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, open_link, save_export, clear_computer, ask_again
         ])
         .run(tauri::generate_context!())
         .expect("JARVIS no ha podido arrancar");

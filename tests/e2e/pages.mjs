@@ -85,6 +85,7 @@ if (native) await step('tus datos: exportar, borrar, importar y seguir igual', a
   await p.getByRole('button', { name: 'Exportar' }).click()
   await until(() => native.exports.length, 'no exporta')
   const before = native.exports[0]
+  check(/Micrófono\s*Permitido/.test(await p.innerText()), 'no dice cómo está el permiso')
   await page.screenshot({ path: join(shots, 'datos.png') })
   await p.getByText('Borrar todos mis datos').click()
   await p.getByRole('button', { name: 'Borrar todo', exact: true }).click()

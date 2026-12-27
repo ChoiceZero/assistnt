@@ -54,7 +54,7 @@ export class CameraManager {
       wanted() // what is there now belongs to a later start
       this.release()
       const { name, message } = e as Error
-      const text = name === 'NotAllowedError' ? t`Windows no permite usar la cámara. Revisa Configuración > Privacidad > Cámara.`
+      const text = name === 'NotAllowedError' ? t`No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.`
         : name === 'NotReadableError' ? t`Otra aplicación está usando la cámara.`
         : name === 'NotFoundError' ? t`No hay ninguna cámara conectada.` : message
       this.set('ERROR', text)

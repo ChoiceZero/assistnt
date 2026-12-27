@@ -34,6 +34,8 @@ export const host = {
   saveExport: (name: string, text: string) => invoke<boolean>('save_export', { name, text }),
   /** Forgets the keys, the programs, the folder and what the window itself keeps. */
   clear: () => invoke<void>('clear_computer'),
+  /** Forgets whether the microphone and the camera were allowed in this window. */
+  askAgain: () => invoke<void>('ask_again'),
   /** A web page of the project, in the system's browser. The other side has the list of the allowed ones. */
   openLink: (url: string) => invoke<void>('open_link', { url }),
   token: () => invoke<string>('core_token'),

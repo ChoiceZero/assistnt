@@ -122,7 +122,7 @@ async function syncMic(): Promise<void> {
   } catch (e) {
     mic.stop()
     const { name, message } = e as Error
-    set({ mic: 'error', micError: name === 'NotAllowedError' ? t`Windows no permite usar el micrófono. Revisa Configuración > Privacidad > Micrófono.` : name === 'NotFoundError' ? t`No hay ningún micrófono conectado.` : message })
+    set({ mic: 'error', micError: name === 'NotAllowedError' ? t`No tengo permiso para usar el micrófono. Puedes darlo en el panel Tus datos.` : name === 'NotFoundError' ? t`No hay ningún micrófono conectado.` : message })
   }
 }
 
