@@ -6,7 +6,7 @@ export interface Param { description: string; enum?: string[]; max?: number; opt
 export interface Tool {
   name: string
   description: string
-  group: 'escritorio' | 'memoria' | 'interfaz' | 'agentes' | 'información' | 'teléfono' | 'rutinas'
+  group: 'escritorio' | 'memoria' | 'interfaz' | 'agentes' | 'información' | 'teléfono' | 'rutinas' | 'conversaciones'
   params: Record<string, Param>
   /** What JARVIS announces before acting. */
   say: (a: Record<string, string>) => string
@@ -45,6 +45,10 @@ export class Toolbox {
     }
     for (const [key, p] of Object.entries(tool.params)) if (!p.optional && !args[key]) throw new Error(t`Falta «${key}».`)
     return { tool, args }
+  }
+
+  group(name: string): Tool['group'] | undefined {
+    return this.tools.get(name)?.group
   }
 
   /** Desktop mode offers fewer tools, which small local models handle noticeably better. */

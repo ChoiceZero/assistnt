@@ -67,6 +67,8 @@ Di «Jarvis» y la orden, o escríbela abajo.
 | Interfaz | «abre el panel de memoria», «cierra todos los paneles», «modo privacidad» |
 | Rutinas | «rutina buenos días», «todos los días a las 8 lee mi correo», «recuérdame llamar a Ana a las 17:30», «pausa la rutina buenos días» |
 | Agentes | «pide a Claude que resuma este proyecto», «estado de Hermes» |
+| Conversaciones | «nueva conversación», «guarda esta conversación», «abre la conversación sobre el viaje», «qué conversaciones tengo» |
+| T3 Code | «pide a T3 Code que revise las pruebas», «hilos de T3 Code», «cómo va el hilo pruebas de T3 Code», «dile al hilo pruebas de T3 Code que siga» |
 
 Lo que no encaja en una orden fija lo interpreta la IA, que puede usar las mismas funciones.
 
@@ -147,6 +149,14 @@ Hermes y OpenClaw aplican sus propios permisos. Lo que configures en ellos manda
 ## Claude Code, Codex y otros agentes
 
 JARVIS detecta los que tengas instalados y con la sesión iniciada: Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot CLI, Aider y Grok CLI. Trabajan en la carpeta que elijas en el panel **Agentes** (por defecto, `JARVIS` en tu carpeta personal) y empiezan en modo de solo lectura. El interruptor «Pueden modificar archivos» les permite escribir.
+
+## Hilos
+
+El panel **Hilos** reúne tus conversaciones con JARVIS y los hilos de T3 Code.
+
+Cada conversación es un hilo aparte: la IA solo recuerda lo hablado en el que está abierto. Se olvidan al volver a abrir JARVIS, menos las que marques con **Conservar**. Si prefieres guardarlas todas, activa «Conservar todas las conversaciones en el disco» en Todos los ajustes.
+
+Con [T3 Code](https://t3.codes) instalado y abierto, el panel muestra los hilos de la carpeta de trabajo de los agentes, cómo van y sus mensajes. Desde ahí puedes contestar, empezar uno nuevo o abrirlo en T3 Code. El trabajo sigue en T3 Code aunque cierres JARVIS. La primera vez, JARVIS añade esa carpeta a T3 Code como proyecto, y T3 Code necesita un modelo por defecto en sus ajustes. Los permisos son los de T3 Code: puede cambiar archivos sin preguntar, aunque el interruptor de JARVIS esté apagado.
 
 ## Ahorrar contexto con Headroom
 

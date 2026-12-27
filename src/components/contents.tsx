@@ -4,7 +4,8 @@ import { isLocal, PROVIDERS, type ProviderId } from '../../shared/providers'
 import { CATEGORIES, GESTURES, type Category, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
 import { mayAsk } from '../../shared/supervision'
 import { call, host } from '../bridge'
-import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi, refreshHost, start, submit, tracker } from '../jarvis'
+import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, openThread, patch, refreshAi, refreshHost, start, submit, tracker } from '../jarvis'
+import { openPanel } from '../panels'
 import { errorText, live, set, useApp } from '../store'
 import { About } from './about'
 import { Connections, Phone } from './connections'
@@ -14,6 +15,7 @@ import { Help } from './help'
 import { RoutinesPanel } from './routines'
 import { AllSettings, Settings } from './Settings'
 import { Supervision } from './supervision'
+import { ThreadsPanel } from './threads'
 
 export const attempt = (work: Promise<unknown>) => void work.catch((e) => fail(errorText(e)))
 
@@ -68,7 +70,10 @@ function Conversation() {
         {messages.map((m) => <p key={m.id} className={`${m.from} ${m.status ?? ''}`}>{m.text}{m.image && <img src={m.image} alt={m.text} />}{m.from === 'action' && <span className="sr"> {m.status === 'ok' ? t`hecho` : m.status === 'error' ? t`ha fallado` : t`en curso`}</span>}</p>)}
         <div ref={end} />
       </div>
-      {!!messages.length && <button className="quiet" onClick={() => attempt(call('assistant:clear').then(() => set({ messages: [], heard: '' })))}>{t`Empezar de nuevo`}</button>}
+      <div className="row">
+        {!!messages.length && <button className="quiet" onClick={() => attempt(openThread(0))}>{t`Conversación nueva`}</button>}
+        <button className="quiet" onClick={() => openPanel('hilos')}>{t`Otras conversaciones`}</button>
+      </div>
       </div>
       <form className="row" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
         <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={t`Escribe una orden o una pregunta`} aria-label={t`Mensaje`} maxLength={8000} />
@@ -177,7 +182,7 @@ function MemoryPanel() {
       </form>
       <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t`Buscar en la memoria`} aria-label={t`Buscar en la memoria`} maxLength={200} />
       {waiting}
-      {memories?.length === 0 && <p className="empty">{query ? t`Nada coincide con la búsqueda.` : t`Todavía no guardo nada. Las conversaciones no se graban: solo recuerdo lo que me pidas.`}</p>}
+      {memories?.length === 0 && <p className="empty">{query ? t`Nada coincide con la búsqueda.` : t`Todavía no guardo nada. Solo recuerdo lo que me pidas.`}</p>}
       {(Object.keys(CATEGORIES) as Category[]).map((c) => {
         const list = memories?.filter((m) => m.category === c) ?? []
         return list.length > 0 && <section key={c}><h3>{CATEGORIES[c]}</h3><ul className="memories">{list.map((m) => <MemoryRow key={m.id} m={m} />)}</ul></section>
@@ -396,7 +401,7 @@ function Status() {
 }
 
 export const CONTENT: Record<PanelId, ComponentType> = {
-  conversacion: Conversation, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
+  conversacion: Conversation, hilos: ThreadsPanel, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
   herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
   escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, datos: Data, ayuda: Help, acerca: About,
 }

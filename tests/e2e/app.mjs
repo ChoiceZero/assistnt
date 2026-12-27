@@ -54,7 +54,9 @@ function nativeSide(port) {
   const links = []
   const exports = []
   let phone = false
-  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude'], phone, secrets }) }).then(() => null)
+  const t3 = [{ id: 'mcp:a', title: 'Pruebas lentas', status: 'completed', waiting: true, at: '2026-12-01T10:00:00Z', link: 'https://app.t3.codes/threads/x/mcp:a' }]
+  const said = [{ role: 'user', content: 'mira las pruebas' }, { role: 'assistant', content: '¿Las arreglo?' }]
+  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude', 't3'], phone, secrets }) }).then(() => null)
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   const act = ({ function: fn, args }) => {
     acts.push([fn, args])
@@ -62,6 +64,10 @@ function nativeSide(port) {
       case 'system_info': return JSON.stringify({ os: 'Windows 11', host: 'PRUEBA', cpu: 'CPU', cores: 8, cpuLoad: 12, memTotal: 16e9, memFree: 8e9, diskTotal: 5e11, diskFree: 2e11, gpu: 'GPU', uptime: 4000 })
       case 'window_list': return JSON.stringify([{ id: '#1', title: 'Informe: Word', app: 'WINWORD' }])
       case 'phone_look': return JSON.stringify({ elements: [{ label: 'Enviar', x: 1, y: 1 }], image: pixel })
+      case 't3_list': return JSON.stringify(t3)
+      case 't3_show': return JSON.stringify(said)
+      case 't3_send': return said.push({ role: 'user', content: args.message }), 'Mensaje enviado a T3 Code.'
+      case 't3_start': return t3.unshift({ ...t3[0], id: 'mcp:b', title: args.message, status: 'running', waiting: false }), 'Hilo empezado en T3 Code.'
       case 'open_app': return `He abierto ${args.name}.`
       default: return 'Hecho.'
     }
@@ -70,7 +76,7 @@ function nativeSide(port) {
     acts, links, exports, setPhone: (on) => (phone = on, sync()),
     invoke: async (cmd, a) => {
       if (cmd === 'act') return act(a)
-      if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }] }
+      if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }, { id: 't3', label: 'T3 Code', installed: true, ownPermissions: true, info: [], url: 'https://t3.codes' }] }
       if (cmd === 'core_token') return token
       if (cmd === 'allow_edits') return void (config.allowEdits = a.on)
       if (cmd === 'autostart') return void (config.autostart = a.on)

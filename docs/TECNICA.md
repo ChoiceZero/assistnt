@@ -75,6 +75,7 @@ src-tauri/cli/  jarvis-cli, para el terminal
 core/           Lo que no necesita el ordenador (Node), dentro del contenedor
   server.ts     Conexión con la interfaz
   ai/           Motores, personalidad, bucle de herramientas, Headroom
+  threads.ts    Conversaciones: en memoria, y en disco solo las que se conservan
   routines.ts   Rutinas: cuándo empiezan y ejecución paso a paso
   tools/        Catálogo de funciones, su validación, búsqueda, correo e imágenes
   voice/        Whisper y Piper como procesos aparte
@@ -86,6 +87,8 @@ shared/         Tipos, órdenes fijas, proveedores y ajustes, usados por la inte
 Una orden hablada recorre este camino: detección de voz en la interfaz, Whisper en el contenedor, palabra de activación, órdenes fijas y, si ninguna encaja, la IA con herramientas. Toda función pasa por `Toolbox.check`, venga de una frase o de un modelo. Si hay que tocar el ordenador, el núcleo se lo pide a la aplicación, que solo acepta la lista de `Host::act`.
 
 Para añadir una función basta una entrada en `core/tools/catalog.ts`. Para añadir un ajuste, su valor de fábrica en `shared/settings.ts` y una fila en `shared/fields.ts`, de donde salen los dos paneles de ajustes; una prueba falla si falta. Para añadir un motor, una en `shared/providers.ts`. Para añadir un agente, una en `src-tauri/src/agents.rs` y su nombre en `shared/host.ts`.
+
+T3 Code se maneja con su propio programa, `t3 thread` y `t3 project`, en la carpeta de los agentes. `agents.rs` reduce su JSON a lo que usa el panel, y el texto de los mensajes va por la entrada estándar.
 
 Dentro del contenedor, `localhost` se traduce a tu ordenador (`core/net.ts`), así que las direcciones se escriben como siempre.
 

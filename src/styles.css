@@ -186,7 +186,7 @@ progress::-webkit-progress-value { background: rgb(var(--c)); }
 .routines li { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid rgb(var(--c) / 0.2); font-size: 14px; }
 .routines b { font-size: 16px; font-weight: 500; }
 .days button { flex: 1; padding-inline: 4px; }
-.days button[aria-pressed='true'] { border-color: rgb(var(--c)); background: rgb(var(--c) / 0.28); }
+.days button[aria-pressed='true'], .windows button[aria-pressed='true'] { border-color: rgb(var(--c)); background: rgb(var(--c) / 0.28); }
 .log { margin: 0; }
 .log li { padding-left: 10px; border-left: 2px solid rgb(var(--good)); overflow-wrap: anywhere; }
 .log li.error { border-color: rgb(var(--stop)); }

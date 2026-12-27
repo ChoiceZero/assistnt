@@ -6,7 +6,8 @@ import { fill, language, tr } from '../shared/i18n'
  */
 export const NATIVE = [
   '{0} ha terminado con error {1}.', '{0} ha terminado sin devolver texto.', 'No conozco el agente «{0}».', '{0} no está instalado. Más información en {1}', 'No puedo usar la carpeta {0}: {1}', '{0} no ofrece «{1}».', 'El canal no es válido.',
-  'OpenClaw no admite mensajes de varias líneas en Windows. Escríbelo en una sola.', 'OpenClaw necesita un destinatario.', '{0} no envía mensajes.', 'Mensaje enviado por {0}.',
+  'OpenClaw no admite mensajes de varias líneas en Windows. Escríbelo en una sola.', 'OpenClaw necesita un destinatario.', '{0} no envía mensajes.', 'T3 Code espera tu respuesta en ese hilo. Lo tienes en el panel Hilos.', 'T3 Code no sabe qué modelo usar. Elige uno por defecto en sus ajustes, en el apartado Threads, y vuelve a intentarlo.',
+  'No entiendo lo que ha respondido T3 Code. Puede que necesite actualizarse.', 'T3 Code no está abierto. Ábrelo y vuelve a intentarlo.', 'Mensaje enviado a T3 Code.', 'Hilo empezado en T3 Code.', 'Mensaje enviado por {0}.',
   'No existe «{0}».', 'Esa ruta está fuera de tus carpetas personales.', 'Hay demasiado que mirar para estar seguro de cuál es «{0}». Dime la ruta completa.',
   'No encuentro ninguna carpeta con el nombre «{0}».', 'No encuentro ningún archivo con el nombre «{0}».', 'Hay {0} coincidencias con «{1}». Dime cuál.', 'Dime qué nombre buscar.',
   'Eso no es una carpeta.', 'He abierto la carpeta {0}.', 'Eso es una carpeta, no un archivo.', 'Por seguridad no abro programas ni scripts como si fueran archivos.', 'He abierto {0}.',

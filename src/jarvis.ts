@@ -231,6 +231,13 @@ export async function submit(text: string): Promise<void> {
   }
 }
 
+/** With 0, a new conversation. What was running in the other one stops. */
+export async function openThread(id: number): Promise<void> {
+  turn++
+  player.stop()
+  await call('threads:open', id)
+}
+
 async function say(text: string): Promise<void> {
   if (get().settings.mode !== 'silencioso' && get().speech?.tts) await player.speak(text)
 }
@@ -375,6 +382,10 @@ function onEvent(e: MainEvent): void {
       return set({ thinking: e.on })
     case 'memory':
       return set({ memoryVersion: get().memoryVersion + 1 })
+    case 'thread':
+      return set({ messages: e.messages.slice(-200).map((m) => ({ id: ++messageId, from: m.role === 'user' ? 'user' : 'jarvis', text: m.content })), heard: '' })
+    case 'threads':
+      return set({ threadsVersion: get().threadsVersion + 1 })
     case 'routines':
       return set({ routinesVersion: get().routinesVersion + 1 })
     case 'routine': {

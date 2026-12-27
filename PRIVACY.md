@@ -8,7 +8,7 @@ JARVIS no tiene servidores propios ni cuentas, y quienes lo desarrollan no recib
 - En el Administrador de credenciales de Windows: las claves y contraseñas que escribes. Cada una se envía solo a su servidor.
 - En la carpeta de datos de la aplicación: los programas autorizados, la carpeta de trabajo de los agentes, los últimos ajustes de pantalla y si permitiste el micrófono y la cámara.
 - En el registro de Docker, hasta diez megas: errores técnicos, que pueden incluir parte de un mensaje de error.
-- Las conversaciones no se guardan en el disco. Se olvidan al pulsar «Empezar de nuevo» o al volver a abrir JARVIS.
+- Las conversaciones se olvidan al volver a abrir JARVIS. Solo se guardan en ese volumen las que marques para conservar en el panel Hilos, o todas si activas ese ajuste.
 
 ## Micrófono y cámara
 
@@ -22,7 +22,7 @@ Con los ajustes de fábrica, solo salen las búsquedas que pides y las descargas
 
 - Búsquedas en Internet: el texto de la búsqueda llega, desde tu conexión, a los buscadores que consulta SearXNG.
 - Motor de IA externo: la conversación, los recuerdos relacionados y los resultados de las funciones van al proveedor que elijas.
-- Agentes, como Claude Code o Codex: reciben la tarea y los archivos que lean, y aplican las condiciones de su proveedor.
+- Agentes, como Claude Code, Codex o T3 Code: reciben la tarea y los archivos que lean, y aplican las condiciones de su proveedor. T3 Code guarda sus hilos por su cuenta.
 - Correo: JARVIS se conecta a tu servidor para leer. Si usas un motor externo, los correos leídos también le llegan.
 - Imágenes: la descripción va al proveedor que elijas.
 - Voz de ElevenLabs: recibe todo lo que JARVIS dice en voz alta.

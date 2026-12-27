@@ -116,6 +116,9 @@ impl Host {
             }
             "agent_info" => agents::info(need("agent")?, need("what")?, &dir, &self.stop),
             "agent_send" => agents::send(need("agent")?, need("channel")?, maybe("target"), need("message")?, &dir, &self.stop),
+            // The panel asks every few seconds: stopping an agent must not show as a failure there.
+            "t3_list" | "t3_show" => agents::t3(function, maybe("thread"), "", &dir, &process::Stop::default()),
+            "t3_send" | "t3_start" => agents::t3(function, maybe("thread"), need("message")?, &dir, &self.stop),
             "phone_look" => phone::look(&self.stop).and_then(|s| json(serde_json::to_value(s).unwrap())),
             "phone_act" => phone::act(need("action")?, maybe("target").unwrap_or(""), &self.stop),
             _ => Err(format!("La función «{function}» no existe.")),
@@ -226,9 +229,11 @@ const LINKS: &[&str] = &[
 ];
 /// Any page of the project itself is fine: reports carry their text in the address.
 const PROJECT: &str = "https://github.com/ChoiceZero/assistnt";
+/// Where T3 Code shows each of its threads.
+const THREADS: &str = "https://app.t3.codes/threads";
 fn link_allowed(url: &str) -> bool {
-    LINKS.contains(&url) || url == PROJECT
-        || url.strip_prefix(PROJECT).is_some_and(|rest| rest.starts_with('/') && !rest.contains("..") && url.len() < 4000 && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '<' | '>')))
+    LINKS.contains(&url) || url == PROJECT || [PROJECT, THREADS].iter().any(|site| url.strip_prefix(site)
+        .is_some_and(|rest| rest.starts_with('/') && !rest.contains("..") && url.len() < 4000 && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '<' | '>'))))
 }
 #[tauri::command]
 async fn open_link(app: tauri::AppHandle, url: String) -> Res<()> {
@@ -341,10 +346,10 @@ mod tests {
     use super::*;
     #[test]
     fn solo_abre_los_enlaces_del_proyecto() {
-        for ok in [PROJECT, "https://github.com/ChoiceZero", "https://github.com/ChoiceZero/assistnt/issues/new?labels=bug&body=a%0Ab"] {
+        for ok in [PROJECT, "https://github.com/ChoiceZero", "https://github.com/ChoiceZero/assistnt/issues/new?labels=bug&body=a%0Ab", "https://app.t3.codes/threads/a1/mcp:b2"] {
             assert!(link_allowed(ok), "{ok}");
         }
-        for no in ["https://github.com/ChoiceZero/assistnt.evil.com", "https://github.com/otro", "file:///C:/Windows", "calc.exe", "https://github.com/ChoiceZero/assistnt/../otro", "https://github.com/ChoiceZero/assistnt/a b", "https://github.com/ChoiceZero/assistnt/\"x"] {
+        for no in ["https://github.com/ChoiceZero/assistnt.evil.com", "https://app.t3.codes/otra", "https://app.t3.codes/threads/../x", "https://github.com/otro", "file:///C:/Windows", "calc.exe", "https://github.com/ChoiceZero/assistnt/../otro", "https://github.com/ChoiceZero/assistnt/a b", "https://github.com/ChoiceZero/assistnt/\"x"] {
             assert!(!link_allowed(no), "{no}");
         }
     }

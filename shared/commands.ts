@@ -24,6 +24,7 @@ export const AGENT_ALIASES: Record<string, string> = {
   claude: 'claude', 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'open code': 'opencode', gemini: 'gemini',
   copilot: 'copilot', aider: 'aider', grok: 'grok', hermes: 'hermes',
   openclaw: 'openclaw', 'open claw': 'openclaw', moltbot: 'openclaw', 'molt bot': 'openclaw', clawdbot: 'openclaw',
+  t3: 't3', 't3 code': 't3', t3code: 't3',
 }
 const longestFirst = (o: object) => Object.keys(o).sort((a, b) => b.length - a.length).join('|')
 const panels = Object.fromEntries(Object.entries(PANELS).map(([id, label]) => [fold(label), id]))
@@ -118,6 +119,16 @@ const rules: Rule[] = [
   [/^(?:olvida|borra de tu memoria) (?:que |lo de )?(.+)$/, (m) => cmd('forget', { query: m[1] })],
   [/^que (?:recuerdas|sabes)(?: (?:de|sobre) (.+))?$/, (m) => cmd('recall', m[1] && !/^mi$/i.test(m[1]) ? { query: m[1] } : {})],
 
+  [/^(?:empieza |abre |inicia |crea )?(?:una )?(?:nueva conversacion|conversacion nueva)$/, () => cmd('new_thread')],
+  [/^(?:empieza|empecemos|empezamos) de nuevo$/, () => cmd('new_thread')],
+  [/^(?:que |lista las |muestra las |mis )?conversaciones(?: (?:tengo|tenemos|anteriores|guardadas))?$/, () => cmd('list_threads')],
+  [/^(?:abre|sigue con|vuelve a|retoma) la conversacion (?:de|del|sobre) (.+)$/, (m) => cmd('open_thread', { about: m[1] })],
+  [/^(?:guarda|conserva) (?:esta|la) conversacion$/, () => cmd('keep_thread')],
+
+  [/^(?:(?:que|mis|lista los|muestra los) )?hilos (?:tengo |hay )?(?:de|en) t3(?: ?code)?$/, () => cmd('t3_threads')],
+  [/^(?:cual es el )?estado de t3(?: ?code)?$/, () => cmd('t3_threads')],
+  [/^(?:como va|lee|mira) el hilo (?:de |sobre )?(.+) (?:de|en) t3(?: ?code)?$/, (m) => cmd('t3_threads', { title: m[1] })],
+  [/^(?:di|escribe|responde|contesta)(?:le)? (?:al|en el) hilo (?:de |sobre )?(.+?) (?:de|en) t3(?: ?code)?(?: que|:|,)? (.+)$/, (m) => cmd('t3_send', { title: m[1], message: m[2] })],
   [new RegExp(`^(?:pregunta|pide|di|encarga)(?:le)? a (${longestFirst(AGENT_ALIASES)})(?: que| si|:|,)? (.+)$`),
     (m) => cmd('delegate_to_agent', { agent: AGENT_ALIASES[fold(m[1])], task: m[2] })],
   [new RegExp(`^(?:cual es el )?estado de (${longestFirst(AGENT_ALIASES)})$`), (m) => cmd('agent_info', { agent: AGENT_ALIASES[fold(m[1])], what: 'estado' })],

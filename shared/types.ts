@@ -36,6 +36,7 @@ export type Gesture = keyof typeof GESTURES
 
 export const PANELS = texts({
   conversacion: 'Conversación',
+  hilos: 'Hilos',
   ia: 'Inteligencia artificial',
   memoria: 'Memoria',
   sistema: 'Sistema Windows',
@@ -75,6 +76,8 @@ export interface Settings {
     /** Tool rounds before it has to answer. */
     maxSteps: number
     historyMessages: number
+    /** Write every conversation to disk, not only the ones the user keeps. */
+    keepThreads: boolean
     memories: number
   }
   voice: {
@@ -147,6 +150,7 @@ export interface HostInfo { apps: string[]; agents: string[]; phone: boolean; se
 export type HostFunction =
   | 'open_app' | 'open_folder' | 'open_file' | 'search_files' | 'create_folder' | 'locate' | 'trash'
   | 'window' | 'window_find' | 'window_list' | 'system_info' | 'agent_run' | 'agent_chat' | 'agent_info' | 'agent_send'
+  | 't3_list' | 't3_show' | 't3_send' | 't3_start'
   | 'phone_look' | 'phone_act' | 'save_image'
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] }
@@ -159,6 +163,12 @@ export const CATEGORIES = texts({
 })
 export type Category = keyof typeof CATEGORIES
 export interface Memory { id: number; category: Category; text: string; done: boolean; updatedAt: number }
+export interface Turn { role: 'user' | 'assistant'; content: string }
+/** One conversation. `kept` means that it is on disk. */
+export interface Thread { id: number; title: string; at: number; kept: boolean; messages: Turn[] }
+export interface ThreadInfo { id: number; title: string; at: number; kept: boolean; current: boolean }
+/** A thread of T3 Code in the agents' folder. */
+export interface T3Thread { id: string; title: string; status: string; /** It has asked something. */ waiting: boolean; at: string; link: string }
 export interface ActionRecord { id: number; at: number; tool: string; args: string; ok: boolean; result: string }
 
 export interface Stats {
@@ -216,6 +226,10 @@ export type MainEvent =
   | { type: 'tool'; id: number; name: string; say: string; status: 'running' | 'ok' | 'error' }
   | { type: 'settings'; settings: Settings }
   | { type: 'memory' }
+  /** Another conversation is open: these are its messages. */
+  | { type: 'thread'; messages: Turn[] }
+  /** The list of conversations has changed. */
+  | { type: 'threads' }
   /** The list or what is running has changed. */
   | { type: 'routines' }
   /** What one step of a routine has answered. */
@@ -236,7 +250,12 @@ export interface CoreApi {
   'options:set': (path: string, value: string | null) => Option
   'assistant:send': (text: string) => Reply
   'assistant:cancel': () => void
-  'assistant:clear': () => void
+  /** Newest first; with text, the ones that have it. */
+  'threads:list': (query: string) => ThreadInfo[]
+  /** Interrupts what is running. With 0, a new conversation. */
+  'threads:open': (id: number) => void
+  'threads:keep': (id: number, on: boolean) => void
+  'threads:remove': (id: number) => void
   'ai:status': () => AiStatus
   'ai:pull': (model: string) => void
   'speech:status': () => SpeechStatus
@@ -269,7 +288,7 @@ export interface CoreApi {
   /** One JSON file, without keys. */
   'data:export': () => string
   /** Adds to what there is or replaces it. All of it or nothing. */
-  'data:import': (file: string, replace: boolean) => { memories: number; routines: number }
+  'data:import': (file: string, replace: boolean) => { memories: number; routines: number; threads: number }
   /** Back to the first day. */
   'data:clear': () => void
   'setup:done': () => void

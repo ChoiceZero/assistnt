@@ -118,14 +118,15 @@ it('estadísticas: por día de aquí, con los días vacíos', () => {
 describe('copia de los datos', () => {
   const routine = { id: 1, name: 'Día', steps: ['qué hora es'], trigger: { type: 'manual' as const }, enabled: true, level: 'aceptar' as const }
   const memory = { category: 'personal' as const, text: 'Ana', done: false, updatedAt: 5 }
-  const file = (change: object) => JSON.stringify({ ...JSON.parse(exportData({ settings: merge(defaults, { userName: 'Yo', supervision: { level: 'aceptar' } }), memories: [memory], routines: [routine] })), ...change })
+  const thread = { title: 'Faros', at: 7, messages: [{ role: 'user' as const, content: 'Faros' }, { role: 'assistant' as const, content: 'Hay muchos.' }] }
+  const file = (change: object) => JSON.stringify({ ...JSON.parse(exportData({ settings: merge(defaults, { userName: 'Yo', supervision: { level: 'aceptar' } }), memories: [memory], routines: [routine], threads: [thread] })), ...change })
   it('vuelve igual, salvo los permisos', () => {
     const back = readBackup(file({}), defaults)
     expect(back.memories).toEqual([memory])
     expect(back.settings).toEqual({ ...defaults, userName: 'Yo' })
     expect(back.routines).toEqual([{ ...routine, level: '' }])
   })
-  it('una más antigua, sin algún apartado, vale', () => expect(readBackup('{"app":"jarvis","formatVersion":1}', defaults)).toEqual({ settings: defaults, memories: [], routines: [] }))
+  it('una más antigua, sin algún apartado, vale', () => expect(readBackup('{"app":"jarvis","formatVersion":1}', defaults)).toEqual({ settings: defaults, memories: [], routines: [], threads: [] }))
   it.each([['{"app":', 'dañado'], ['{}', 'no es una copia'], ['null', 'no es una copia'], [file({ formatVersion: 2 }), 'más nueva'], [file({ memories: [{ ...memory, category: 'x' }] }), 'dañado'], [file({ memories: [null] }), 'dañado'], [file({ memories: {} }), 'dañado'], [file({ routines: [{ name: 'x' }] }), 'tres letras']])(
     'rechaza %.40s', (text, why) => expect(() => readBackup(text, defaults)).toThrow(why))
   it('si algo falla a medias, no cambia nada', () => {

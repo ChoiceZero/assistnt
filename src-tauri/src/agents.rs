@@ -1,5 +1,5 @@
 //! Terminal agents: Claude Code, Codex, Hermes, OpenClaw and the rest.
-use crate::{desktop::Res, process::{Stop, command, plain, run, tail, which}};
+use crate::{desktop::Res, process::{Output, Stop, command, plain, run, tail, which}};
 use serde::Serialize;
 use std::{fs, path::Path, time::Duration};
 
@@ -44,6 +44,9 @@ const AGENTS: &[Agent] = &[
         read: &["agent", "--session-key", "jarvis", "--message-file", "-"], edit: &["agent", "--session-key", "jarvis", "--message-file", "-"],
         own_permissions: true,
         info: &[("estado", &["health"]), ("habilidades", &["skills", "list", "--eligible"]), ("programadas", &["cron", "list"])], ..NONE },
+    // Each task is a thread in its own application, where the user can follow it.
+    Agent { id: "t3", label: "T3 Code", bin: "t3", url: "https://t3.codes",
+        read: &["thread", "start", ".", "-", "--wait"], edit: &["thread", "start", ".", "-", "--wait"], own_permissions: true, ..NONE },
 ];
 
 #[derive(Serialize)]
@@ -67,15 +70,23 @@ fn argument(text: &str, batch: bool) -> String {
     if batch { text.replace(['\r', '\n'], " ") } else { text }
 }
 
-fn exec(a: &Agent, args: &[&str], texts: &[&str], input: &str, folder: &Path, limit: Duration, stop: &Stop) -> Res {
+fn launch(a: &Agent, args: &[&str], texts: &[&str], input: &str, folder: &Path, limit: Duration, stop: &Stop) -> Res<Output> {
     let file = which(a.bin).ok_or_else(|| format!("{} no está instalado. Más información en {}", a.label, a.url))?;
     fs::create_dir_all(folder).map_err(|e| format!("No puedo usar la carpeta {}: {e}", folder.display()))?;
     let batch = file.extension().is_some_and(|e| e != "exe");
     let mut c = command(&file);
     // The standard library quotes for cmd.exe itself when the program is a .cmd file.
     c.args(args).args(texts.iter().map(|t| argument(t, batch && cfg!(windows)))).current_dir(folder);
-    let r = run(a.label, c, input, limit, stop)?;
+    run(a.label, c, input, limit, stop)
+}
+fn exec(a: &Agent, args: &[&str], texts: &[&str], input: &str, folder: &Path, limit: Duration, stop: &Stop) -> Res {
+    answer(a, &launch(a, args, texts, input, folder, limit, stop)?)
+}
+fn answer(a: &Agent, r: &Output) -> Res {
     let out = plain(&r.out);
+    if r.code != 0 && r.err.contains("No running T3 Code server") {
+        return Err("T3 Code no está abierto. Ábrelo y vuelve a intentarlo.".into());
+    }
     if r.code != 0 {
         return Err(format!("{} ha terminado con error {}.\n{}", a.label, r.code, tail(if r.err.is_empty() { &out } else { &r.err }, 1500)));
     }
@@ -87,7 +98,63 @@ const LIMIT: Duration = Duration::from_secs(15 * 60);
 pub fn task(id: &str, text: &str, edit: bool, folder: &Path, stop: &Stop) -> Res {
     let a = find(id)?;
     let args = if edit { a.edit } else { a.read };
+    if id == "t3" {
+        return t3_start(a, args, text, folder, LIMIT, stop);
+    }
     if a.as_arg { exec(a, args, &[text], "", folder, LIMIT, stop) } else { exec(a, args, &[], text, folder, LIMIT, stop) }
+}
+
+const NO_PROJECT: &str = "No T3 Code project";
+const T3_LIMIT: Duration = Duration::from_secs(60);
+
+/// T3 Code only works in the folders it has as projects, so the agents' one is added the first time.
+fn t3_start(a: &Agent, args: &[&str], text: &str, folder: &Path, limit: Duration, stop: &Stop) -> Res {
+    let mut r = launch(a, args, &[], text, folder, limit, stop)?;
+    if r.code != 0 && r.err.contains(NO_PROJECT) {
+        exec(a, &["project", "add", "."], &[], "", folder, T3_LIMIT, stop)?;
+        r = launch(a, args, &[], text, folder, limit, stop)?;
+    }
+    if r.code == 2 {
+        return Err("T3 Code espera tu respuesta en ese hilo. Lo tienes en el panel Hilos.".into());
+    }
+    if r.code != 0 && r.err.contains("no default model") {
+        return Err("T3 Code no sabe qué modelo usar. Elige uno por defecto en sus ajustes, en el apartado Threads, y vuelve a intentarlo.".into());
+    }
+    answer(a, &r)
+}
+
+/// The threads T3 Code has in the agents' folder. The answers are the T3Thread and Turn of shared/types.ts.
+pub fn t3(function: &str, thread: Option<&str>, message: &str, folder: &Path, stop: &Stop) -> Res {
+    let a = find("t3")?;
+    let id = || thread.filter(|t| !t.starts_with('-') && t.len() < 200 && t.chars().all(|c| c.is_ascii_alphanumeric() || ":._-".contains(c))).ok_or("Dato no válido.");
+    let json = |args: &[&str]| -> Res<serde_json::Value> {
+        let r = launch(a, args, &[], "", folder, T3_LIMIT, stop)?;
+        if r.code != 0 && r.err.contains(NO_PROJECT) {
+            return Ok(serde_json::json!([])); // nothing there yet
+        }
+        answer(a, &r)?;
+        serde_json::from_slice(&r.out).map_err(|_| "No entiendo lo que ha respondido T3 Code. Puede que necesite actualizarse.".into())
+    };
+    match function {
+        "t3_list" => {
+            let all = json(&["thread", "list", "--json"])?;
+            let threads: Vec<_> = all.as_array().into_iter().flatten().filter(|t| t["settled"] != true).take(50).map(|t| serde_json::json!({
+                "id": t["threadId"], "title": t["title"], "status": t["status"], "waiting": t["waitingForInput"] == true, "at": t["updatedAt"], "link": t["link"],
+            })).collect();
+            Ok(serde_json::json!(threads).to_string())
+        }
+        "t3_show" => {
+            let all = json(&["thread", "show", id()?, "--messages", "30", "--json"])?;
+            let turns: Vec<_> = all["messages"].as_array().into_iter().flatten().filter_map(|m| {
+                let text = m["text"].as_str().filter(|t| !t.is_empty())?;
+                Some(serde_json::json!({ "role": if m["role"] == "user" { "user" } else { "assistant" }, "content": tail(text, 8000) }))
+            }).collect();
+            Ok(serde_json::json!(turns).to_string())
+        }
+        "t3_send" => exec(a, &["thread", "send", id()?, "-"], &[], message, folder, T3_LIMIT, stop).map(|_| "Mensaje enviado a T3 Code.".into()),
+        "t3_start" => t3_start(a, &["thread", "start", ".", "-"], message, folder, T3_LIMIT, stop).map(|_| "Hilo empezado en T3 Code.".into()),
+        _ => Err(format!("La función «{function}» no existe.")),
+    }
 }
 
 pub fn info(id: &str, what: &str, folder: &Path, stop: &Stop) -> Res {
@@ -188,6 +255,29 @@ pub mod tests {
         for bad in ["a b;", "", "--x"] {
             assert!(send("hermes", bad, None, "x", dir, &stop).unwrap_err().contains("canal"));
         }
+
+        // Knows no project until it is added, asks when told to, and says what it has received.
+        fake("t3", r#"const fs=require('fs'),a=process.argv.slice(2),what=a.slice(0,2).join(' ');let i='';
+            if(what=='project add'){fs.writeFileSync('proyecto',a[2]);return}
+            if(what!='thread send'&&what!='thread show'&&!fs.existsSync('proyecto')){console.error("No T3 Code project matches '.'. Pass a project id or a path inside a project.");process.exit(1)}
+            if(what=='thread list')console.log(JSON.stringify([{threadId:'mcp:a1',title:'Uno',status:'running',waitingForInput:false,settled:false,updatedAt:'x',link:'l'},{threadId:'b',settled:true}]));
+            else if(what=='thread show')console.log(JSON.stringify({thread:{},messages:[{role:'user',text:'hola'},{role:'assistant',text:''},{role:'assistant',text:a[2]}],error:null}));
+            else process.stdin.on('data',d=>i+=d).on('end',()=>{if(i=='pregunta')process.exit(2);if(i=='cerrado'){console.error('No running T3 Code server uses /x. Start T3 Code, then retry.');process.exit(1)}if(i=='modelo'){console.error('Pass modelSelection: the project has no default model.');process.exit(1)}fs.writeFileSync('recibido',JSON.stringify([a,i]));console.log('Hecho')})"#);
+        let t3 = |what: &str, thread: Option<&str>, message: &str| t3(what, thread, message, dir, &stop);
+        assert_eq!(t3("t3_list", None, "").unwrap(), "[]");
+        assert_eq!(t3("t3_start", None, evil).unwrap(), "Hilo empezado en T3 Code.");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&fs::read_to_string(dir.join("recibido")).unwrap()).unwrap(), serde_json::json!([["thread", "start", ".", "-"], evil]));
+        let r = json(t3("t3_list", None, ""));
+        assert_eq!((r.as_array().unwrap().len(), &r[0]["id"], &r[0]["waiting"]), (1, &"mcp:a1".into(), &false.into()));
+        assert_eq!(json(t3("t3_show", Some("mcp:a1"), "")), serde_json::json!([{ "role": "user", "content": "hola" }, { "role": "assistant", "content": "mcp:a1" }]));
+        assert_eq!(t3("t3_send", Some("mcp:a1"), "sigue").unwrap(), "Mensaje enviado a T3 Code.");
+        for bad in [None, Some("--fresh"), Some("a b"), Some("a&calc")] {
+            assert!(t3("t3_send", bad, "x").is_err());
+        }
+        assert_eq!(task("t3", "haz algo", false, dir, &stop).unwrap(), "Hecho");
+        assert!(task("t3", "pregunta", false, dir, &stop).unwrap_err().contains("espera tu respuesta"));
+        assert!(t3("t3_start", None, "cerrado").unwrap_err().contains("no está abierto"));
+        assert!(t3("t3_start", None, "modelo").unwrap_err().contains("qué modelo usar"));
 
         fake("codex", "console.error('sin sesión');process.exit(3)");
         let e = task("codex", "x", false, dir, &stop).unwrap_err();

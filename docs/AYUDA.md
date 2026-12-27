@@ -31,9 +31,17 @@ JARVIS necesita Docker Desktop abierto. Ábrelo, espera a que termine de arranca
 
 Está en Ajustes, en Interfaz. El idioma que hablas se elige aparte, en Voz. Las órdenes directas solo existen en español; en los demás idiomas la IA interpreta lo que pides, así que necesita un modelo. La voz de Piper habla español.
 
+## Volver a una conversación anterior
+
+Están en el panel Hilos. Se olvidan al volver a abrir JARVIS, menos las que marques para conservar.
+
+## No veo mis hilos de T3 Code
+
+El panel Hilos muestra los de la carpeta de trabajo de los agentes, que se elige en el panel Agentes. T3 Code tiene que estar instalado y abierto. Los hilos que cierres en T3 Code no aparecen.
+
 ## Dónde están mis datos
 
-Los recuerdos, las rutinas y los ajustes están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows. Desinstalar JARVIS no los borra.
+Los recuerdos, las rutinas, los ajustes y las conversaciones que conserves están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows. Desinstalar JARVIS no los borra.
 
 ## Parar JARVIS del todo
 

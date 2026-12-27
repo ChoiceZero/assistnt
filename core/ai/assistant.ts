@@ -27,11 +27,13 @@ interface Deps {
   emit: (e: MainEvent) => void
   confirm: (question: string, signal: AbortSignal) => Promise<boolean>
   log: (message: string) => void
+  /** The open conversation has more messages. */
+  grew?: () => void
 }
 
 export class Assistant {
-  /** This session only. Conversations are never written to disk unless the user asks to remember something. */
-  private history: Msg[] = []
+  /** The open conversation. Whoever opened it decides whether it lasts. */
+  private talk: Msg[] = []
   private running?: AbortController
   private pending = ''
 
@@ -44,13 +46,20 @@ export class Assistant {
 
   clear(): void {
     this.cancel()
-    this.history = []
+    this.talk = []
+  }
+
+  /** Carries on with these messages, and adds to them. What is running goes on: it may be the order to open them. */
+  open(messages: Msg[]): void {
+    this.pending = ''
+    this.talk = messages
   }
 
   /** Answers one message. A new message interrupts the previous one. */
   async handle(input: string): Promise<Reply> {
     this.running?.abort()
     const run = (this.running = new AbortController())
+    const { talk } = this
     const prefix = this.pending
     this.pending = ''
     try {
@@ -65,11 +74,12 @@ export class Assistant {
       }
       if (command) {
         const { ok, result } = await this.use(command.tool, command.args, run.signal)
-        this.remember({ role: 'user', content: input }, { role: 'assistant', content: result })
+        // Orders about the conversations are not part of any.
+        if (this.d.tools.group(command.tool) !== 'conversaciones') this.remember(talk, input, result)
         return { text: result, speech: result.split('\n')[0], error: !ok }
       }
       this.d.emit({ type: 'thinking', on: true })
-      return await this.think(input, run.signal)
+      return await this.think(talk, input, run.signal)
     } catch (e) {
       if (run.signal.aborted) return { text: '' }
       if (e instanceof ProviderError) return { text: t`${e.message} Las órdenes directas, como «activa cámara» o «abre la calculadora», siguen funcionando.`, speech: t`No puedo conectar con mi motor de inteligencia artificial.`, error: true }
@@ -80,12 +90,14 @@ export class Assistant {
     }
   }
 
-  private remember(...turn: Msg[]): void {
-    this.history = [...this.history, ...turn].slice(-this.d.settings().ai.historyMessages)
-    while (this.history.length && this.history[0].role !== 'user') this.history.shift()
+  /** The model may have changed the conversation meanwhile: then the turn belongs to neither. */
+  private remember(talk: Msg[], input: string, answer: string): void {
+    if (talk !== this.talk) return
+    talk.push({ role: 'user', content: input }, { role: 'assistant', content: answer })
+    this.d.grew?.()
   }
 
-  private async think(input: string, signal: AbortSignal): Promise<Reply> {
+  private async think(talk: Msg[], input: string, signal: AbortSignal): Promise<Reply> {
     const s = this.d.settings()
     const brain = this.d.brain()
     // Agents have tools and permissions of their own.
@@ -93,9 +105,10 @@ export class Assistant {
     const memories = [...new Map([...this.d.store.list('preferencia').slice(0, s.ai.memories), ...this.d.store.search(input, s.ai.memories)].map((m) => [m.id, m])).values()]
     // Rough budget: three characters per token, half the window for history.
     let room = s.ai.contextTokens * 1.5
-    const past = this.history.filter((_, i, all) => (room -= all[all.length - 1 - i].content.length) > 0).length
+    const history = talk.slice(-s.ai.historyMessages)
+    const past = history.filter((_, i, all) => (room -= all[all.length - 1 - i].content.length) > 0).length
     const turn: Msg[] = [{ role: 'user', content: `[${context(s.mode, s.userName, memories)}]\n\n${input}` }]
-    const start = this.history.slice(this.history.length - past)
+    const start = history.slice(history.length - past)
     while (start.length && start[0].role !== 'user') start.shift()
 
     for (let step = 0; ; step++) {
@@ -108,7 +121,7 @@ export class Assistant {
       signal.throwIfAborted()
       if (!answer.calls.length || step >= s.ai.maxSteps) {
         const text = answer.content || t`No he obtenido respuesta. ¿Puedes repetirlo?`
-        this.remember({ role: 'user', content: input }, { role: 'assistant', content: text })
+        this.remember(talk, input, text)
         return { text, expectReply: /\?\s*$/.test(text) }
       }
       turn.push({ role: 'assistant', content: answer.content, calls: answer.calls, raw: answer.raw })

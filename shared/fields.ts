@@ -66,6 +66,7 @@ export const FIELDS: Record<string, Field[]> = {
     { path: 'ai.contextTokens', label: 'Contexto', options: numbers([2048, 4096, 8192, 16384, 32768, 65536, 131072], (n) => `${n / 1024}K tokens`), common: true },
     { path: 'ai.maxSteps', label: 'Herramientas seguidas como mucho', step: 1 },
     { path: 'ai.historyMessages', label: 'Mensajes de la conversación que recuerda', step: 2 },
+    { path: 'ai.keepThreads', label: 'Conservar todas las conversaciones en el disco' },
     { path: 'ai.memories', label: 'Recuerdos que acompañan a cada pregunta', step: 1 },
     { path: 'ai.headroomUrl', label: 'Compresión con Headroom (opcional)', placeholder: 'http://localhost:8787' },
   ],

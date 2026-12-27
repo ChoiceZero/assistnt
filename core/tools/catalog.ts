@@ -1,15 +1,20 @@
 import { locale, t, texts, tr } from '../../shared/i18n'
 import { FOLDER_ALIASES } from '../../shared/commands'
-import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PhoneScreen, type SystemInfo, type UiCommand } from '../../shared/types'
-import { AGENTS, APPS, INFO } from '../../shared/host'
+import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PhoneScreen, type SystemInfo, type T3Thread, type Turn, type UiCommand } from '../../shared/types'
+import { AGENTS, APPS, INFO, t3Status } from '../../shared/host'
+import { fold } from '../../shared/text'
 import { describe, parseWhen, type RoutineDraft } from '../../shared/routines'
 import type { Routines } from '../routines'
 import type { Store } from '../memory/store'
+import type { Threads } from '../threads'
 import { drawImage, IMAGE_MODELS, readMail, searchWeb, type Mailbox } from './outside'
 import type { Tool } from './toolbox'
 
 interface Deps {
   store: Store
+  threads: Threads
+  /** Makes it the open conversation, also on screen. With 0, a new one. */
+  openThread: (id: number) => void
   /** Runs something on the user's computer, through the desktop application. */
   onHost: (fn: HostFunction, args?: Record<string, string>) => Promise<string>
   /** Agents found on that computer. */
@@ -32,7 +37,7 @@ const NO_PHONE = 'Para manejar un teléfono Android falta adb en el ordenador. E
 const PHONE_ACTIONS = ['abrir', 'tocar', 'escribir', 'deslizar arriba', 'deslizar abajo', 'deslizar izquierda', 'deslizar derecha', 'atras', 'inicio']
 const query = (description: string) => ({ description, max: 200 })
 
-export function catalog({ store, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
+export function catalog({ store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
   const ACTIONS: Record<string, string> = texts({ list: 'Consultando las ventanas abiertas', minimize: 'Minimizando', maximize: 'Maximizando', switch: 'Cambiando de ventana', close: 'Cerrando' })
   const cameraByVoice = () => {
     if (!settings().camera.voiceControl) throw new Error(t`El control de la cámara por órdenes está desactivado en los ajustes.`)
@@ -56,6 +61,17 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
   }
   /** The memory shown in each confirmation, so that is the one deleted. */
   const chosen = new WeakMap<object, Memory>()
+  const hasT3 = () => installed().includes('t3')
+  /** The same for the thread of T3 Code. */
+  const picked = new WeakMap<object, T3Thread>()
+  const t3Thread = async (title: string): Promise<T3Thread> => {
+    const all = JSON.parse(await onHost('t3_list')) as T3Thread[]
+    const same = all.filter((x) => fold(x.title) === fold(title))
+    const found = same.length ? same : all.filter((x) => fold(x.title).includes(fold(title)))
+    if (!found.length) throw new Error(t`No encuentro ningún hilo de T3 Code con «${title}».`)
+    if (found.length > 1) throw new Error(`${t`Hay ${found.length} hilos de T3 Code con «${title}». Dime cuál.`}\n${found.map((x) => x.title).join('\n')}`)
+    return found[0]
+  }
 
   return [
     {
@@ -329,6 +345,71 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
       say: (a) => t`Enviando un mensaje por ${a.channel}`,
       confirm: (a) => `${a.target ? t`¿Envío este mensaje por ${a.channel} a ${a.target}?` : t`¿Envío este mensaje por ${a.channel}?`} «${a.message}»`,
       run: (a) => onHost('agent_send', a),
+    },
+    {
+      name: 't3_threads', description: 'Los hilos de T3 Code de la carpeta de trabajo y cómo van. Con un título, lo último que ha respondido ese hilo', group: 'agentes',
+      params: { title: { ...query('Título del hilo, o parte de él'), optional: true } },
+      available: hasT3,
+      say: () => t`Consultando ${AGENTS.t3.label}`,
+      run: async (a) => {
+        if (!a.title) {
+          const all = JSON.parse(await onHost('t3_list')) as T3Thread[]
+          if (!all.length) return t`No hay hilos de T3 Code en la carpeta de trabajo de los agentes.`
+          return `${t`Hay ${all.length} hilos de T3 Code.`}\n${all.map((x) => `${x.title}: ${t3Status(x).toLowerCase()}`).join('\n')}`
+        }
+        const thread = await t3Thread(a.title)
+        const answer = (JSON.parse(await onHost('t3_show', { thread: thread.id })) as Turn[]).findLast((m) => m.role === 'assistant' && m.content)
+        return `${thread.title}: ${t3Status(thread).toLowerCase()}.${answer ? `\n${answer.content}` : ''}`
+      },
+    },
+    {
+      name: 't3_send', description: 'Escribe en un hilo que ya existe de T3 Code, para seguir con su tarea o contestarle. El permiso lo pide JARVIS, no tú', group: 'agentes',
+      params: { title: query('Título del hilo, o parte de él'), message: { description: 'Texto', max: 8000 } },
+      available: hasT3,
+      say: (a) => t`Escribiendo en el hilo «${a.title}» de T3 Code`,
+      confirm: async (a) => {
+        const thread = await t3Thread(a.title)
+        picked.set(a, thread)
+        return t`¿Escribo esto en el hilo «${thread.title}» de T3 Code? «${a.message}»`
+      },
+      run: (a) => onHost('t3_send', { thread: picked.get(a)!.id, message: a.message }),
+    },
+
+    {
+      name: 'new_thread', description: 'Empieza una conversación nueva con JARVIS, sin lo hablado hasta ahora', group: 'conversaciones', params: {},
+      say: () => t`Empezando otra conversación`,
+      run: () => {
+        openThread(0)
+        return t`Conversación nueva. Dime.`
+      },
+    },
+    {
+      name: 'list_threads', description: 'Lista las conversaciones anteriores con JARVIS', group: 'conversaciones', params: {},
+      say: () => t`Consultando las conversaciones`,
+      run: () => {
+        const all = threads.list()
+        return all.length ? `${t`Hay ${all.length} conversaciones.`}\n${all.slice(0, 20).map((x) => x.title).join('\n')}` : t`Todavía no hay ninguna conversación.`
+      },
+    },
+    {
+      name: 'open_thread', description: 'Vuelve a una conversación anterior con JARVIS', group: 'conversaciones',
+      params: { about: query('De qué trataba') },
+      say: (a) => t`Buscando la conversación sobre ${a.about}`,
+      run: (a) => {
+        const found = threads.list(a.about).find((x) => !x.current)
+        if (!found) throw new Error(t`No encuentro ninguna conversación sobre «${a.about}».`)
+        openThread(found.id)
+        return t`Seguimos con «${found.title}».`
+      },
+    },
+    {
+      name: 'keep_thread', description: 'Conserva en el disco la conversación abierta, para que no se olvide al cerrar JARVIS', group: 'conversaciones', params: {},
+      say: () => t`Conservando la conversación`,
+      run: () => {
+        if (!threads.current.id) throw new Error(t`Esta conversación todavía está vacía.`)
+        threads.keep(threads.current.id, true)
+        return t`La conversación queda guardada.`
+      },
     },
   ]
 }

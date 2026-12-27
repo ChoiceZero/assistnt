@@ -18,6 +18,7 @@ import { catalog } from './tools/catalog'
 import { newestMail } from './tools/outside'
 import { Toolbox } from './tools/toolbox'
 import { updates } from './updates'
+import { Threads } from './threads'
 import { Speech } from './voice/speech'
 
 interface Options { token: string; db: string; speechDir: string; /** Address of SearXNG, if there is one. */ search?: string; /** Where the versions are listed; tests use their own. */ releases?: string; port: number; listen: string; log: (m: string) => void }
@@ -127,14 +128,27 @@ export async function serve({ token, db, speechDir, search, releases, port, list
     const key = provider && providerKey(provider)
     return provider && key ? { provider, baseUrl: baseUrl(provider), key, model } : undefined
   }
-  const list = catalog({ store, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
+  const threads = new Threads(store, () => settings.ai.keepThreads, () => emit({ type: 'threads' }))
+  function openThread(id: number): void {
+    const { messages } = threads.open(id)
+    assistant.open(messages)
+    emit({ type: 'thread', messages })
+  }
+  /** Forgets the conversations that nobody has kept. */
+  function startOver(): void {
+    threads.load()
+    assistant.open(threads.current.messages)
+    emit({ type: 'threads' })
+  }
+  const list = catalog({ store, threads, openThread, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
   const tools = new Toolbox(list)
   const shared = { store, settings: () => settings, apps: () => host.apps, brain, emit, confirm, log }
-  const assistant = new Assistant({ ...shared, tools, routines: () => routines.all().map((r) => r.name) })
+  const assistant = new Assistant({ ...shared, grew: () => threads.grew(), tools, routines: () => routines.all().map((r) => r.name) })
+  assistant.open(threads.current.messages)
   const routines: Routines = new Routines({
     ...shared,
-    // Without the tools for routines: one cannot start or write others.
-    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas')), level: () => routines.level }),
+    // One cannot start or write others, nor change the conversation the user is in.
+    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones')), level: () => routines.level }),
     connected: () => !!client,
     newestMail: async (about) => {
       const box = mailbox()
@@ -162,7 +176,18 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       assistant.cancel()
       routines.cancel()
     },
-    'assistant:clear': () => assistant.clear(),
+    'threads:list': (query) => threads.list(text(query, 200)),
+    'threads:open': (id) => {
+      assistant.cancel()
+      openThread(int(id))
+    },
+    'threads:keep': (id, on) => void threads.keep(int(id), on === true),
+    'threads:remove': (id) => {
+      const open = threads.current.id === int(id)
+      if (open) assistant.cancel()
+      threads.remove(id)
+      if (open) openThread(0)
+    },
     'ai:status': async () => {
       const id = settings.ai.provider
       const b = brain()
@@ -238,7 +263,8 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       setLanguage(settings.ui.language, system)
     },
     'app:opened': () => {
-      assistant.clear() // the container keeps running with the window closed, but a new day is a new conversation
+      assistant.cancel()
+      startOver() // the container keeps running with the window closed, but a new day is a new conversation
       routines.opened()
     },
     'setup:pending': () => store.get('setup') === 'pending',
@@ -247,7 +273,7 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       return updates(store, when, releases)
     },
     'stats:get': () => ({ ...store.stats(), routines: routines.all().length }),
-    'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all() }),
+    'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all(), threads: store.threads() }),
     'data:import': (file, replace) => {
       const backup = readBackup(text(file, 6_000_000), settings)
       const kept = replace === true ? [] : routines.all().map(({ running: _, ...r }) => r)
@@ -255,23 +281,26 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       const added = backup.routines.filter((r) => !kept.some((k) => fold(k.name) === fold(r.name))).map((r) => ({ ...r, id: next + r.id }))
       if (kept.length + added.length > 100) throw new Error(t`Ya hay cien rutinas.`)
       let memories = 0
+      let restored = 0
       routines.cancel()
       store.transaction(() => {
         if (replace === true) store.clearMemories()
         for (const m of backup.memories) memories += Number(store.restore(m))
         store.set('routines', JSON.stringify([...kept, ...added]))
         if (replace === true) store.set('settings', JSON.stringify(backup.settings))
+        restored = threads.restore(backup.threads)
       })
       if (replace === true) save(backup.settings)
       routines.load()
       memoryChanged()
-      return { memories, routines: added.length }
+      emit({ type: 'threads' })
+      return { memories, routines: added.length, threads: restored }
     },
     'data:clear': () => {
       assistant.cancel()
-      assistant.clear()
       routines.cancel()
       store.wipe()
+      startOver()
       store.set('setup', 'pending')
       save(defaults)
       routines.load()

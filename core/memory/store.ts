@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { t } from '../../shared/i18n'
 import { fold } from '../../shared/text'
-import type { ActionRecord, Category, Memory, Stats } from '../../shared/types'
+import type { ActionRecord, Category, Memory, Stats, Thread } from '../../shared/types'
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL;
@@ -28,6 +28,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS actions (
     id INTEGER PRIMARY KEY, at INTEGER NOT NULL, tool TEXT NOT NULL, args TEXT NOT NULL, ok INTEGER NOT NULL, result TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS threads (id INTEGER PRIMARY KEY, title TEXT NOT NULL, at INTEGER NOT NULL, messages TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS orders (day TEXT PRIMARY KEY, count INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
@@ -114,8 +115,19 @@ export class Store {
 
   /** Leaves nothing, not even in the free space of the file. */
   wipe(): void {
-    this.transaction(() => this.db.exec('DELETE FROM memories; DELETE FROM actions; DELETE FROM orders; DELETE FROM kv'))
+    this.transaction(() => this.db.exec('DELETE FROM memories; DELETE FROM actions; DELETE FROM threads; DELETE FROM orders; DELETE FROM kv'))
     this.db.exec("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild'); VACUUM; PRAGMA wal_checkpoint(TRUNCATE)")
+  }
+
+  /** The conversations the user has kept, newest first. */
+  threads(): Thread[] {
+    return this.db.prepare('SELECT * FROM threads ORDER BY at DESC').all().map((r) => ({ ...r, kept: true, messages: JSON.parse(r.messages as string) }) as unknown as Thread)
+  }
+  saveThread({ id, title, at, messages }: Thread): void {
+    this.db.prepare('INSERT INTO threads VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, messages = excluded.messages').run(id, title, at, JSON.stringify(messages))
+  }
+  removeThread(id: number): void {
+    this.db.prepare('DELETE FROM threads WHERE id = ?').run(id)
   }
 
   logAction(tool: string, args: unknown, ok: boolean, result: string): void {

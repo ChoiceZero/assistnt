@@ -5,7 +5,7 @@ import { LEVELS, MODES, type DeepPartial, type Settings } from './types'
 export const defaults: Settings = {
   userName: '',
   mode: 'normal',
-  ai: { provider: 'ollama', baseUrl: {}, model: {}, temperature: 0.4, contextTokens: 8192, headroomUrl: '', instructions: '', maxSteps: 6, historyMessages: 24, memories: 5 },
+  ai: { provider: 'ollama', baseUrl: {}, model: {}, temperature: 0.4, contextTokens: 8192, headroomUrl: '', instructions: '', maxSteps: 6, historyMessages: 24, keepThreads: false, memories: 5 },
   voice: {
     micEnabled: true, wakeEnabled: true, wakeWord: 'jarvis', micId: '', sensitivity: 0.5, language: 'es',
     silenceMs: 800, awaitMs: 8000, chime: true, interrupt: true, sttModel: 'ggml-base-q5_1.bin', voice: 'es_ES-davefx-medium.onnx', engine: 'piper', elevenVoice: '', rate: 1, volume: 0.9,
