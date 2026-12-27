@@ -1,30 +1,46 @@
+import { useState } from 'react'
 import { t, texts, tr } from '../../shared/i18n'
-import { APPS } from '../../shared/host'
-import { PROVIDERS } from '../../shared/providers'
-import { APP_ALIASES } from '../../shared/commands'
+import { isLocal, PROVIDERS } from '../../shared/providers'
 import { mayAsk } from '../../shared/supervision'
 import { LEVELS, type OpenWindow } from '../../shared/types'
-import { call, host } from '../bridge'
+import { host } from '../bridge'
 import { cameraOff, patch, refreshAi, refreshHost, setMode } from '../jarvis'
 import { openPanel } from '../panels'
 import { useApp } from '../store'
-import { ActionLog, AgentPermissions, attempt, Facts, useLoad } from './contents'
+import { ActionLog, AgentPermissions, attempt, Facts, useLoad, useTools } from './contents'
+import { Launchers } from './windows'
 
 const FOLDERS = texts({ escritorio: 'Escritorio', documentos: 'Documentos', descargas: 'Descargas', imagenes: 'Imágenes', musica: 'Música', videos: 'Vídeos', inicio: 'Carpeta personal' })
-const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
-
+const POWER = texts({ bloquear: 'Bloquear', suspender: 'Suspender', hibernar: 'Hibernar', 'cerrar sesion': 'Cerrar sesión', reiniciar: 'Reiniciar', apagar: 'Apagar' })
+function Power() {
+  /** The one that may lose work, until it is pressed again. */
+  const [asked, setAsked] = useState('')
+  const [said, setSaid] = useState('')
+  const act = (action: string) => {
+    setAsked('')
+    attempt(host.act('power', { action }).then((text) => setSaid(action === 'bloquear' ? '' : text)))
+  }
+  if (asked) return (
+    <>
+      <p className="warning">{t`Lo que no hayas guardado se puede perder.`}</p>
+      <div className="row"><button onClick={() => act(asked)}>{POWER[asked as keyof typeof POWER]}</button><button className="quiet" onClick={() => setAsked('')}>{t`Cancelar`}</button></div>
+    </>
+  )
+  return (
+    <>
+      <div className="row">{Object.entries(POWER).map(([id, label]) => <button key={id} onClick={() => (['cerrar sesion', 'reiniciar', 'apagar'].includes(id) ? setAsked(id) : act(id))}>{label}</button>)}</div>
+      {said && <div className="row"><p role="status">{said}</p><button className="quiet" onClick={() => act('cancelar')}>{t`Cancelar`}</button></div>}
+    </>
+  )
+}
 export function Desk() {
-  const own = useApp((s) => s.host?.config.apps) ?? []
   // An error is the answer where there are no windows to manage.
   const [windows, reload, waiting] = useLoad(() => host.act('window_list').then((r) => JSON.parse(r) as OpenWindow[]).catch((e) => String(e)), [], 3000)
   const act = (action: string, title: string) => attempt(host.act('window', { action, title }).finally(reload))
   return (
     <div className="stack">
       <h3>{t`Aplicaciones`}</h3>
-      <div className="row">
-        {[...APPS.filter((a) => a in APP_ALIASES), ...own].map((name) => <button key={name} onClick={() => attempt(host.act('open_app', { name }))}>{capital(tr(name))}</button>)}
-        <button className="quiet" onClick={() => openPanel('configuracion')}>{t`Añadir otra`}</button>
-      </div>
+      <Launchers />
       <h3>{t`Carpetas`}</h3>
       <div className="row">{Object.entries(FOLDERS).map(([name, label]) => <button key={name} onClick={() => attempt(host.act('open_folder', { name }))}>{label}</button>)}</div>
       <h3>{t`Ventanas abiertas`}</h3>
@@ -40,6 +56,8 @@ export function Desk() {
           </li>
         ))}
       </ul>
+      <h3>{t`Ordenador`}</h3>
+      <Power />
     </div>
   )
 }
@@ -47,17 +65,19 @@ export function Desk() {
 const ASKS: Record<string, string> = texts({
   delete_file: 'Enviar algo a la papelera', window: 'Cerrar una ventana', forget: 'Borrar un recuerdo', delegate_to_agent: 'Encargar una tarea a un agente',
   send_message: 'Enviar un mensaje', create_routine: 'Guardar una rutina', phone_act: 'Tocar o escribir en el teléfono',
+  pc_act: 'Pulsar o escribir en una ventana', power: 'Apagar, reiniciar o cerrar la sesión', server: 'Parar el servidor o cerrar JARVIS',
 })
 const SECRETS: Record<string, string> = texts({ email: 'Contraseña del correo', elevenlabs: 'ElevenLabs' })
 
 /** Everything that listens, watches or leaves the computer, in one place and with its switch. */
 export function Security() {
   const s = useApp((s) => s)
-  const [tools, , waiting] = useLoad(() => call('tools:list'), [])
+  const [tools, , waiting] = useTools()
   const { settings } = s
   const has = (id: string) => !!s.host?.secrets.includes(id)
   const out = [
     s.ai && !s.ai.local && t`Lo que dices y los recuerdos relacionados, a ${PROVIDERS[s.ai.provider].label}`,
+    URL.canParse(settings.ai.headroomUrl) && !isLocal(settings.ai.headroomUrl) && t`Las conversaciones con respuestas largas de las herramientas, a ${new URL(settings.ai.headroomUrl).host}, para comprimirlas`,
     settings.voice.engine === 'elevenlabs' && has('elevenlabs') && t`Lo que JARVIS dice en voz alta, a ElevenLabs`,
     settings.images.provider && has(settings.images.provider) && t`La descripción de las imágenes que pides, a ${PROVIDERS[settings.images.provider].label}`,
     settings.email.server && has('email') && t`Tu usuario y contraseña de correo, solo a ${settings.email.server}`,

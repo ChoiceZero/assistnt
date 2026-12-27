@@ -58,8 +58,12 @@ export const setMode = (mode: Mode) => patch({ mode }).then(() => applyMode(mode
 
 /** Reads again what this computer has and tells the core. */
 export async function refreshHost(): Promise<void> {
-  set({ host: await host.state() })
-  if (get().infra.state === 'online') await host.sync()
+  const state = await host.state()
+  try {
+    if (get().infra.state === 'online') await host.sync()
+  } finally {
+    set({ host: state }) // last: the panels ask the core again when this changes
+  }
 }
 
 let aiAsked = 0
@@ -68,6 +72,8 @@ export async function refreshAi(): Promise<void> {
   const ai = await call('ai:status')
   if (mine === aiAsked) set({ ai })
 }
+
+export const refreshSpeech = async (): Promise<void> => set({ speech: await call('speech:status') })
 
 const sameAudio = (a: Settings, b: Settings) => a.voice.micEnabled === b.voice.micEnabled && a.voice.micId === b.voice.micId && (a.mode === 'privacidad') === (b.mode === 'privacidad')
 
@@ -88,6 +94,8 @@ function applySettings(next: Settings, first = false): void {
   engine.config = next.gestures
   if (first || !sameAudio(old, next)) void syncMic()
   if (next.mode === 'silencioso') player.stop()
+  // Here and not where it is chosen: the mode can also change from the settings or from a terminal.
+  if (next.mode === 'privacidad' && (first || old.mode !== next.mode)) cameraOff()
   if (first || JSON.stringify(old.ai) !== JSON.stringify(next.ai)) void refreshAi().catch(() => {})
   if (old.gestures.confidence !== next.gestures.confidence && tracker.running) void startHands().catch((e) => fail(errorText(e)))
 }
@@ -340,6 +348,22 @@ export function answerConfirm(yes: boolean): void {
   void call('ui:result', c.id, true, yes ? 'yes' : 'no').catch(() => {})
 }
 
+export async function restartServer(): Promise<void> {
+  await host.stopInfra()
+  await start()
+}
+export async function quitAll(): Promise<void> {
+  await host.stopInfra()
+  await host.quit()
+}
+const SPOKEN: Record<string, string> = texts({ reiniciar: 'Reinicio el servidor. Vuelvo en un momento.', parar: 'Paro el servidor. Para arrancarlo, usa el botón de la pantalla.', cerrar: 'Hasta luego.', 'cerrar todo': 'Hasta luego.' })
+const SERVER: Record<string, () => Promise<void>> = { reiniciar: restartServer, parar: host.stopInfra, cerrar: host.quit, 'cerrar todo': quitAll }
+/** The voice comes from the server, so the answer has to be heard before stopping it. */
+async function afterSpeaking(): Promise<void> {
+  await pause(2500)
+  for (let left = 40; left && (get().thinking || get().speaking); left--) await pause(250)
+}
+
 const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | Promise<string>> = {
   camera_on: cameraOn,
   camera_off: cameraOff,
@@ -356,6 +380,10 @@ const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | 
   },
   close_panels: () => (closePanels(), t`Hecho.`),
   apply_mode: (mode) => applyMode(mode as Mode),
+  server: (action) => {
+    void afterSpeaking().then(SERVER[action]).catch((e) => fail(errorText(e)))
+    return SPOKEN[action]
+  },
   host: async (request) => {
     const { fn, args } = JSON.parse(request) as { fn: HostFunction; args: Record<string, string> }
     const result = await host.act(fn, args)
@@ -372,12 +400,15 @@ const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | 
 export const picture = (data: string) => `data:image/${data.startsWith('/9j') ? 'jpeg' : data.startsWith('UklG') ? 'webp' : 'png'};base64,${data}`
 
 const actions = new Map<number, number>()
+let confirmTimer = 0
 function onEvent(e: MainEvent): void {
   switch (e.type) {
     case 'settings':
       return applySettings(e.settings)
     case 'notice':
       return void add({ from: 'jarvis', text: e.text, status: 'error' })
+    case 'dismiss':
+      return void (get().confirm?.id === e.id && set({ confirm: null }))
     case 'thinking':
       return set({ thinking: e.on })
     case 'memory':
@@ -397,7 +428,7 @@ function onEvent(e: MainEvent): void {
     }
     case 'pull':
       if (e.error) fail(t`No se ha podido descargar ${e.model}: ${e.error}`)
-      if (e.done) void refreshAi()
+      if (e.done) void Promise.all([refreshAi(), refreshSpeech()]).catch(() => {})
       return set({ pull: e.done ? null : e })
     case 'tool': {
       if (e.status === 'running') {
@@ -413,7 +444,8 @@ function onEvent(e: MainEvent): void {
         if (get().confirm) answerConfirm(false)
         set({ confirm: { id: e.id, question: e.arg } })
         // No answer means no. Shorter than the core waits.
-        setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), get().settings.supervision.waitS * 1000)
+        clearTimeout(confirmTimer) // a restarted core counts from one again
+        confirmTimer = window.setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), get().settings.supervision.waitS * 1000)
         void say(e.arg.length > 300 ? `${e.arg.slice(0, 200)}... ${t`El texto completo está en pantalla. ¿Lo autorizas?`}` : e.arg)
         return
       }
@@ -428,20 +460,24 @@ function onEvent(e: MainEvent): void {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let first = true
+let starting = 0
 
-/** Connects, starting the containers if they are not running. Called again whenever the connection drops. */
-export async function start(): Promise<void> {
-  set({ infra: { state: 'starting', detail: t`Conectando...` } })
+/** Connects, starting the containers if they are not running. With `again`, the connection has dropped: if they were stopped on purpose, they stay so. */
+export async function start(again = false): Promise<void> {
+  const mine = ++starting
+  if (!again || get().infra.state !== 'stopped') set({ infra: { state: 'starting', detail: t`Conectando...` } })
   const attempt = () => connect(onEvent, () => {
     // Nothing that was in progress will finish.
     set({ thinking: false, executing: 0, transcribing: false, confirm: null, pull: null, ai: null })
-    void start()
+    void start(true)
   })
   try {
     try {
       await attempt()
     } catch {
-      await host.startInfra((detail) => set({ infra: { state: 'starting', detail } }))
+      if (mine !== starting) return // somebody has asked to start meanwhile
+      const wanted = await host.startInfra(again, (detail) => set({ infra: { state: 'starting', detail } }))
+      if (!wanted) return void (mine === starting && set({ infra: { state: 'stopped', detail: t`El servidor está parado.` } }))
       for (let left = 30; ; left--) {
         try {
           await attempt()
@@ -472,6 +508,7 @@ export async function boot(): Promise<void> {
   player.onChange = (speaking) => set({ speaking })
   player.onError = (e) => fail(t`No puedo hablar: ${errorText(e)}`)
   // Notice the AI engine starting or stopping without the user asking.
+  setInterval(() => get().infra.state === 'stopped' && void start(true), 5000) // somebody may start it from a terminal
   setInterval(() => document.visibilityState === 'visible' && get().infra.state === 'online' && !get().thinking && void refreshAi().catch(() => {}), 15_000)
   await refreshHost()
   await start()

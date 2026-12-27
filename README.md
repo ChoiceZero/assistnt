@@ -37,6 +37,9 @@ Al cerrar la ventana los contenedores siguen en marcha. Para pararlos usa Docker
 | `jarvis-cli update` | Instala la última versión, si es más nueva. Cierra JARVIS si está abierto |
 | `jarvis-cli options` | Enseña todos los ajustes. `options voz` busca, y `options voice.rate` enseña uno y lo que admite |
 | `jarvis-cli options set voice.rate 1.2` | Cambia un ajuste. `options reset voice.rate` lo devuelve a su valor de fábrica |
+| `jarvis-cli status` | Dice si JARVIS y su servidor están en marcha |
+| `jarvis-cli start` | Arranca el servidor y abre JARVIS. Con `stop` se cierra todo y con `restart` se vuelve a arrancar. Añade `server` o `app` para solo uno de los dos |
+| `jarvis-cli power sleep` | Suspende el ordenador. También `lock`, `hibernate`, `signout`, `restart` y `shutdown`; estos tres últimos preguntan antes, salvo con `--yes` |
 
 `install` y `update` admiten `--pre`, para las versiones de prueba, y `--yes`, para no preguntar. Las claves, el micrófono y la cámara concretos se eligen en la ventana.
 
@@ -54,9 +57,12 @@ Di «Jarvis» y la orden, o escríbela abajo.
 
 | Para | Ejemplos |
 |---|---|
-| Programas y carpetas | «abre la calculadora», «abre descargas», «crea una carpeta llamada Viajes en documentos» |
+| Programas y carpetas, que se ven en grande dentro de JARVIS | «abre el navegador», «abre el correo», «abre descargas», «crea una carpeta llamada Viajes en documentos» |
 | Archivos | «busca el archivo factura», «abre el archivo factura» |
 | Ventanas | «qué ventanas hay abiertas», «minimiza la ventana», «cambia a paint», «cierra la ventana» |
+| Dentro de una ventana | «mira la pantalla», «pulsa Guardar», «pulsa Archivo > Guardar», «escribe hola en la ventana», «pulsa Ctrl+S» |
+| Ordenador | «apaga el ordenador», «reinicia el ordenador», «suspende el ordenador», «bloquea la pantalla», «cancela el apagado» |
+| Servidor de JARVIS | «reinicia el servidor», «para el servidor», «cierra JARVIS», «apágate» (cierra todo) |
 | Memoria | «recuerda que mi hermana se llama Ana», «qué recuerdas de Ana», «olvida Ana» |
 | Tareas | «apunta la tarea comprar pan», «qué tareas tengo» |
 | Cámara | «activa cámara», «qué ves», «desactiva cámara» |
@@ -94,7 +100,7 @@ Tú decides en el panel **Supervisión** cuándo tiene que pedirte permiso. El i
 | Nivel | Qué pasa |
 |---|---|
 | Preguntar todo | Pregunta antes de cada función, también las inofensivas |
-| Preguntar solo algunas cosas | El de fábrica. Pregunta antes de borrar, cerrar ventanas, olvidar, encargar trabajo a un agente, enviar mensajes o tocar el teléfono. Puedes cambiarlo función por función |
+| Preguntar solo algunas cosas | El de fábrica. Pregunta antes de borrar, cerrar ventanas, olvidar, encargar trabajo a un agente, enviar mensajes, tocar el teléfono, pulsar o escribir en una ventana, apagar el ordenador o parar el servidor. Puedes cambiarlo función por función |
 | Aceptar todo | No pregunta nunca |
 
 Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo o una página puede borrar archivos o enviar mensajes sin que lo veas antes. El nivel se cambia desde el panel o, confirmándolo en un terminal, con `jarvis-cli`: ni la voz ni la IA pueden hacerlo. Lo que pulsas tú en un panel se hace sin preguntar.
@@ -103,7 +109,7 @@ Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo
 
 **Configuración** reúne lo más habitual. **Todos los ajustes** los tiene todos, con un buscador, un filtro para ver solo los que has cambiado y un botón para devolver cada uno a su valor de fábrica.
 
-- **Idioma**: español, inglés, euskera, gallego y catalán. Las órdenes fijas, como «abre la calculadora», solo existen en español; en los demás idiomas interpreta la IA lo que pides. La voz de Piper habla español.
+- **Idioma**: español, inglés, euskera, gallego y catalán. Las órdenes fijas, como «abre la calculadora», solo existen en español; en los demás idiomas interpreta la IA lo que pides. La voz de fábrica habla español; hay otras en **Modelos locales**.
 - **Aspecto**: oscuro, claro o el del sistema, y el color que quieras. El naranja queda para cuando JARVIS te atiende: te escucha, trabaja o te pregunta.
 
 El panel **Ayuda** responde a lo más habitual y los **Tutoriales** te guían en tres primeros usos. También se abren hablando: «abre el panel de ayuda».
@@ -127,8 +133,19 @@ Todas son opcionales y se configuran en el panel **Conexiones**, salvo la búsqu
 | Búsqueda en Internet | Nada. Usa SearXNG, en su propio contenedor | Da títulos, resúmenes y direcciones; no abre las páginas |
 | Correo | Servidor IMAP y contraseña de aplicación | Solo lee la bandeja de entrada. Outlook.com no admite contraseñas y no funciona |
 | Imágenes | Clave de OpenAI, Gemini o xAI | De pago. Se guardan en Imágenes\JARVIS |
+| Manejar otras ventanas | Windows, o Linux con X11 o Wayland. En Wayland, el escritorio pide permiso para usar el teclado | Usa los nombres que cada programa da a sus botones: los juegos y los que dibujan los suyos no los dan. No escribe contraseñas, ni maneja terminales o programas abiertos como administrador |
 | Teléfono Android | `adb` en el ordenador y la depuración USB activada | Escribe solo texto sin acentos. No funciona con iPhone |
 | Voz de ElevenLabs | Clave y créditos | Apagada de fábrica. Si falla, JARVIS avisa y sigue con Piper |
+
+## Modelos locales
+
+El panel **Modelos locales** cambia lo que funciona en tu ordenador, sin reiniciar nada:
+
+- **Inteligencia**: los modelos de Ollama, LM Studio, llama.cpp y vLLM que tengas, juntos. Los de Ollama se descargan y se borran desde ahí. Si uno no admite herramientas, el panel lo dice: conversa, pero no usa las funciones de JARVIS.
+- **Oído**: cuatro tamaños de Whisper, de 32 a 574 MB.
+- **Voz**: voces de Piper en español, catalán e inglés. No hay ninguna en euskera ni en gallego que funcione con esta versión de Piper.
+
+Con `jarvis-cli options` se elige entre los que ya están descargados.
 
 ## Otros motores de IA
 
@@ -172,7 +189,7 @@ npm run setup      # descarga MediaPipe
 npm run dev        # abre la aplicación y arranca los contenedores
 npm test           # pruebas; con node infra/engines.mjs antes, también con Whisper y Piper reales
 npm run build && cargo test --manifest-path src-tauri/Cargo.toml
-npm run e2e        # maneja la interfaz completa en Chrome, con el núcleo real
+npm run e2e        # maneja la interfaz completa en Chrome, con el núcleo real; la parte de voz necesita node infra/engines.mjs antes
 npm run dist       # instalador, en src-tauri/target/release/bundle/nsis
 ```
 

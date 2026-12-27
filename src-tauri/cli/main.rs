@@ -1,4 +1,4 @@
-//! jarvis-cli: installs, prepares, updates and configures JARVIS from a terminal. The settings themselves are in the
+//! jarvis-cli: installs, prepares, updates, configures, starts and stops JARVIS from a terminal. The settings themselves are in the
 //! container, which also decides what is valid; this asks it with the key the application left on this computer.
 use serde_json::{Value, json};
 use std::{
@@ -6,15 +6,19 @@ use std::{
     env, fs,
     io::{IsTerminal, Write, stdin, stdout},
     path::{Path, PathBuf},
-    process::{Command, ExitCode},
+    process::{Command, ExitCode, Stdio},
+    thread::sleep,
     time::Duration,
 };
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 mod desktop {
     pub type Res<T = String> = Result<T, String>;
 }
 #[path = "../src/infra.rs"]
 mod infra;
+#[path = "../src/power.rs"]
+mod power;
 #[path = "../src/process.rs"]
 #[allow(dead_code)]
 mod process;
@@ -125,6 +129,101 @@ fn installed() -> Option<(PathBuf, String)> {
         ("/usr/bin".into(), output("dpkg-query", &["-W", "-f=${Version}", "jarvis"])?)
     };
     Some((infra(&dir), version)).filter(|(f, _)| f.join("compose.yml").exists())
+}
+
+/// The application itself, to open it.
+fn program() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "jarvis.exe" } else { "jarvis" };
+    let beside = env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(name)));
+    let installed = installed().and_then(|(infra, _)| if cfg!(windows) { Some(infra.parent()?.join(name)) } else { Some("/usr/bin/jarvis".into()) });
+    [beside, installed, app_image()].into_iter().flatten().find(|f| f.is_file())
+}
+/// Those of the open application. By its path: another program may have the same name.
+fn open() -> Res<(System, Vec<Pid>)> {
+    // A new list each time: the old one remembers those that have ended.
+    let mut system = System::new().map_err(|e| e.to_string())?;
+    let real = |f: &Path| f.canonicalize().unwrap_or_else(|_| f.into());
+    let program = program().map(|p| real(&p));
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::Always));
+    let ids = system.processes().iter().filter(|(_, p)| p.thread_kind().is_none() && p.exe().is_some_and(|exe| {
+        // An AppImage runs from a folder of its own, different each time.
+        Some(real(exe)) == program || exe.to_string_lossy().contains("/.mount_JARVIS") && exe.file_name() == Some("jarvis".as_ref())
+    })).map(|(id, _)| *id).collect();
+    Ok((system, ids))
+}
+fn close_app() -> Res<bool> {
+    if open()?.1.is_empty() {
+        return Ok(false);
+    }
+    // Asked first, so that it stops the agents it has working.
+    if let Some(program) = program() {
+        let _ = process::command(&program).arg("--quit").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    }
+    let gone = || (0..40).any(|_| open().is_ok_and(|(_, ids)| ids.is_empty()) || { sleep(Duration::from_millis(250)); false });
+    if !gone() {
+        let (system, ids) = open()?;
+        for id in ids {
+            system.process(id).map(|p| p.kill());
+        }
+        if !gone() {
+            return Err(t("JARVIS no se ha cerrado.", &[]));
+        }
+    }
+    Ok(true)
+}
+fn open_app() -> Res<()> {
+    let program = program().ok_or_else(|| t("JARVIS no está instalado. Usa «jarvis-cli install».", &[]))?;
+    process::command(&program).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("{}: {e}", program.display()))?;
+    println!("{}", t("JARVIS se está abriendo.", &[]));
+    Ok(())
+}
+fn start_server() -> Res<()> {
+    let (folder, version) = installed().ok_or_else(|| t("JARVIS no está instalado. Usa «jarvis-cli install».", &[]))?;
+    let data = data()?;
+    infra::start(&folder, &data, &infra::token(&data)?, &version, |line| println!("{}", native(&line)))?;
+    println!("{}", t("El servidor está en marcha.", &[]));
+    Ok(())
+}
+
+/// Without `what`, both. The window first when closing, and last when opening: without a server it has nothing to show.
+fn control(order: &str, what: Option<&str>) -> Res<()> {
+    let (server, app) = (what != Some("app"), what != Some("server"));
+    let mut reopen = app && order == "start";
+    if order != "start" {
+        if app {
+            let was = close_app()?;
+            println!("{}", if was { t("JARVIS se ha cerrado.", &[]) } else { t("JARVIS no estaba abierto.", &[]) });
+            reopen = order == "restart" && (was || what == Some("app"));
+        }
+        if server {
+            let was = infra::stop(&data()?)?;
+            println!("{}", if was { t("El servidor se ha parado.", &[]) } else { t("El servidor no estaba en marcha.", &[]) });
+        }
+    }
+    // An AppImage keeps the containers inside: only opening it starts them.
+    if server && order != "stop" && !(reopen && installed().is_none()) {
+        start_server()?;
+    }
+    if reopen { open_app() } else { Ok(()) }
+}
+fn status() -> Res<()> {
+    println!("{}", if infra::running() { t("El servidor está en marcha.", &[]) } else { t("El servidor está parado.", &[]) });
+    println!("{}", if open()?.1.is_empty() { t("JARVIS está cerrado.", &[]) } else { t("JARVIS está abierto.", &[]) });
+    Ok(())
+}
+
+/// The words of the terminal and the ones of the application.
+const POWER: [(&str, &str); 6] = [("lock", "bloquear"), ("sleep", "suspender"), ("hibernate", "hibernar"), ("signout", "cerrar sesion"), ("restart", "reiniciar"), ("shutdown", "apagar")];
+fn power(order: &str, sure: bool) -> Res<()> {
+    let (_, action) = POWER.iter().find(|(name, _)| *name == order).ok_or_else(|| t("No conozco «{0}». Usa «jarvis-cli help».", &[order]))?;
+    power::check(action)?;
+    let question = match *action {
+        "cerrar sesion" => t("¿Cierro tu sesión?", &[]),
+        "reiniciar" => t("¿Reinicio el ordenador?", &[]),
+        "apagar" => t("¿Apago el ordenador?", &[]),
+        _ => return power::act(action),
+    };
+    if sure || yes(&format!("{question} {}", t("Lo que no hayas guardado se puede perder.", &[])), false)? { power::act(action) } else { Ok(()) }
 }
 
 // Installing and updating.
@@ -249,7 +348,7 @@ impl Core {
         let token = given.clone().map_or_else(|| infra::token(&data()?), Ok)?;
         if given.is_none() && !infra::running() {
             let (folder, version) = installed().ok_or_else(|| t("JARVIS no está en marcha. Ábrelo y vuelve a intentarlo.", &[]))?;
-            infra::start(&folder, &token, &version, |line| println!("{}", native(&line)))?;
+            infra::start(&folder, &data()?, &token, &version, |line| println!("{}", native(&line)))?;
         }
         let core = Core { token };
         let settings = core.call("settings:get", json!([]))?;
@@ -382,6 +481,11 @@ fn help() {
         (format!("options [{text}]"), t("Enseña los ajustes, todos o los que contienen el texto", &[])),
         (format!("options set <{setting}> <{value}>"), t("Cambia un ajuste", &[])),
         (format!("options reset <{setting}>"), t("Devuelve un ajuste a su valor de fábrica", &[])),
+        ("status".into(), t("Dice si JARVIS y su servidor están en marcha", &[])),
+        ("start [server|app]".into(), t("Arranca el servidor y abre JARVIS, o solo uno de los dos", &[])),
+        ("stop [server|app]".into(), t("Cierra JARVIS y para el servidor, o solo uno de los dos", &[])),
+        ("restart [server|app]".into(), t("Para y vuelve a arrancar", &[])),
+        (format!("power <{}>", POWER.map(|(name, _)| name).join("|")), format!("\n  {:<30} {}", "", t("Bloquea, suspende, hiberna, cierra la sesión, reinicia o apaga el ordenador", &[]))),
     ] {
         println!("  {order:<30} {text}");
     }
@@ -401,6 +505,18 @@ fn run(args: &[String]) -> Res<()> {
         }
         Some("setup") => flags(&[]).and_then(|_| setup()),
         Some("options") => options(&args[1..]),
+        Some("status") => flags(&[]).and_then(|_| status()),
+        Some(order @ ("start" | "stop" | "restart")) => {
+            flags(&["server", "app"])?;
+            control(order, args.get(1).filter(|_| args.len() == 2).map(String::as_str))
+        }
+        Some("power") => {
+            let words: Vec<&str> = args[1..].iter().map(String::as_str).filter(|a| *a != "--yes").collect();
+            match words[..] {
+                [order] => power(order, has("--yes")),
+                _ => Err(t("Faltan datos. Usa «jarvis-cli help».", &[])),
+            }
+        }
         Some("--version" | "-V") => {
             println!("{VERSION}");
             Ok(())

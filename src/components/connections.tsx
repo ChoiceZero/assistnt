@@ -5,7 +5,7 @@ import type { PhoneScreen, Settings } from '../../shared/types'
 import { call, host } from '../bridge'
 import { patch, picture, player, refreshHost, submit } from '../jarvis'
 import { errorText, useApp } from '../store'
-import { attempt, useLoad } from './contents'
+import { attempt, useLoad, useTools } from './contents'
 
 function Key({ id, server, label }: { id: string; server: string; label: string }) {
   const saved = useApp((s) => !!s.host?.secrets.includes(id))
@@ -23,15 +23,15 @@ const IMAGE_PROVIDERS = ['openai', 'gemini', 'xai'] as const
 const MAIL = { 'imap.gmail.com': 'Gmail', 'imap.mail.yahoo.com': 'Yahoo', 'imap.mail.me.com': 'iCloud' }
 
 export function Connections() {
-  const { email, images, voice } = useApp((s) => s.settings)
+  const { ai, email, images, voice } = useApp((s) => s.settings)
   const secrets = useApp((s) => s.host?.secrets)
-  const [tools] = useLoad(() => call('tools:list'), [secrets, email, images])
+  const [tools] = useTools()
   const ready = (name: string) => !!tools?.some((tool) => tool.name === name)
   const [server, setServer] = useState(email.server)
   const [user, setUser] = useState(email.user)
   const hasEleven = !!secrets?.includes('elevenlabs')
-  const [voices] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [hasEleven])
-  const base = (id: keyof typeof PROVIDERS) => new URL(PROVIDERS[id].baseUrl).origin
+  const [voices] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [secrets])
+  const base = (id: keyof typeof PROVIDERS) => new URL(ai.baseUrl[id] || PROVIDERS[id].baseUrl).origin // the conversation uses the same key
   return (
     <div className="stack">
       <h3>{t`Búsqueda en Internet`}</h3>

@@ -16,6 +16,10 @@
 | Abrir JARVIS al iniciar sesión | Sí | Solo en Linux: la aplicación real crea y quita su entrada de inicio. En Windows, pendiente | Pendiente |
 | Paneles, barra lateral, ratón, teclado | Sí | Sí, en Chrome con la parte nativa simulada | Pendiente |
 | Parte nativa (Rust): archivos, papelera, agentes, teléfono, claves, ventanas | Sí | Sí: el programa de pruebas de Windows, ejecutado con Wine. En un Windows real, pendiente | Pendiente |
+| Programas dentro del panel Ventanas | Sí | Reconocer y colocar la ventana de otro programa, con Wine; el panel, en Chrome con la parte nativa simulada. Las dos cosas juntas, el correo predeterminado y varios monitores, no | Pendiente |
+| Manejar otras ventanas (ratón, teclado y nombres) | Sí | Con Wine: ratón y teclado sobre controles reales. Wine no da los nombres de los controles ni dice cuáles son contraseñas, así que leer una ventana y negarse a escribir contraseñas no se ha comprobado. En Linux, contra programas reales de GTK 3, GTK 4, Qt 6 y Chrome, en X11 y en KWin con Wayland y el diálogo de permiso de KDE; GNOME y otros escritorios con Wayland, no | Pendiente |
+| Apagar, suspender y reiniciar el ordenador | Sí | La cuenta atrás, cancelarla y qué orden se daría. Ninguna se ha ejecutado de verdad | Pendiente |
+| Parar, arrancar y reiniciar el servidor | Sí | En la interfaz, con la parte nativa simulada; `jarvis-cli`, en Linux con un Docker simulado | Pendiente |
 | Ventana de Tauri unida al contenedor | Sí | Sí, en Linux: la aplicación real contra el contenedor real creó una carpeta en el disco. La versión actual, contra el núcleo sin contenedor, guardó una rutina | Pendiente |
 | Idiomas (inglés, euskera, gallego y catalán), tema claro y color | Sí | Sí: que ningún texto falte ni sobre, y cambiarlos en la interfaz. Las traducciones no las ha revisado nadie que hable cada idioma | Pendiente |
 | Primera puesta en marcha, ayuda, tutoriales, acerca de y privacidad | Sí | Sí, en Chrome | Pendiente |
@@ -34,6 +38,7 @@
 | Crear imágenes | Sí, según la documentación | Con un servidor simulado | Pendiente: ninguna cuenta real |
 | Teléfono Android | Sí, según la documentación | Con un `adb` simulado | Pendiente: ningún teléfono real |
 | ElevenLabs (opcional) | Sí, según la documentación | Con un servidor simulado, incluida la vuelta a Piper | Pendiente: ninguna cuenta real |
+| Cambiar, descargar y borrar modelos locales | Sí | Sí, en Linux: con Ollama, Whisper y Piper reales, sin contenedor. LM Studio, llama.cpp y vLLM, contra un servidor simulado | Pendiente |
 | Motores externos y otros motores locales | Sí | Los tres protocolos contra servidores simulados | Pendiente: ninguno con una cuenta real |
 | Claude Code y OpenCode | Sí | Ejecuciones reales en Linux con la versión anterior, de Electron. Con esta, programas simulados | Pendiente |
 | Codex, Gemini CLI, Copilot, Aider, Grok, Hermes y OpenClaw (Moltbot) | Sí, según su documentación | Con programas simulados | Pendiente |
@@ -66,11 +71,14 @@ src/            Interfaz (React, Three.js), en WebView2
 src-tauri/src/  Lo que toca el ordenador (Rust)
   main.rs       Órdenes que acepta de la interfaz, configuración propia
   desktop.rs    Archivos, carpetas y programas
-  window.rs     Ventanas
+  window.rs     Ventanas, y colocarlas sobre el panel que les guarda el sitio
+  screen.rs     Leer una ventana (UI Automation) y usar el ratón y el teclado
+  screen_linux.rs  Lo mismo en Linux: AT-SPI, y el portal RemoteDesktop para el teclado en Wayland
+  power.rs      Apagar, suspender y demás
   agents.rs     Agentes de terminal
   phone.rs      Android con adb
   secrets.rs    Claves
-  infra.rs      Arranque de los contenedores
+  infra.rs      Arranque y parada de los contenedores
 src-tauri/cli/  jarvis-cli, para el terminal
 core/           Lo que no necesita el ordenador (Node), dentro del contenedor
   server.ts     Conexión con la interfaz
@@ -107,12 +115,14 @@ En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa 
 - Los programas salen de una lista cerrada; los tuyos solo se añaden desde el diálogo del sistema. Nunca se ejecuta texto de un modelo en una consola.
 - Los archivos se limitan a tus carpetas personales, sin ocultas ni enlaces que salgan de ellas. No se abren ejecutables ni scripts como documentos.
 - Borrar envía a la papelera. Las acciones delicadas piden permiso, salvo que elijas «Aceptar todo» o las marques como «Nunca» en el panel Supervisión. Si no contestas a tiempo (55 segundos de fábrica), la respuesta es no.
-- `jarvis-cli` habla con el núcleo por HTTP (`POST /call`) con la misma clave que la ventana, y no la desconecta. Los ajustes de supervisión exigen un terminal y una confirmación.
+- `jarvis-cli` habla con el núcleo por HTTP (`POST /call`) con la misma clave que la ventana, y no la desconecta. Los ajustes de supervisión exigen un terminal y una confirmación. Para cerrar la aplicación abierta ejecuta `jarvis --quit`, que se lo pide a esa.
+- Parar el servidor a propósito deja `server-stopped` en la carpeta de datos, para que una ventana abierta no lo arranque sola al perder la conexión. Arrancarlo lo borra.
+- Antes de pulsar en una ventana se comprueba que ese punto es suyo. No se usa la tecla Windows ni se manejan terminales: ahí escribir es ejecutar.
 - Ninguna función ni orden de voz puede cambiar el nivel de supervisión, y una rutina no puede crear ni ejecutar otras.
 - La cámara arranca apagada y un aviso la señala mientras está encendida. El modo privacidad apaga cámara y micrófono.
 - El audio se transcribe en el equipo y no se guarda. Los registros del núcleo se ven con `docker logs jarvis-core-1`.
 - Cada clave se ata al servidor para el que se escribió.
-- El correo se abre en solo lectura. Páginas, correos y pantallas del teléfono se entregan a la IA como datos; aun así, un texto malicioso podría influir en lo que responde, y por eso las acciones delicadas piden permiso de fábrica. Con «Aceptar todo» esa protección desaparece.
+- El correo se abre en solo lectura. Páginas, correos, ventanas y pantallas del teléfono se entregan a la IA como datos; aun así, un texto malicioso podría influir en lo que responde, y por eso las acciones delicadas piden permiso de fábrica. Con «Aceptar todo» esa protección desaparece.
 
 Límite conocido: un agente con permiso para modificar archivos actúa con tu usuario, así que puede leer la clave del núcleo y simular un terminal. JARVIS le da una carpeta de trabajo, pero quien impone los límites es el propio agente.
 

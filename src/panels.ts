@@ -22,6 +22,7 @@ export function restorePanels(): void {
   const saved = get().settings.ui.panels
   const panels = { ...PANEL_DEFAULTS }
   for (const id of Object.keys(panels) as PanelId[]) if (saved[id] && valid(saved[id])) panels[id] = { ...panels[id], ...saved[id] }
+  panels.ventanas = { ...panels.ventanas, open: false } // what it had is not there any more
   set({ panels })
   restoreOrder()
 }

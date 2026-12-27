@@ -50,6 +50,11 @@ impl Desktop {
 
     /// Resolves links and rejects anything outside the user's own folders, hidden folders included.
     fn inside(&self, path: &Path) -> Res<PathBuf> {
+        // Only looking at a network path already contacts its server, and Windows tells it who the user is.
+        let plain = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+        if plain(path).starts_with("\\\\") && !self.folders.values().any(|root| plain(path).starts_with(&plain(root))) {
+            return Err("Esa ruta está fuera de tus carpetas personales.".into());
+        }
         let real = dunce::canonicalize(path).map_err(|_| format!("No existe «{}».", path.display()))?;
         let ok = self.roots().iter().any(|root| {
             real.strip_prefix(root).is_ok_and(|rel| {
@@ -90,10 +95,10 @@ impl Desktop {
         }
         let deadline = Instant::now() + Duration::from_secs(5);
         // The home folder goes last: what people look for is usually in the others.
-        let mut queue: VecDeque<_> = self.folders.iter().filter(|(k, _)| **k != "inicio").map(|(_, p)| (p.clone(), 0)).collect();
-        queue.extend(self.folders.get("inicio").map(|p| (p.clone(), 0)));
+        let mut queue: VecDeque<_> = self.folders.iter().filter(|(k, _)| **k != "inicio").map(|(_, p)| p.clone()).collect();
+        queue.extend(self.folders.get("inicio").cloned());
         let (mut seen, mut found) = (HashSet::new(), Vec::new());
-        while let Some((dir, depth)) = queue.pop_front() {
+        while let Some(dir) = queue.pop_front() {
             if !seen.insert(dir.clone()) {
                 continue;
             }
@@ -110,8 +115,8 @@ impl Desktop {
                 if words.iter().all(|w| name.contains(w)) && !found.contains(&path) {
                     found.push(path.clone());
                 }
-                if kind.is_dir() && depth < 8 {
-                    queue.push_back((path, depth + 1));
+                if kind.is_dir() {
+                    queue.push_back(path);
                 }
             }
         }
@@ -181,6 +186,9 @@ pub fn program(name: &str) -> Option<String> {
         "explorador" => format!("{}\\explorer.exe", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())),
         "ajustes" => "ms-settings:".into(),
         "navegador" => "https://duckduckgo.com".into(),
+        "correo" => mail()?,
+        "gmail" => "https://mail.google.com".into(),
+        "outlook" => "https://outlook.live.com/mail/".into(),
         "bloc de notas" => system("notepad.exe"),
         "paint" if Path::new(&system("mspaint.exe")).exists() => system("mspaint.exe"),
         "paint" => "ms-paint:".into(),
@@ -188,6 +196,31 @@ pub fn program(name: &str) -> Option<String> {
         "recortes" => "ms-screenclip:".into(),
         _ => return None,
     })
+}
+
+/// The program that Windows uses for mail, if it is not just the browser.
+#[cfg(windows)]
+fn mail() -> Option<String> {
+    use windows::{Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR, ASSOCSTR_APPID, ASSOCSTR_EXECUTABLE, AssocQueryStringW}, core::{PCWSTR, PWSTR, w}};
+    let ask = |what: ASSOCSTR| {
+        let mut text = [0u16; 600];
+        let mut len = text.len() as u32;
+        let found = unsafe { AssocQueryStringW(ASSOCF_NONE, what, w!("mailto"), PCWSTR::null(), Some(PWSTR(text.as_mut_ptr())), &mut len) };
+        found.is_ok().then(|| String::from_utf16_lossy(&text[..(len as usize).saturating_sub(1)])).filter(|t| !t.is_empty())
+    };
+    // The ones from the Store have no file to open, only a name with «!».
+    if let Some(id) = ask(ASSOCSTR_APPID).filter(|id| id.contains('!')) {
+        return Some(format!("shell:AppsFolder\\{id}"));
+    }
+    ask(ASSOCSTR_EXECUTABLE).filter(|exe| {
+        let name = base(Path::new(exe)).to_lowercase();
+        // OpenWith is what Windows answers when there is none.
+        Path::new(exe).is_file() && !["openwith", "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore", "winebrowser"].iter().any(|b| name.starts_with(b))
+    })
+}
+#[cfg(not(windows))]
+fn mail() -> Option<String> {
+    None
 }
 
 #[cfg(windows)]
@@ -246,6 +279,20 @@ mod tests {
         put(&d, "Documents/informe.pdf");
         assert_eq!(d.open_file("informe").unwrap(), "He abierto informe.pdf.");
         put(&d, "Downloads/informe.txt");
+        assert!(d.open_file("informe").unwrap_err().contains("Dime cuál"));
+    }
+    #[test]
+    fn no_contacta_con_servidores_ajenos() {
+        let (_dir, d) = home();
+        for path in [r"\\servidor\compartida\informe.pdf", "//servidor/compartida/informe.pdf"] {
+            assert!(d.inside(Path::new(path)).unwrap_err().contains("fuera de tus carpetas"), "{path}");
+        }
+    }
+    #[test]
+    fn ve_una_copia_por_muy_dentro_que_este() {
+        let (_dir, d) = home();
+        put(&d, "Documents/informe.pdf");
+        put(&d, "Documents/1/2/3/4/5/6/7/8/9/10/informe.pdf");
         assert!(d.open_file("informe").unwrap_err().contains("Dime cuál"));
     }
     #[test]

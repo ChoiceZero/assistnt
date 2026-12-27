@@ -89,6 +89,70 @@ if (native) await step('escritorio y teléfono: cada botón pide lo que dice', a
   check((await ask('mira el móvil')).includes('Enviar'), 'no lee la pantalla')
   check((await page.locator('.chat img').count()) === 1, 'no enseña la pantalla')
 })
+if (native) await step('ordenador: apagar pide confirmación y se puede cancelar', async () => {
+  const last = () => JSON.stringify(native.acts.at(-1))
+  await page.click('.rail button:has-text("Escritorio")')
+  const p = page.locator('[data-panel=escritorio]')
+  await p.locator('button:text-is("Apagar")').click()
+  await p.locator('.warning').waitFor()
+  check(!native.acts.some(([fn]) => fn === 'power'), 'apaga sin preguntar')
+  await p.locator('.warning + .row button:text-is("Apagar")').click()
+  await p.locator('text=15 segundos').waitFor()
+  await p.locator('button:text-is("Cancelar")').click()
+  await until(() => last() === '["power",{"action":"cancelar"}]', last)
+  await p.locator('text=sigue como estaba').waitFor()
+  await p.locator('.close').click()
+  check((await ask('mira la pantalla')).includes('Guardar (botón)'), 'no lee la ventana')
+})
+if (native) await step('servidor: parado no vuelve solo; se arranca con el botón y se reinicia de viva voz', async () => {
+  await ask('abre el panel de estado general')
+  await page.click('[data-panel=estado] button:text-is("Parar")')
+  await page.locator('.infra:has-text("El servidor está parado")').waitFor()
+  await page.waitForTimeout(5500) // it looks every five seconds whether somebody has started it
+  check(native.server.stopped, 'ha arrancado solo')
+  await page.screenshot({ path: join(shots, 'servidor.png') })
+  await page.click('.infra button:text-is("Arrancar")')
+  await page.waitForSelector('.infra', { state: 'detached' })
+  await order('reinicia el servidor')
+  await page.click('dialog.confirm button.danger')
+  await until(() => native.server.starts === 2, 'no lo reinicia', 20_000) // it says so aloud first
+  await page.waitForSelector('.infra', { state: 'detached' })
+  check((await ask('qué hora es')).includes('Son las'), 'no responde al volver')
+  await page.click('[data-panel=estado] .close')
+  errors.splice(0, errors.length, ...errors.filter((e) => !/WebSocket connection/.test(e))) // it was not there, on purpose
+})
+if (native) await step('los programas se ven en grande, en el centro, y nunca tapan una pregunta', async () => {
+  const { desktop } = native
+  const last = () => desktop.docks.at(-1)
+  const p = page.locator('[data-panel=ventanas]')
+  desktop.opening = { id: '#7', title: 'DuckDuckGo', app: 'msedge' }
+  await ask('abre el navegador')
+  await until(() => last()?.[0] === '#7' && last()[1], () => JSON.stringify(last()))
+  await page.waitForTimeout(500) // the opening animation
+  const [x, y, w, h] = last()[1]
+  check(w > 1200 && h > 600 && Math.abs(x + w / 2 - (84 + (1440 - 84) / 2)) < 4, `${last()}`)
+  const [top, bottom] = [await page.locator('.app > header').boundingBox(), await page.locator('.command').boundingBox()]
+  check(y > top.y + top.height && y + h < bottom.y, 'tapa la cabecera o la barra de órdenes')
+  await page.screenshot({ path: join(shots, 'ventanas.png') })
+
+  desktop.opening = { id: '#8', title: 'Bandeja de entrada', app: 'outlook' }
+  await ask('abre mi correo')
+  await until(() => last()[0] === '#8' && last()[1], () => JSON.stringify(last()))
+  check((await p.locator('.tabs > span').count()) === 2, 'faltan pestañas')
+  await p.locator('.tabs button:text-is("DuckDuckGo")').click()
+  await until(() => last()[0] === '#7' && last()[1], () => JSON.stringify(last()))
+
+  await order('todos los días a las 9 di Hola') // needs permission
+  await page.waitForSelector('dialog.confirm')
+  await until(() => last()[1] === null, 'tapa la pregunta')
+  await page.click('dialog.confirm button:has-text("No")')
+  await until(() => last()[1], 'no vuelve')
+
+  await p.getByText('Sacar del panel').click()
+  await until(() => native.acts.some((a) => JSON.stringify(a) === '["window",{"action":"switch","title":"#7"}]'), 'no la suelta')
+  await p.locator('[aria-label="Cerrar Bandeja de entrada"]').click()
+  await until(async () => (await p.count()) === 0, 'el panel vacío sigue abierto')
+})
 await step('rutinas: crear, ejecutar, y crear hablando', async () => {
   await page.click('.rail button:has-text("Rutinas")')
   const p = page.locator('[data-panel=rutinas]')

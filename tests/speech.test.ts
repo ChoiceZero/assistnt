@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Speech } from '../core/voice/speech'
@@ -66,6 +67,29 @@ describe.skipIf(!existsSync(join(dir, 'piper')))('motores de voz reales', () => 
     expect(await Promise.all([speech.transcribe(wav), speech.transcribe(wav)])).toHaveLength(2)
   })
   it('no se activa con una frase cualquiera', async () => expect(afterWake(await hear('Hoy he comido lentejas con mi hermana.'), 'jarvis')).toBeNull())
+  it('usa los modelos descargados, que están en otra carpeta, y no borra el que está en uso', { retry: 1 }, async () => {
+    const own = mkdtempSync(join(tmpdir(), 'modelos-'))
+    for (const sub of ['models', 'voices']) mkdirSync(join(own, sub))
+    const [ear, voice] = ['ggml-tiny-q5_1.bin', 'es_ES-sharvard-medium.onnx']
+    cpSync(join(dir, 'models/ggml-base-q5_1.bin'), join(own, 'models', ear))
+    for (const end of ['', '.json']) cpSync(join(dir, `voices/es_MX-ald-medium.onnx${end}`), join(own, 'voices', voice + end))
+    const mine = { ...defaults.voice, sttModel: ear, voice }
+    const other = new Speech(dir, () => mine, () => undefined, () => {}, console.error, own)
+    const wav = await other.synthesize('Yarvis, abre la calculadora.')
+    expect(wav.byteLength).toBeGreaterThan(1000)
+    expect(await other.transcribe(toWav(resample(wav)))).toMatch(/calculadora/i)
+    expect(other.list().filter((m) => m.active).map((m) => m.id)).toEqual([ear, voice])
+    expect(() => other.remove(voice)).toThrow('en uso')
+    expect(() => other.remove('es_ES-davefx-medium.onnx')).toThrow('no válido')
+    mine.voice = defaults.voice.voice
+    other.remove(voice)
+    expect(other.list().find((m) => m.id === voice)).toMatchObject({ ready: false, removable: false })
+    // With its file gone, the one that comes with the container takes its place.
+    mine.sttModel = 'ya-no-esta.bin'
+    expect(other.list().find((m) => m.kind === 'oido' && m.active)!.id).toBe('ggml-base-q5_1.bin')
+    other.stop()
+    rmSync(own, { recursive: true })
+  })
   it('cambia de voz y de velocidad', async () => {
     const phrase = 'Buenas tardes, señor. Todos los sistemas funcionan con normalidad y no hay tareas pendientes.'
     const normal = await speech.synthesize(phrase)

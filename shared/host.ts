@@ -2,7 +2,7 @@ import { t } from './i18n'
 import type { T3Thread } from './types'
 
 /** Names the model may use. What each one runs is decided by the desktop application (src-tauri), never here. */
-export const APPS = ['calculadora', 'explorador', 'ajustes', 'navegador', 'bloc de notas', 'paint', 'administrador de tareas', 'recortes']
+export const APPS = ['calculadora', 'explorador', 'ajustes', 'navegador', 'correo', 'gmail', 'outlook', 'bloc de notas', 'paint', 'administrador de tareas', 'recortes']
 
 export const AGENTS: Record<string, { label: string }> = {
   claude: { label: 'Claude Code' },

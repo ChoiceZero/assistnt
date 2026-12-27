@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { serve } from './server'
 
 const { JARVIS_TOKEN: token, DATA_DIR = 'out/data', SPEECH_DIR = 'resources/speech', PORT = '48765', LISTEN = '127.0.0.1', SEARCH_URL, RELEASES_URL } = process.env
@@ -12,6 +12,6 @@ const log = (message: string) => console.log(`${new Date().toISOString()} ${mess
 process.on('uncaughtException', (e) => log(`Excepción: ${e.stack}`))
 process.on('unhandledRejection', (e) => log(`Promesa rechazada: ${(e as Error)?.stack ?? e}`))
 
-const core = await serve({ token, db: join(DATA_DIR, 'jarvis.db'), speechDir: SPEECH_DIR, search: SEARCH_URL, releases: RELEASES_URL, port: Number(PORT), listen: LISTEN, log })
+const core = await serve({ token, db: join(DATA_DIR, 'jarvis.db'), speechDir: resolve(SPEECH_DIR), modelsDir: resolve(DATA_DIR, 'speech'), search: SEARCH_URL, releases: RELEASES_URL, port: Number(PORT), listen: LISTEN, log })
 log(`Núcleo listo en ${LISTEN}:${core.port}`)
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void core.close().finally(() => process.exit(0)))

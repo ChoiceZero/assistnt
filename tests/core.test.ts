@@ -111,6 +111,24 @@ describe('el ordenador se maneja a través de la aplicación', () => {
     expect((await c.call('assistant:send', 'toca Enviar en el móvil')).text).toBe('Hecho.')
     expect(act).toHaveBeenLastCalledWith('phone_act', { action: 'tocar', target: 'Enviar' })
   })
+  it('ventanas: lee por nombres, y pulsar pide permiso y no cambia de ventana mientras tanto', async () => {
+    const act = vi.fn((fn: string, _a: Record<string, string>) => (fn === 'pc_look' ? '{"title":"Nota","elements":[{"label":"Guardar","kind":"botón"}]}' : fn === 'pc_find' ? '{"id":"#7","title":"Nota"}' : 'Hecho.'))
+    let c = await client(act, 'no')
+    expect((await c.call('assistant:send', 'mira la pantalla')).text).toBe('En «Nota» hay 1 elementos.\nGuardar (botón)')
+    expect((await c.call('assistant:send', 'pulsa Guardar')).text).toContain('Cancelado')
+    expect(act.mock.calls.some(([fn]) => fn === 'pc_act')).toBe(false)
+    c = await client(act)
+    await c.call('assistant:send', 'pulsa Guardar (botón)')
+    expect(act).toHaveBeenLastCalledWith('pc_act', { action: 'pulsar', target: 'Guardar', window: '#7' })
+  })
+  it('apagar pide permiso; suspender, no', async () => {
+    const act = vi.fn((_fn: string, _a: Record<string, string>) => 'Hecho.')
+    const c = await client(act, 'no')
+    expect((await c.call('assistant:send', 'apaga el ordenador')).text).toContain('Cancelado')
+    expect(act).not.toHaveBeenCalled()
+    await c.call('assistant:send', 'suspende el ordenador')
+    expect(act).toHaveBeenLastCalledWith('power', { action: 'suspender' })
+  })
   it('Claude Code como cerebro: recibe la conversación, no herramientas', async () => {
     await tell({ agents: ['claude'] })
     const act = vi.fn((_: string, _a: Record<string, string>) => 'Buenas tardes.')
@@ -122,6 +140,41 @@ describe('el ordenador se maneja a través de la aplicación', () => {
     expect(act.mock.calls[0][1]).toMatchObject({ agent: 'claude', task: expect.stringMatching(/J\.A\.R\.V\.I\.S\.[\s\S]*Usuario: [\s\S]*cuéntame algo/) })
     await c.call('settings:reset')
   })
+})
+
+it('lo que esperaba una respuesta siempre termina: si no vale, si se cancela o si llega otra ventana', async () => {
+  const c = await client()
+  c.ws.removeAllListeners('message')
+  let asked = (_: { id: number; name: string }) => {}
+  const gone: number[] = []
+  c.ws.on('message', (raw) => {
+    const m = JSON.parse(String(raw))
+    if (!m.event) return c.waiting.get(m.id)?.(m)
+    if (m.event.type === 'command') asked(m.event)
+    if (m.event.type === 'dismiss') gone.push(m.event.id)
+  })
+  const next = () => new Promise<{ id: number; name: string }>((ok) => (asked = ok))
+  let question = next()
+  let reply = c.call('assistant:send', 'abre la calculadora')
+  void c.call('ui:result', (await question).id, true, 'x'.repeat(300_001))
+  expect(await reply).toMatchObject({ text: 'Dato no válido', error: true })
+
+  await c.call('memory:save', 'personal', 'Mi gato se llama Lino')
+  question = next()
+  reply = c.call('assistant:send', 'olvida gato')
+  const { id, name } = await question
+  expect(name).toBe('confirm')
+  await c.call('assistant:cancel')
+  await reply
+  expect(gone).toEqual([id])
+  expect(await c.call('memory:list', 'gato')).toHaveLength(1)
+  await c.call('memory:clear')
+
+  question = next()
+  void c.call('assistant:send', 'abre la calculadora')
+  await question
+  const other = await client(() => 'Abierta.')
+  expect((await other.call('actions:list'))[0]).toMatchObject({ tool: 'open_app', ok: false, result: 'Cancelado.' })
 })
 
 it('olvidar borra el recuerdo que se confirmó, o ninguno', async () => {
@@ -252,7 +305,7 @@ describe('hilos', () => {
     const c = await start()
     await c.call('routines:save', 0, { name: 'Prueba', steps: ['háblame de trenes', 'nueva conversación'], trigger: { type: 'manual' }, enabled: true, level: 'aceptar' })
     await c.call('assistant:send', 'uno')
-    await c.call('routines:run', 1)
+    await c.call('routines:run', (await c.call('routines:list')).at(-1).id)
     await vi.waitFor(() => expect(c.events.filter((e) => e.type === 'routine')).toHaveLength(2))
     expect(c.events.filter((e) => e.type === 'thread')).toEqual([])
     expect((await c.call('threads:list', '')).map((x: any) => x.title)).toEqual(['uno'])

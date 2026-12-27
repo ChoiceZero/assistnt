@@ -66,24 +66,25 @@ pub fn look(stop: &Stop) -> Res<Screen> {
 }
 
 /// One exact match, or one partial match. Anything else is a question for the user.
-fn pick<T: Clone>(all: &[T], name: impl Fn(&T) -> String, wanted: &str) -> Res<T> {
+pub fn pick<T: Clone>(all: &[T], name: impl Fn(&T) -> String, wanted: &str, missing: &str) -> Res<T> {
     let wanted = fold(wanted);
     let with = |test: &dyn Fn(&str) -> bool| all.iter().filter(|e| test(&fold(&name(e)))).cloned().collect::<Vec<_>>();
     let exact = with(&|n| n == wanted);
     let hits = if exact.is_empty() { with(&|n| n.contains(&wanted)) } else { exact };
     match hits.as_slice() {
         [one] => Ok(one.clone()),
-        [] => Err(format!("No encuentro «{wanted}» en el teléfono.")),
+        [] => Err(missing.into()),
         many => Err(format!("Hay varias coincidencias con «{wanted}»: {}. Dime cuál.", many.iter().take(5).map(&name).collect::<Vec<_>>().join(", "))),
     }
 }
 
 pub fn act(action: &str, target: &str, stop: &Stop) -> Res {
     connected(stop)?;
+    let missing = format!("No encuentro «{target}» en el teléfono.");
     let shell = |line: String| adb(&["shell", &line], stop);
     match action {
         "tocar" => {
-            let e = pick(&elements(stop)?, |e| e.label.clone(), target)?;
+            let e = pick(&elements(stop)?, |e| e.label.clone(), target, &missing)?;
             shell(format!("input tap {} {}", e.x, e.y))?;
             Ok(format!("He tocado «{}» en el teléfono.", e.label))
         }
@@ -96,7 +97,9 @@ pub fn act(action: &str, target: &str, stop: &Stop) -> Res {
             if target.is_empty() || !target.chars().all(|c| c == ' ' || c.is_ascii_graphic()) {
                 return Err("Android solo admite por este medio texto sin acentos, eñes ni emojis.".into());
             }
-            shell(format!("input text {}", quote(&target.replace(' ', "%s"))))?;
+            // Android reads «%s» as a space and has no way to write it, so the two letters go separately.
+            let parts: Vec<_> = target.replace("%s", "%\0s").split('\0').map(|p| format!("input text {}", quote(&p.replace(' ', "%s")))).collect();
+            shell(parts.join(" && "))?;
             Ok("He escrito el texto en el teléfono.".into())
         }
         "deslizar arriba" | "deslizar abajo" | "deslizar izquierda" | "deslizar derecha" => {
@@ -121,7 +124,7 @@ pub fn act(action: &str, target: &str, stop: &Stop) -> Res {
             apps.sort();
             apps.dedup();
             // "whatsapp" is the last part of com.whatsapp.
-            let package = pick(&apps, |p| p.rsplit('.').next().unwrap_or(p).to_string(), target).or_else(|_| pick(&apps, |p| p.clone(), target))?;
+            let package = pick(&apps, |p| p.rsplit('.').next().unwrap_or(p).to_string(), target, &missing).or_else(|_| pick(&apps, |p| p.clone(), target, &missing))?;
             shell(format!("monkey -p {} -c android.intent.category.LAUNCHER 1", quote(&package)))?;
             Ok(format!("He abierto {package} en el teléfono."))
         }
@@ -157,9 +160,10 @@ else if(l.startsWith('cmd package'))console.log('com.whatsapp/.Main\ncom.google.
         act("abrir", "WhatsApp", &stop).unwrap();
         assert_eq!(act("abrir", "youtube", &stop).unwrap(), "He abierto com.google.android.youtube en el teléfono.");
         act("escribir", "it's; rm -rf /", &stop).unwrap();
+        act("escribir", "a %s", &stop).unwrap();
         assert!(act("escribir", "año", &stop).unwrap_err().contains("acentos"));
         let sent = std::fs::read_to_string(&log).unwrap();
-        for line in ["input tap 20 30", "input tap 5 6", "input swipe 540 1800 540 600 250", "monkey -p 'com.whatsapp' -c android.intent.category.LAUNCHER 1", r"input text 'it'\''s;%srm%s-rf%s/'"] {
+        for line in ["input tap 20 30", "input tap 5 6", "input swipe 540 1800 540 600 250", "monkey -p 'com.whatsapp' -c android.intent.category.LAUNCHER 1", r"input text 'it'\''s;%srm%s-rf%s/'", "input text 'a%s%' && input text 's'"] {
             assert!(sent.lines().any(|l| l == line), "{line}\n{sent}");
         }
     }

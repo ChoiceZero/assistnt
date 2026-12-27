@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { t, texts, tr } from '../../shared/i18n'
 import { LEVELS, type Level } from '../../shared/types'
-import { call } from '../bridge'
 import { patch } from '../jarvis'
 import { useApp } from '../store'
-import { AgentPermissions, useLoad } from './contents'
+import { AgentPermissions, useTools } from './contents'
 
 const MEANING: Record<Level, string> = texts({
   preguntar: 'Cada función, también las inofensivas como mirar la hora.',
@@ -36,7 +35,7 @@ export function LevelPicker() {
 
 export function Supervision() {
   const s = useApp((s) => s.settings.supervision)
-  const [tools, , waiting] = useLoad(() => call('tools:list'), [])
+  const [tools, , waiting] = useTools()
   return (
     <div className="stack">
       <LevelPicker />

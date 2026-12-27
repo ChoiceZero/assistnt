@@ -6,6 +6,7 @@ import { blocks } from '../shared/doc'
 import { FIELDS } from '../shared/fields'
 import { APPS } from '../shared/host'
 import { LANGUAGES } from '../shared/i18n'
+import { SPEECH } from '../shared/models'
 import { PROVIDERS } from '../shared/providers'
 import { DAYS } from '../shared/routines'
 import { NATIVE } from '../src/native'
@@ -15,7 +16,7 @@ const sources = ['src', 'core', 'shared'].flatMap((dir) => (readdirSync(dir, { r
 /** Those shown inside the application. */
 const DOCS = ['PRIVACY.md', 'docs/AYUDA.md', 'docs/TUTORIALES.md']
 /** Not translated, in any language. */
-const NAMES = new Set<string>(['ElevenLabs', 'paint', ...Object.values(LANGUAGES), ...Object.values(PROVIDERS).map((p) => p.label).filter((name) => !/[(]tu|Otro/.test(name))])
+const NAMES = new Set<string>(['ElevenLabs', 'paint', 'gmail', 'outlook', ...Object.values(LANGUAGES), ...Object.values(PROVIDERS).map((p) => p.label).filter((name) => !/[(]tu|Otro/.test(name))])
 
 /** Every Spanish text that somebody can see, found in the code itself. */
 export function allTexts(): Set<string> {
@@ -53,6 +54,7 @@ export function allTexts(): Set<string> {
   for (const m of readFileSync('src-tauri/cli/main.rs', 'utf8').matchAll(/\bt\("([^"]+)"/g)) found.add(m[1])
   for (const file of DOCS) for (const b of blocks(readFileSync(file, 'utf8'))) if (b.kind !== 'title') found.add(b.text)
   for (const p of Object.values(PROVIDERS)) found.add(p.help)
+  for (const m of Object.values(SPEECH)) found.add(m.label)
   for (const text of [...APP.developers.map((d) => d.role), ...APPS, ...DAYS, ...NATIVE]) found.add(text)
   return new Set([...found].filter((text) => !NAMES.has(text) && !/^(\d+( × \d+)?|\d+K tokens|https?:.*|imap\..*)$/.test(text)))
 }

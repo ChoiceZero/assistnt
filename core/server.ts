@@ -4,11 +4,12 @@ import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { setLanguage, t } from '../shared/i18n'
 import { isLocal, PROVIDERS, type ProviderId } from '../shared/providers'
+import { SPEECH, SUGGESTED, type LocalModel } from '../shared/models'
 import { defaults, merge } from '../shared/settings'
 import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type OpenWindow, type Settings, type UiCommand } from '../shared/types'
 import { fold } from '../shared/text'
 import { Assistant } from './ai/assistant'
-import { listModels, pullModel, type Brain } from './ai/providers'
+import { listModels, offered, pullModel, removeModel, type Brain } from './ai/providers'
 import { exportData, readBackup } from './data'
 import { Store } from './memory/store'
 import { reachHost } from './net'
@@ -21,7 +22,7 @@ import { updates } from './updates'
 import { Threads } from './threads'
 import { Speech } from './voice/speech'
 
-interface Options { token: string; db: string; speechDir: string; /** Address of SearXNG, if there is one. */ search?: string; /** Where the versions are listed; tests use their own. */ releases?: string; port: number; listen: string; log: (m: string) => void }
+interface Options { token: string; db: string; speechDir: string; /** Where the speech models that are downloaded go. */ modelsDir?: string; /** Address of SearXNG, if there is one. */ search?: string; /** Where the versions are listed; tests use their own. */ releases?: string; port: number; listen: string; log: (m: string) => void }
 
 const text = (v: unknown, max: number): string => {
   if (typeof v !== 'string' || v.length > max) throw new Error(t`Dato no válido`)
@@ -48,7 +49,7 @@ async function body(req: IncomingMessage, max = 1_000_000): Promise<string> {
 }
 
 /** The assistant itself. It never touches the computer: it asks the desktop application, which owns that. */
-export async function serve({ token, db, speechDir, search, releases, port, listen, log }: Options): Promise<{ port: number; close: () => Promise<void> }> {
+export async function serve({ token, db, speechDir, modelsDir, search, releases, port, listen, log }: Options): Promise<{ port: number; close: () => Promise<void> }> {
   const allowed = (given: unknown) => timingSafeEqual(digest(given), digest(token))
   const store = new Store(db)
   let client: WebSocket | undefined
@@ -83,17 +84,49 @@ export async function serve({ token, db, speechDir, search, releases, port, list
     return saved?.host === server ? saved?.value : undefined
   }
   const providerKey = (id: ProviderId) => (URL.canParse(baseUrl(id)) ? secret(id, new URL(baseUrl(id)).origin) : undefined)
-  function brain(): Brain {
-    const id = settings.ai.provider
+  function brain(id = settings.ai.provider): Brain {
     const p = PROVIDERS[id]
     const url = baseUrl(id)
     return { kind: p.kind, baseUrl: url, model: settings.ai.model[id] || p.model || '', key: providerKey(id), local: isLocal(url), ask: (task) => onHost('agent_chat', { agent: url.slice(4), task }) }
   }
 
+  /** The models of every engine of this computer that answers, and the ones Ollama can download. */
+  async function brains(): Promise<LocalModel[]> {
+    const ids = (Object.keys(PROVIDERS) as ProviderId[]).filter((id) => isLocal(PROVIDERS[id].baseUrl) && !PROVIDERS[id].agent && (id !== 'custom' || settings.ai.baseUrl.custom))
+    const lists = await Promise.all(ids.map(async (id): Promise<LocalModel[]> => {
+      const b = brain(id)
+      const models = await offered(b, 2000).catch(() => null)
+      if (!models) return []
+      const has = (name: string) => models.some((m) => m.name === name)
+      const wanted = has(b.model) ? b.model : `${b.model}:latest`
+      const own = id === 'ollama'
+      return [
+        ...models.map((m) => ({ kind: 'ia' as const, provider: id, id: m.name, bytes: m.bytes, ready: true, active: settings.ai.provider === id && m.name === wanted, removable: own, onlyTalks: m.onlyTalks })),
+        ...(own ? Object.entries(SUGGESTED).filter(([name]) => !has(name)).map(([name, bytes]) => ({ kind: 'ia' as const, provider: id, id: name, bytes, ready: false, active: false, removable: false })) : []),
+      ]
+    }))
+    return lists.flat()
+  }
+  let pulling = ''
+  /** Answers at once: how it goes arrives in events. */
+  function pull(model: string, work: (progress: (status: string, percent: number) => void) => Promise<void>): void {
+    if (pulling) throw new Error(t`Espera a que termine la descarga de ${pulling}.`)
+    pulling = model
+    let last = 0
+    work((status, percent) => {
+      if (Date.now() - last < 250) return
+      last = Date.now()
+      emit({ type: 'pull', model, status, percent, done: false })
+    }).finally(() => (pulling = '')).then(
+      () => emit({ type: 'pull', model, status: t`Descarga completa`, percent: 100, done: true }),
+      (e: Error) => emit({ type: 'pull', model, status: '', percent: 0, done: true, error: e.message }),
+    )
+  }
+
   /** Requests answered by the application: camera, panels, confirmations and everything done on the computer. */
   const waiting = new Map<number, { resolve: (v: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>()
   let nextId = 0
-  function ui(name: UiCommand, arg = '', timeout = 60_000): Promise<string> {
+  function ui(name: UiCommand, arg = '', timeout = 60_000, signal?: AbortSignal): Promise<string> {
     return new Promise((resolve, reject) => {
       if (!client) return reject(new Error(t`La aplicación de escritorio no está conectada.`))
       const id = ++nextId
@@ -102,6 +135,12 @@ export async function serve({ token, db, speechDir, search, releases, port, list
         reject(new Error(t`La aplicación no ha respondido a tiempo.`))
       }, timeout)
       waiting.set(id, { resolve, reject, timer })
+      signal?.addEventListener('abort', () => {
+        if (!waiting.delete(id)) return
+        clearTimeout(timer)
+        emit({ type: 'dismiss', id })
+        reject(new Error(t`Detenida.`))
+      }, { once: true })
       emit({ type: 'command', id, name, arg })
     })
   }
@@ -110,13 +149,12 @@ export async function serve({ token, db, speechDir, search, releases, port, list
   let asking: Promise<boolean> = Promise.resolve(false)
   /** One question at a time: a routine must not cover what the user is being asked. */
   function confirm(question: string, signal: AbortSignal): Promise<boolean> {
-    const gone = new Promise<boolean>((ok) => signal.addEventListener('abort', () => ok(false), { once: true }))
     return (asking = asking.then(() => signal.aborted ? false
-      : Promise.race([gone, ui('confirm', question, (settings.supervision.waitS + 5) * 1000).then((v) => v === 'yes', () => false)])))
+      : ui('confirm', question, (settings.supervision.waitS + 5) * 1000, signal).then((v) => v === 'yes', () => false)))
   }
 
   const notice = (text: string) => emit({ type: 'notice', text })
-  const speech = new Speech(speechDir, () => settings.voice, () => secret('elevenlabs', 'api.elevenlabs.io'), notice, log)
+  const speech = new Speech(speechDir, () => settings.voice, () => secret('elevenlabs', 'api.elevenlabs.io'), notice, log, modelsDir)
   const memoryChanged = () => emit({ type: 'memory' })
   const mailbox = () => {
     const { server, user } = settings.email
@@ -207,15 +245,20 @@ export async function serve({ token, db, speechDir, search, releases, port, list
     },
     'ai:pull': (model) => {
       if (!/^[\w.\-/]+(:[\w.-]+)?$/.test(text(model, 200))) throw new Error(t`El nombre del modelo no es válido.`)
-      let last = 0
-      pullModel(baseUrl('ollama'), model, (status, percent) => {
-        if (Date.now() - last < 250) return
-        last = Date.now()
-        emit({ type: 'pull', model, status, percent, done: false })
-      }).then(
-        () => emit({ type: 'pull', model, status: t`Descarga completa`, percent: 100, done: true }),
-        (e: Error) => emit({ type: 'pull', model, status: '', percent: 0, done: true, error: e.message }),
-      )
+      pull(model, (progress) => pullModel(baseUrl('ollama'), model, progress))
+    },
+    'models:list': async () => [...(await brains()), ...speech.list()],
+    'models:remove': async (kind, id) => {
+      if (kind !== 'ia') return speech.remove(text(id, 200))
+      const m = (await brains()).find((m) => m.removable && m.id === id)
+      if (!m) throw new Error(t`Dato no válido`)
+      if (m.active) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
+      await removeModel(baseUrl('ollama'), m.id)
+    },
+    'speech:pull': (id) => {
+      const file = key(id, SPEECH)
+      if (!modelsDir) throw new Error(t`Dato no válido`)
+      pull(file, (progress) => speech.pull(file, (percent) => progress('', percent)))
     },
     'speech:status': () => speech.status(),
     'speech:voices': () => speech.voices(),
@@ -312,8 +355,10 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       if (!w) return
       waiting.delete(id)
       clearTimeout(w.timer)
-      if (ok) w.resolve(text(value, 300_000))
-      else w.reject(new Error(text(value, 300_000)))
+      // Whoever waits always hears something, even when the answer is not valid.
+      const fits = typeof value === 'string' && value.length <= 300_000
+      if (ok && fits) w.resolve(value)
+      else w.reject(new Error(fits ? value : t`Dato no válido`))
     },
     'log:error': (message) => log(`Interfaz: ${text(message, 4000)}`),
   }
@@ -347,6 +392,14 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       end(400)
     }
   })
+  /** Without its window nothing of what was in progress can finish. */
+  function leave(): void {
+    client = undefined
+    assistant.cancel()
+    routines.cancel()
+    for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error(t`La aplicación se ha desconectado.`)))
+    waiting.clear()
+  }
   const sockets = new WebSocketServer({ server, maxPayload: 8_000_000 })
   sockets.on('connection', (ws) => {
     const reply = (m: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m))
@@ -356,19 +409,15 @@ export async function serve({ token, db, speechDir, search, releases, port, list
     ws.once('message', (first) => {
       clearTimeout(late)
       if (!allowed(first)) return ws.close(4001)
-      client?.close(4000)
+      const old = client
+      if (old) (leave(), old.close(4000))
       client = ws
       ws.on('message', (m) => void answer(String(m), reply))
       reply({ ready: true })
     })
     ws.on('close', () => {
       clearTimeout(late)
-      if (client !== ws) return
-      client = undefined
-      assistant.cancel()
-      routines.cancel()
-      for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error(t`La aplicación se ha desconectado.`)))
-      waiting.clear()
+      if (client === ws) leave()
     })
   })
   await new Promise<void>((ok, fail) => server.once('error', fail).listen(port, listen, ok))

@@ -18,11 +18,16 @@ describe('horas', () => {
   })
   it.each([
     ['08:30 diario', 'Todos los días a las 08:30'], ['22:00 lunes y jueves', 'Lunes, jueves a las 22:00'], ['7 de lunes a viernes', 'De lunes a viernes a las 07:00'], ['17:00', 'Una vez a las 17:00'],
-    ['cada 90 minutos', 'Cada 90 minutos'], ['cada 2 horas', 'Cada 2 horas'], ['al arrancar', 'Al abrir JARVIS'], ['', 'Solo cuando lo pidas'],
+    ['cada 90 minutos', 'Cada 90 minutos'], ['cada 2 horas', 'Cada 2 horas'], ['al arrancar', 'Al abrir JARVIS'], ['08:30 días laborables', 'De lunes a viernes a las 08:30'], ['9 los días de fin de semana', 'Sábado, domingo a las 09:00'], ['', 'Solo cuando lo pidas'],
   ])('«%s»', (t, r) => expect(text(parseWhen(t))).toBe(r))
   it('rechaza lo que no entiende', () => {
     expect(() => parseWhen('cuando llueva')).toThrow('No entiendo')
-    for (const trigger of [{ type: 'time', at: '24:00' }, { type: 'every', minutes: 0 }, { type: 'app' }, { type: 'x' }, null]) expect(() => cleanRoutine({ name: 'abc', steps: ['x'], trigger })).toThrow()
+    for (const trigger of [{ type: 'time', at: '24:00' }, { type: 'time', at: ['08:00'] }, { type: 'every', minutes: 0 }, { type: 'app' }, { type: 'x' }, null]) expect(() => cleanRoutine({ name: 'abc', steps: ['x'], trigger })).toThrow()
+  })
+  it('no recorta un paso ni acepta un permiso que no es texto', () => {
+    const r = { name: 'abc', steps: ['x'], trigger: { type: 'manual' } }
+    expect(() => cleanRoutine({ ...r, steps: ['x'.repeat(1001)] })).toThrow('mil caracteres')
+    expect(cleanRoutine({ ...r, level: ['aceptar'] }).level).toBe('')
   })
   it('vence una vez, en su día', () => {
     const t = { type: 'time', at: '08:30', days: [1] } as const
@@ -56,7 +61,7 @@ describe('automatizaciones', () => {
       await vi.advanceTimersByTimeAsync(0)
       return ran.splice(0).length
     }
-    return { routines, pass, world, make }
+    return { routines, pass, world, make, store, ran, assistant }
   }
   it('a una hora, cada día', async () => {
     const r = rig({ type: 'time', at: '08:05', days: [0, 1, 2, 3, 4, 5, 6] })
@@ -96,6 +101,40 @@ describe('automatizaciones', () => {
     r.world.apps = ['explorer']
     await r.pass(1)
     r.world.apps = ['Spotify']
+    expect(await r.pass(1)).toBe(1)
+  })
+  it('«para» también detiene lo que estaba a punto de empezar', async () => {
+    const r = rig({ type: 'manual' })
+    r.routines.run(1)
+    r.routines.cancel()
+    expect(await r.pass(1)).toBe(0)
+  })
+  it('una rutina borrada mientras espera no ejecuta la que se crea después', async () => {
+    const r = rig({ type: 'every', minutes: 1 })
+    let finish = () => {}
+    r.assistant.handle = (t) => new Promise((ok) => (r.ran.push(t), (finish = () => ok({ text: 'Hecho.' }))))
+    r.routines.save(0, { name: 'Otra', steps: ['otra'], trigger: { type: 'every', minutes: 1 } })
+    expect(await r.pass(2)).toBe(1) // the first one is still going, the other waits
+    r.routines.remove(2)
+    expect(r.routines.save(0, { name: 'Nueva', steps: ['nueva'], trigger: { type: 'manual' } }).id).toBe(3)
+    finish()
+    expect(await r.pass(0)).toBe(0)
+  })
+  it('al desactivarlas, las que esperaban no arrancan', async () => {
+    const r = rig({ type: 'every', minutes: 1 })
+    let finish = () => {}
+    r.assistant.handle = (t) => new Promise((ok) => (r.ran.push(t), (finish = () => ok({ text: 'Hecho.' }))))
+    r.routines.save(0, { name: 'Otra', steps: ['otra'], trigger: { type: 'every', minutes: 1 } })
+    expect(await r.pass(2)).toBe(1)
+    r.world.enabled = false
+    finish()
+    expect(await r.pass(1)).toBe(0)
+  })
+  it('un fallo al guardar no impide las siguientes', async () => {
+    const r = rig({ type: 'every', minutes: 1 })
+    const broken = vi.spyOn(r.store, 'set').mockImplementation(() => { throw new Error('disco lleno') })
+    expect(await r.pass(2)).toBe(1)
+    broken.mockRestore()
     expect(await r.pass(1)).toBe(1)
   })
   it('al llegar un correo', async () => {

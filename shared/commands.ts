@@ -13,6 +13,7 @@ export const APP_ALIASES: Record<string, string> = {
   'explorador de archivos': 'explorador', explorador: 'explorador',
   ajustes: 'ajustes', configuracion: 'ajustes', 'configuracion de windows': 'ajustes', 'ajustes de windows': 'ajustes',
   navegador: 'navegador', 'navegador web': 'navegador', internet: 'navegador',
+  correo: 'correo', 'correo electronico': 'correo', email: 'correo', gmail: 'gmail', outlook: 'outlook',
   'bloc de notas': 'bloc de notas', notas: 'bloc de notas',
   paint: 'paint', 'administrador de tareas': 'administrador de tareas', recortes: 'recortes',
 }
@@ -35,13 +36,17 @@ const cmd = (tool: string, args: Record<string, string> = {}): Command => ({ too
 const on = '(?:activa|enciende|abre|inicia|conecta)'
 const off = '(?:desactiva|apaga|cierra|deten|desconecta)'
 
+const DAY = '(?:manana|pasado|lunes|martes|miercoles|jueves|viernes|sabado|domingo)'
+const OTHER_DAY = new RegExp(`^(?:di te recuerdo: )?(?:para )?(?:el )?${DAY}\\b|\\b${DAY}$`)
+
 /** An order for later. Without days it is only once, so the hour is the next one. Other days need the panel. */
 const at = (hour: string, days: string, steps: string): Command | null => {
-  if (!days && /\b(?:manana|pasado|lunes|martes|miercoles|jueves|viernes|sabado|domingo)$/.test(fold(steps))) return null
+  if (!days && OTHER_DAY.test(fold(steps))) return null
   const time = clock(hour, days ? undefined : new Date())
   return time ? cmd('create_routine', { when: `${time} ${days}`.trim(), steps }) : null
 }
 
+const computer = '(?:el |mi |este )?(?:ordenador|pc|equipo)'
 const phone = '(?:en|de|del) (?:el |mi )?(?:telefono|movil)'
 
 /** Patterns run on folded text; captured groups come from the original, accents included. */
@@ -62,6 +67,16 @@ const rules: Rule[] = [
 
   [/^(?:como esta|estado de|informacion de|informacion sobre) (?:mi |el |la )?(?:ordenador|sistema|pc|equipo)$/, () => cmd('system_info')],
   [/^que (?:tiempo|temperatura) hace (?:dentro de|en) (?:mi |el )?(?:ordenador|pc|equipo)$/, () => cmd('system_info')],
+  [new RegExp(`^(bloquea|suspende|hiberna|reinicia|apaga) ${computer}$`), (m) => cmd('power', { action: `${fold(m[1])}r` })],
+  [new RegExp(`^(?:duerme ${computer}|pon ${computer} (?:a dormir|en suspension))$`), () => cmd('power', { action: 'suspender' })],
+  [/^bloquea la (?:pantalla|sesion)$/, () => cmd('power', { action: 'bloquear' })],
+  [/^cierra (?:la |mi )?sesion(?: de windows)?$/, () => cmd('power', { action: 'cerrar sesion' })],
+  [/^cancela(?: (?:el |la )?(?:apagado|reinicio|suspension|hibernacion|cierre de sesion))?$/, () => cmd('power', { action: 'cancelar' })],
+  [/^reinicia(?:te| el servidor| jarvis)$/, () => cmd('server', { action: 'reiniciar' })],
+  [new RegExp(`^(?:para|${off}) el servidor$`), () => cmd('server', { action: 'parar' })],
+  [/^(?:cierra|sal de) jarvis$/, () => cmd('server', { action: 'cerrar' })],
+  [/^(?:apagate|apaga jarvis|cierra jarvis (?:del todo|por completo))$/, () => cmd('server', { action: 'cerrar todo' })],
+
   [/^(?:que hora es|que (?:dia|fecha) es(?: hoy)?|dime la hora)$/, () => cmd('datetime')],
 
   [new RegExp(`^abre (?:la aplicacion |el |la )?(.+?) ${phone}$`), (m) => cmd('phone_act', { action: 'abrir', target: m[1] })],
@@ -71,6 +86,17 @@ const rules: Rule[] = [
   [new RegExp(`^(?:vuelve )?atras ${phone}$`), () => cmd('phone_act', { action: 'atras' })],
   [new RegExp(`^(?:ve |vuelve )?(?:al )?inicio ${phone}$`), () => cmd('phone_act', { action: 'inicio' })],
   [/^(?:mira|que hay en|que se ve en) (?:la pantalla de(?:l| mi) |el |mi )?(?:telefono|movil)$/, () => cmd('phone_look')],
+
+  [/^(?:lee|mira|que hay en|que se ve en) (?:la |mi )?pantalla(?: del ordenador)?$/, () => cmd('pc_look')],
+  [/^(?:mira|lee) la ventana (?:de |del )?(.+)$/, (m) => cmd('pc_look', { window: m[1] })],
+  [/^pulsa (?:las? )?teclas? (.+)$/, (m) => cmd('pc_act', { action: 'tecla', target: m[1] })],
+  [/^pulsa ((?:(?:ctrl|control|alt|mayus|shift) ?\+ ?)+\S+)$/, (m) => cmd('pc_act', { action: 'tecla', target: m[1] })],
+  [/^haz doble clic en (?:el |la )?(.+)$/, (m) => cmd('pc_act', { action: 'doble clic', target: m[1] })],
+  [/^haz clic derecho en (?:el |la )?(.+)$/, (m) => cmd('pc_act', { action: 'clic derecho', target: m[1] })],
+  [/^(?:pulsa|haz clic|pincha) (?:en )?(?:el boton |el enlace |la pestana |la casilla |el |la )?(?:de )?(.+)$/, (m) => cmd('pc_act', { action: 'pulsar', target: m[1] })],
+  // «Escribe un poema» is for the model: only with the place it is an order.
+  [/^(?:teclea (.+)|escribe (.+?) (?:aqui|en (?:el |mi )?(?:ordenador|pc)|en la ventana))$/, (m) => cmd('pc_act', { action: 'escribir', target: m[1] || m[2] })],
+  [/^(sube|baja) (?:por )?(?:la )?(?:pagina|ventana)$/, (m) => cmd('pc_act', { action: fold(m[1]) === 'sube' ? 'subir' : 'bajar' })],
 
   [/^(?:busca|buscame|mira) (?:en )?(?:internet|google|la web|la red)$/, () => ({ ask: '¿Qué quieres que busque?', prefix: 'busca en internet ' })],
   [/^(?:busca|buscame|mira) (?:en )?(?:internet|google|la web|la red) (.+)$/, (m) => cmd('web_search', { query: m[1] })],
@@ -85,7 +111,7 @@ const rules: Rule[] = [
   [new RegExp(`^abre (?:el |la |los |las |mis? )?(${longestFirst(FOLDER_ALIASES)})$`), (m) => cmd('open_folder', { name: FOLDER_ALIASES[fold(m[1])] })],
   [/^abre (?:la |mi )?carpeta (?:de |llamada )?(.+)$/, (m) => cmd('open_folder', { name: m[1] })],
   [/^abre (?:el |mi )?(?:archivo|fichero|documento) (?:llamado )?(.+)$/, (m) => cmd('open_file', { name: m[1] })],
-  [new RegExp(`^abre (?:el |la |los |las )?(${longestFirst(APP_ALIASES)})$`), (m) => cmd('open_app', { name: APP_ALIASES[fold(m[1])] })],
+  [new RegExp(`^abre (?:el |la |los |las |mi )?(${longestFirst(APP_ALIASES)})$`), (m) => cmd('open_app', { name: APP_ALIASES[fold(m[1])] })],
 
   [/^crea (?:una |la )?(?:nueva )?carpeta$/, () => ({ ask: '¿Qué nombre le pongo a la carpeta?', prefix: 'crea una carpeta llamada ' })],
   [/^crea (?:una |la )?(?:nueva )?carpeta (?:llamada |que se llame |con (?:el )?nombre )?(.+?)(?: en (?:el |la |los |las |mis? )?(escritorio|documentos|descargas|imagenes|musica|videos))?$/,
@@ -112,7 +138,7 @@ const rules: Rule[] = [
   [new RegExp(`^(?:de lunes a viernes|entre semana) a las? (${TIME}),? (.+)$`), (m) => at(m[1], 'de lunes a viernes', m[2])],
   [/^cada (\d+) (minutos|horas),? (.+)$/, (m) => cmd('create_routine', { when: `cada ${m[1]} ${m[2]}`, steps: m[3] })],
   [new RegExp(`^recuerdame a las? (${TIME}),? (?:que )?(.+)$`), (m) => at(m[1], '', `di Te recuerdo: ${m[2]}`)],
-  [new RegExp(`^recuerdame (?:que )?(.+?) a las? (${TIME})$`), (m) => at(m[2], '', `di Te recuerdo: ${m[1]}`)],
+  [new RegExp(`^recuerdame (?:que )?(.+?) a las? (${TIME})$`), (m) => (new RegExp(`\\b${DAY}\\b`).test(fold(m[1])) ? null : at(m[2], '', `di Te recuerdo: ${m[1]}`))],
   [new RegExp(`^a las? (${TIME}),? (.+)$`), (m) => at(m[1], '', m[2])],
 
   [/^(?:recuerda|guarda|memoriza) que (.+)$/, (m) => cmd('remember', { text: m[1], category: 'personal' })],
@@ -160,7 +186,7 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
 const SPOKEN = [
   'activa camara', 'activa la camara', 'desactiva camara', 'desactiva la camara', 'estado de la camara',
   'activa el reconocimiento de manos', 'desactiva el reconocimiento de manos',
-  'abre la calculadora', 'abre ajustes', 'abre el explorador de archivos', 'abre el navegador', 'abre el bloc de notas',
+  'abre la calculadora', 'abre ajustes', 'abre el explorador de archivos', 'abre el navegador', 'abre el correo', 'abre el bloc de notas',
   'que tiempo hace dentro de mi ordenador', 'como esta mi ordenador',
   'minimiza la ventana', 'maximiza la ventana', 'cambia de ventana', 'cierra el panel', ...Object.keys(MODES).map((m) => `modo ${m}`),
   ...Object.values(PANELS).map((label) => `abre el panel de ${fold(label)}`),

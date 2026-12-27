@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { t } from '../../shared/i18n'
+import { isLocal } from '../../shared/providers'
 import { reach } from '../net'
 
 export interface ToolSpec { name: string; description: string; schema: { type: 'object'; properties: Record<string, unknown>; required: string[]; additionalProperties: false } }
@@ -16,7 +17,17 @@ export interface ChatResult { content: string; calls: ToolCall[]; raw?: Anthropi
 
 export class ProviderError extends Error {}
 
+/** Machines of the same home or office, where plain HTTP is the norm. */
+const NEAR = /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$|^[^.:]+$|^\[f[cde]|\.(local|lan|home|internal)$/
+/** A key never crosses the Internet unencrypted. */
+function sealed(url: string, key?: string): string | undefined {
+  const { protocol, hostname, host } = new URL(url)
+  if (key && protocol === 'http:' && !isLocal(url) && !NEAR.test(hostname)) throw new ProviderError(t`No envío la clave sin cifrar a ${host}. Usa una dirección que empiece por https.`)
+  return key
+}
+
 export async function http(url: string, init: RequestInit, key?: string): Promise<Response> {
+  sealed(url, key)
   let res: Response
   try {
     res = await fetch(reach(url), { ...init, headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) } })
@@ -51,14 +62,19 @@ async function ollama(b: Brain, r: ChatRequest): Promise<ChatResult> {
     if (m.role === 'assistant') return { role: 'assistant', content: m.content, ...(m.calls?.length ? { tool_calls: m.calls.map((c) => ({ function: { name: c.name, arguments: c.args } })) } : {}) }
     return m
   })
-  const res = await post(`${b.baseUrl}/api/chat`, {
+  const ask = (tools: ToolSpec[]) => post(`${b.baseUrl}/api/chat`, {
     model: b.model,
     stream: false,
     keep_alive: '10m',
     messages: [{ role: 'system', content: r.system }, ...messages],
     options: { temperature: r.temperature, num_ctx: r.contextTokens },
-    ...asFunctions(r.tools),
+    ...asFunctions(tools),
   }, b.key, r.signal)
+  const res = await ask(r.tools).catch((e: Error) => {
+    // Some models can only talk. Better that than nothing: the direct orders do not need them.
+    if (e instanceof ProviderError && e.message.includes('does not support tools')) return ask([])
+    throw e
+  })
   const { message } = (await res.json()) as { message: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] } }
   return {
     content: withoutThoughts(message.content ?? ''),
@@ -96,7 +112,7 @@ async function openai(b: Brain, r: ChatRequest): Promise<ChatResult> {
   }
 }
 
-const claude = (b: Brain) => new Anthropic({ baseURL: reach(b.baseUrl), ...(b.key ? { apiKey: b.key } : {}) })
+const claude = (b: Brain) => new Anthropic({ baseURL: reach(b.baseUrl), ...(sealed(b.baseUrl, b.key) ? { apiKey: b.key } : {}) })
 
 async function anthropic(b: Brain, r: ChatRequest): Promise<ChatResult> {
   const messages: Anthropic.Beta.BetaMessageParam[] = []
@@ -154,19 +170,28 @@ async function cli(b: Brain, r: ChatRequest): Promise<ChatResult> {
 
 export const chat = (b: Brain, r: ChatRequest): Promise<ChatResult> => ({ ollama, openai, anthropic, cli })[b.kind](b, r)
 
-export async function listModels(b: Brain): Promise<string[]> {
-  const signal = AbortSignal.timeout(5000)
+interface Offered { name: string; bytes: number; onlyTalks: boolean }
+export const listModels = async (b: Brain, wait?: number): Promise<string[]> => (await offered(b, wait)).map((m) => m.name)
+const simple = (name: string): Offered => ({ name, bytes: 0, onlyTalks: false })
+
+export async function offered(b: Brain, wait = 5000): Promise<Offered[]> {
+  const signal = AbortSignal.timeout(wait)
   if (b.kind === 'anthropic') {
     try {
-      return (await claude(b).models.list({ limit: 100 }, { signal, maxRetries: 0 })).data.map((m) => m.id)
+      return (await claude(b).models.list({ limit: 100 }, { signal, maxRetries: 0 })).data.map((m) => simple(m.id))
     } catch (e) {
       throw new ProviderError(e instanceof Anthropic.AuthenticationError ? t`La clave de Anthropic no es válida.` : t`No hay conexión con Anthropic o falta la clave.`)
     }
   }
   const res = await http(b.kind === 'ollama' ? `${b.baseUrl}/api/tags` : `${b.baseUrl}/models`, { signal }, b.key)
-  const json = (await res.json()) as { models?: { name: string }[]; data?: { id: string }[] }
-  return (json.models?.map((m) => m.name) ?? json.data?.map((m) => m.id) ?? []).sort()
+  const json = (await res.json()) as { models?: { name: string; size?: number; capabilities?: string[] }[]; data?: { id: string }[] }
+  // Only recent versions of Ollama say what each model can do.
+  const list = json.models?.filter((m) => m.capabilities?.includes('completion') ?? true).map((m) => ({ name: m.name, bytes: m.size ?? 0, onlyTalks: m.capabilities ? !m.capabilities.includes('tools') : false })) ?? json.data?.map((m) => simple(m.id)) ?? []
+  return list.filter((m) => !/embed/i.test(m.name)).sort((x, y) => (x.name < y.name ? -1 : 1))
 }
+
+export const removeModel = async (baseUrl: string, model: string): Promise<void> =>
+  void (await http(`${baseUrl}/api/delete`, { method: 'DELETE', body: JSON.stringify({ model }) }))
 
 /** Downloads an Ollama model, reporting progress line by line. */
 export async function pullModel(baseUrl: string, model: string, progress: (status: string, percent: number) => void): Promise<void> {

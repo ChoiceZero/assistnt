@@ -1,4 +1,5 @@
 import { texts, type Language } from './i18n'
+import type { LocalModel, ModelKind } from './models'
 import type { ProviderId } from './providers'
 import type { Routine, RoutineDraft } from './routines'
 
@@ -36,8 +37,10 @@ export type Gesture = keyof typeof GESTURES
 
 export const PANELS = texts({
   conversacion: 'Conversación',
+  ventanas: 'Ventanas',
   hilos: 'Hilos',
   ia: 'Inteligencia artificial',
+  modelos: 'Modelos locales',
   memoria: 'Memoria',
   sistema: 'Sistema Windows',
   camara: 'Cámara',
@@ -138,6 +141,8 @@ export interface Settings {
     accent: string
     hologram: boolean
     clock: boolean
+    /** Show what is opened inside JARVIS. */
+    dock: boolean
     panels: Partial<Record<PanelId, PanelLayout>>
   }
 }
@@ -151,7 +156,7 @@ export type HostFunction =
   | 'open_app' | 'open_folder' | 'open_file' | 'search_files' | 'create_folder' | 'locate' | 'trash'
   | 'window' | 'window_find' | 'window_list' | 'system_info' | 'agent_run' | 'agent_chat' | 'agent_info' | 'agent_send'
   | 't3_list' | 't3_show' | 't3_send' | 't3_start'
-  | 'phone_look' | 'phone_act' | 'save_image'
+  | 'phone_look' | 'phone_act' | 'pc_find' | 'pc_look' | 'pc_act' | 'power' | 'save_image'
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
@@ -208,6 +213,7 @@ export interface ToolInfo { name: string; description: string; group: string; co
 export interface AgentInfo { id: string; label: string; installed: boolean; ownPermissions: boolean; info: string[]; url: string }
 /** `image` is a PNG in base64. It stays in the interface; the core only gets the names. */
 export interface PhoneScreen { elements: { label: string; x: number; y: number }[]; image: string }
+export interface PcScreen { title: string; elements: { label: string; kind: string; x: number; y: number }[] }
 export interface OpenWindow { id: string; title: string; app: string }
 export interface SystemInfo {
   os: string; host: string; cpu: string; cores: number; cpuLoad: number
@@ -218,10 +224,12 @@ export interface SystemInfo {
 /** Requests the core sends to the application, which owns the camera, panels, dialogs and the computer. */
 export type UiCommand =
   | 'camera_on' | 'camera_off' | 'camera_status' | 'hands_on' | 'hands_off' | 'describe_view'
-  | 'open_panel' | 'close_panel' | 'close_panels' | 'apply_mode' | 'confirm' | 'host'
+  | 'open_panel' | 'close_panel' | 'close_panels' | 'apply_mode' | 'confirm' | 'host' | 'server'
 
 export type MainEvent =
   | { type: 'command'; id: number; name: UiCommand; arg: string }
+  /** That question no longer needs an answer. */
+  | { type: 'dismiss'; id: number }
   | { type: 'thinking'; on: boolean }
   | { type: 'tool'; id: number; name: string; say: string; status: 'running' | 'ok' | 'error' }
   | { type: 'settings'; settings: Settings }
@@ -258,6 +266,11 @@ export interface CoreApi {
   'threads:remove': (id: number) => void
   'ai:status': () => AiStatus
   'ai:pull': (model: string) => void
+  /** The local ones, in use or not, and the ones that can be downloaded. */
+  'models:list': () => LocalModel[]
+  /** Never the one in use nor the ones that come with the container. */
+  'models:remove': (kind: ModelKind, id: string) => void
+  'speech:pull': (id: string) => void
   'speech:status': () => SpeechStatus
   /** The voices of the user's ElevenLabs account. */
   'speech:voices': () => { id: string; name: string }[]

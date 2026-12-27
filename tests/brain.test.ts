@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Assistant } from '../core/ai/assistant'
 import { shrink } from '../core/ai/headroom'
-import { chat, listModels, pullModel, type Brain, type ChatRequest, type Msg } from '../core/ai/providers'
+import { chat, listModels, offered, pullModel, type Brain, type ChatRequest, type Msg } from '../core/ai/providers'
 import { Store } from '../core/memory/store'
 import { Toolbox, type Tool } from '../core/tools/toolbox'
 import { defaults } from '../shared/settings'
@@ -46,6 +46,16 @@ describe('proveedores', () => {
     expect(r).toMatchObject({ content: 'Hola', calls: [{ name: 'open_app', args: { name: 'x' } }] })
     expect(s.seen[0].body).toMatchObject({ stream: false, options: { temperature: 0.3, num_ctx: 4096 }, messages: [{ role: 'system' }, {}, { tool_calls: [{ function: { arguments: { name: 'x' } } }, {}] }, { role: 'tool', tool_name: 'open_app' }, {}] })
   })
+  it('Ollama: un modelo que no admite herramientas contesta sin ellas', async () => {
+    const s = await serve({ status: 400, text: '{"error":"x does not support tools"}' }, { message: { content: 'Hola' } })
+    expect((await chat({ kind: 'ollama', baseUrl: s.url, model: 'x', local: true }, request())).content).toBe('Hola')
+    expect(s.seen.map((r) => 'tools' in r.body)).toEqual([true, false])
+  })
+  it('Ollama: dice cuáles solo conversan y calla los que no conversan', async () => {
+    const s = await serve({ models: [{ name: 'b', size: 5, capabilities: ['completion'] }, { name: 'a', size: 3, capabilities: ['completion', 'tools'] }, { name: 'c', capabilities: ['embedding'] }, { name: 'nomic-embed-text' }, { name: 'viejo' }] })
+    expect(await offered({ kind: 'ollama', baseUrl: s.url, model: '', local: true })).toEqual([
+      { name: 'a', bytes: 3, onlyTalks: false }, { name: 'b', bytes: 5, onlyTalks: true }, { name: 'viejo', bytes: 0, onlyTalks: false }])
+  })
   it('compatibles con OpenAI: clave, identificadores y JSON roto', async () => {
     const s = await serve({ choices: [{ message: { content: null, tool_calls: [{ id: 'a', function: { name: 'open_app', arguments: '{"name":' } }] } }] })
     const r = await chat({ kind: 'openai', baseUrl: `${s.url}/v1`, model: 'm', key: 'k', local: false }, request(loop))
@@ -75,6 +85,14 @@ describe('proveedores', () => {
     const s = await serve({ status: 401, text: '{}' })
     await expect(listModels({ kind: 'openai', baseUrl: s.url, model: '', local: true })).rejects.toThrow('clave')
     await expect(listModels({ kind: 'ollama', baseUrl: 'http://127.0.0.1:9', model: '', local: true })).rejects.toThrow('No hay conexión')
+  })
+  it('no envía la clave sin cifrar por Internet', async () => {
+    const ask = (baseUrl: string, kind: 'openai' | 'anthropic' = 'openai') => chat({ kind, baseUrl, model: 'm', key: 'k', local: false }, request())
+    const net = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('sin red'))
+    for (const kind of ['openai', 'anthropic'] as const) await expect(ask('http://ejemplo.com/v1', kind)).rejects.toThrow('sin cifrar a ejemplo.com')
+    expect(net).not.toHaveBeenCalled()
+    for (const url of ['https://ejemplo.com/v1', 'http://192.168.1.5:8000/v1', 'http://nas:8000/v1', 'http://localhost:1234/v1']) await expect(ask(url)).rejects.toThrow('No hay conexión')
+    net.mockRestore()
   })
   it('lista modelos y sigue una descarga', async () => {
     const s = await serve({ models: [{ name: 'b' }, { name: 'a' }] }, { text: '{"status":"bajando","total":10,"completed":5}\n{"status":"success"}' }, { text: '{"error":"no existe"}\n' })

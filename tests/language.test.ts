@@ -65,9 +65,18 @@ describe('órdenes directas', () => {
     ['toca Enviar en el teléfono', 'phone_act', { action: 'tocar', target: 'Enviar' }],
     ['desliza hacia arriba en el móvil', 'phone_act', { action: 'deslizar arriba' }],
     ['mira la pantalla del móvil', 'phone_look', {}],
+    ['apaga el ordenador', 'power', { action: 'apagar' }], ['Reinicia mi PC', 'power', { action: 'reiniciar' }], ['suspende el equipo', 'power', { action: 'suspender' }],
+    ['pon el ordenador a dormir', 'power', { action: 'suspender' }], ['bloquea la pantalla', 'power', { action: 'bloquear' }], ['cancela el apagado', 'power', { action: 'cancelar' }],
+    ['apaga la cámara', 'camera_off', {}], ['reinicia el servidor', 'server', { action: 'reiniciar' }], ['para el servidor', 'server', { action: 'parar' }],
+    ['cierra JARVIS', 'server', { action: 'cerrar' }], ['Apágate.', 'server', { action: 'cerrar todo' }],
+    ['mira la pantalla', 'pc_look', {}], ['mira la ventana de Word', 'pc_look', { window: 'Word' }],
+    ['pulsa Guardar', 'pc_act', { action: 'pulsar', target: 'Guardar' }], ['haz clic en el botón Aceptar', 'pc_act', { action: 'pulsar', target: 'Aceptar' }],
+    ['pulsa la tecla Enter', 'pc_act', { action: 'tecla', target: 'Enter' }], ['pulsa Ctrl+S', 'pc_act', { action: 'tecla', target: 'Ctrl+S' }],
+    ['escribe Hola, Ana en la ventana', 'pc_act', { action: 'escribir', target: 'Hola, Ana' }], ['baja la página', 'pc_act', { action: 'bajar' }],
     ['cierra todos los paneles', 'close_panels', {}],
     ['ayuda', 'open_panel', { panel: 'ayuda' }],
     ['abre el panel de seguridad', 'open_panel', { panel: 'seguridad' }],
+    ['abre mi correo', 'open_app', { name: 'correo' }], ['Abre Gmail', 'open_app', { name: 'gmail' }],
     ['estado de Hermes', 'agent_info', { agent: 'hermes', what: 'estado' }],
   ])('%s', (text, tool, args) => expect(parseCommand(text)).toEqual({ tool, args }))
   it('entiende rutinas y recordatorios', () => {
@@ -76,20 +85,21 @@ describe('órdenes directas', () => {
     expect(made('De lunes a viernes a las 7:15, abre el navegador')).toEqual({ when: '07:15 de lunes a viernes', steps: 'abre el navegador' })
     expect(made('cada 30 minutos dime la hora')).toEqual({ when: 'cada 30 minutos', steps: 'dime la hora' })
     expect(made('recuérdame llamar a Ana a las cinco de la tarde')).toEqual({ when: '17:00', steps: 'di Te recuerdo: llamar a Ana' })
-    expect(made('recuérdame llamar a Ana mañana a las 10')).toBeUndefined()
+    // Only today can be asked this way: another day must not end up being today.
+    for (const other of ['llamar a Ana mañana a las 10', 'mañana llamar a Ana a las 17:00', 'que el lunes llame a Ana a las 5', 'llamar mañana a Ana a las 17:00', 'a las 5 mañana llamar a Ana']) expect(made(`recuérdame ${other}`)).toBeUndefined()
     expect(parseCommand('Buenos días.', [], ['Buenos días'])).toEqual({ tool: 'run_routine', args: { name: 'Buenos días' } })
     expect(parseCommand('rutina de cine')).toEqual({ tool: 'run_routine', args: { name: 'cine' } })
   })
   it('pregunta lo que falta', () => expect(parseCommand('busca un archivo')).toMatchObject({ prefix: 'busca un archivo llamado ' }))
   it('conoce las aplicaciones del usuario', () => expect(parseCommand('abre Spotify', ['spotify'])).toEqual({ tool: 'open_app', args: { name: 'spotify' } }))
-  it.each(['¿Quién fue Ada Lovelace?', 'abre la mente', 'cuéntame un chiste', 'la cámara de los lores', 'cierra el panel de los sueños'])('deja «%s» para la IA', (t) => expect(parseCommand(t)).toBeNull())
+  it.each(['¿Quién fue Ada Lovelace?', 'abre la mente', 'cuéntame un chiste', 'la cámara de los lores', 'cierra el panel de los sueños', 'escribe un poema', 'apaga la luz', 'bloquea a Juan'])('deja «%s» para la IA', (t) => expect(parseCommand(t)).toBeNull())
 })
 
 describe('órdenes mal oídas', () => {
   it.each([
     ['mi ni misa la ventana.', 'minimiza la ventana'], ['abre justes', 'abre ajustes'], ['¿Avare a el panel de memoria?', 'abre el panel de memoria'], ['Acti va cámara', 'Acti va cámara'], ['desactiba la camera', 'desactiva la camara'],
   ])('%s', (heard, order) => expect(parseCommand(repair(heard))).toEqual(parseCommand(order.replace('Acti va', 'activa'))))
-  it.each(['¿Quién fue Ada Lovelace?', 'activa', 'la cámara', 'cuéntame algo de ventanas', 'no minimiza la ventana'])('no toca «%s»', (t) => expect(repair(t)).toBe(t))
+  it.each(['¿Quién fue Ada Lovelace?', 'activa', 'la cámara', 'cuéntame algo de ventanas', 'no minimiza la ventana', 'apaga el orden', 'reinicia el ordenado'])('no toca «%s»', (t) => expect(repair(t)).toBe(t))
 })
 
 it('fold conserva la longitud', () => {

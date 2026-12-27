@@ -4,16 +4,17 @@ import { at, FIELDS, kindOf, type Field, type Live, type Options } from '../../s
 import { PROVIDERS } from '../../shared/providers'
 import { defaults, RANGES } from '../../shared/settings'
 import { fold } from '../../shared/text'
-import type { DeepPartial, Settings as Values } from '../../shared/types'
+import type { DeepPartial, Mode, Settings as Values } from '../../shared/types'
 import { call, host } from '../bridge'
-import { patch, refreshHost } from '../jarvis'
+import { patch, refreshHost, setMode } from '../jarvis'
 import { openPanel, resetPanels } from '../panels'
 import { errorText, live, set, useApp } from '../store'
 import { AgentPermissions, attempt, useLoad } from './contents'
 import { LevelPicker } from './supervision'
 
 const change = (path: string, value: unknown) =>
-  void patch(path.split('.').reduceRight<unknown>((v, k) => ({ [k]: v }), value) as DeepPartial<Values>)
+  // A mode does more than being saved: some turn the camera on.
+  void (path === 'mode' ? setMode(value as Mode) : patch(path.split('.').reduceRight<unknown>((v, k) => ({ [k]: v }), value) as DeepPartial<Values>))
 
 function useDevices(kind: MediaDeviceKind): Options {
   const [list, setList] = useState<MediaDeviceInfo[]>([])
@@ -29,8 +30,9 @@ const names = (files: string[] = []): Options => files.map((f) => [f, f.replace(
 
 function useLists(): Record<Live, Options> {
   const speech = useApp((s) => s.speech)
-  const hasEleven = useApp((s) => !!s.host?.secrets.includes('elevenlabs'))
-  const [eleven] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [hasEleven])
+  const secrets = useApp((s) => s.host?.secrets)
+  const hasEleven = !!secrets?.includes('elevenlabs')
+  const [eleven] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [secrets])
   return {
     mics: useDevices('audioinput'), cameras: useDevices('videoinput'), whisper: names(speech?.models), piper: names(speech?.voices),
     eleven: [['', hasEleven ? t`Elige una` : t`Guarda antes la clave en Conexiones`], ...(Array.isArray(eleven) ? eleven.map((v): [string, string] => [v.id, v.name]) : [])],

@@ -40,6 +40,7 @@ function Indicators() {
 }
 
 const RAIL: [PanelId, string][] = [
+  ['ventanas', 'M4 5h16v14H4zM4 9h16M7 7h.01M10 7h.01'],
   ['conversacion', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
   ['memoria', 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'],
   ['camara', 'M3 7h12v10H3zM15 11l6-3v8l-6-3'],
@@ -57,10 +58,11 @@ function Rail() {
   const panels = useApp((s) => s.panels)
   const menu = useApp((s) => s.menu)
   const none = useApp((s) => s.order.length === 0)
+  const windows = useApp((s) => s.windows.length > 0)
   return (
     <nav className="rail" aria-label={t`Paneles`}>
       <button aria-pressed={none} onClick={closePanels} title={t`Cerrar todos los paneles`}><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />{t`Inicio`}</button>
-      {RAIL.map(([id, d]) => (
+      {RAIL.filter(([id]) => id !== 'ventanas' || windows).map(([id, d]) => (
         <button key={id} aria-pressed={panels[id].open} onClick={() => (panels[id].open ? closePanel(id) : openPanel(id))}><Icon d={d} />{id === 'configuracion' ? t`Ajustes` : PANELS[id]}</button>
       ))}
       <button className="menu-button" onClick={() => set({ menu: !menu })} aria-expanded={menu}><Icon d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />{t`Todos`}</button>
@@ -171,9 +173,9 @@ function Infra() {
   if (state === 'online') return null
   return (
     <section className="infra" role="status">
-      <h2>{state === 'error' ? t`No he podido preparar la infraestructura` : t`Preparando la infraestructura`}</h2>
-      <p>{detail}</p>
-      {state === 'error' ? <button onClick={() => void start()}>{t`Reintentar`}</button> : <p className="note">{t`La primera vez descarga unos gigas y puede tardar varios minutos.`}</p>}
+      <h2>{state === 'error' ? t`No he podido preparar la infraestructura` : state === 'stopped' ? detail : t`Preparando la infraestructura`}</h2>
+      <p>{state === 'stopped' ? t`Sin él no hay voz, IA ni rutinas. Tus datos siguen guardados.` : detail}</p>
+      {state !== 'starting' ? <button onClick={() => void start()}>{state === 'error' ? t`Reintentar` : t`Arrancar`}</button> : <p className="note">{t`La primera vez descarga unos gigas y puede tardar varios minutos.`}</p>}
     </section>
   )
 }

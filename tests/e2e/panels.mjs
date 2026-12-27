@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { check, finish, launch, profile, shots, step, talk, until } from './app.mjs'
 
 const PANELS = {
-  hilos: 'Hilos', ia: 'Inteligencia artificial', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
+  ventanas: 'Ventanas', hilos: 'Hilos', ia: 'Inteligencia artificial', modelos: 'Modelos locales', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
   estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', datos: 'Tus datos', ayuda: 'Ayuda', acerca: 'Acerca de',
 }
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'])
@@ -33,6 +33,22 @@ await step('todos los paneles se abren sin errores', async () => {
   await page.click('.rail button:has-text("Inicio")')
   check((await page.locator('.panel').count()) === 0, 'Inicio no despeja la pantalla')
   await page.click('.rail button:has-text("Conversación")')
+})
+await step('modelos locales: cambiar de voz desde el panel', async () => {
+  await page.click('.menu-button')
+  await page.click('.menu button:text-is("Modelos locales")')
+  const p = page.locator('[data-panel=modelos]')
+  await p.getByRole('button', { name: 'Usar: Español de México, Ald' }).click()
+  await p.locator('li.chosen', { hasText: 'Ald' }).waitFor()
+  check((await core.call('settings:get')).voice.voice === 'es_MX-ald-medium.onnx', 'no cambia el ajuste')
+  await p.getByRole('button', { name: 'Usar: Español, Dave' }).click()
+  await p.locator('li.chosen', { hasText: 'Dave' }).waitFor()
+  await p.getByRole('button', { name: 'Descargar: Catalán, Ona' }).scrollIntoViewIfNeeded()
+  // The smallest window: the title of a tall panel stays in reach.
+  if (native) await page.setViewportSize({ width: 960, height: 640 })
+  await page.screenshot({ path: join(shots, 'modelos-minimo.png') })
+  await page.click('[data-panel=modelos] .close')
+  if (native) await page.setViewportSize({ width: 1440, height: 900 })
 })
 await step('hilos: cada conversación por separado, conservar y borrar', async () => {
   const p = page.locator('[data-panel=hilos]')

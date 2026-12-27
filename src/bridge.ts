@@ -1,6 +1,7 @@
 import { Channel, invoke as invokeNative } from '@tauri-apps/api/core'
 import { t } from '../shared/i18n'
-import type { AgentInfo, CoreApi, CoreChannel, HostConfig, HostFunction, MainEvent } from '../shared/types'
+import type { AgentInfo, CoreApi, CoreChannel, HostConfig, HostFunction, MainEvent, OpenWindow } from '../shared/types'
+import { adopt } from './docking'
 import { fromNative } from './native'
 
 const URL = 'ws://127.0.0.1:48765'
@@ -20,7 +21,10 @@ export interface Host {
 export const host = {
   state: () => invoke<Host>('host_state'),
   /** Runs one of the listed functions. `args` is checked again on the other side. */
-  act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }).then(fromNative),
+  act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }).then((said) => {
+    if (fn === 'open_app' || fn === 'open_folder' || fn === 'open_file') void adopt()
+    return fromNative(said)
+  }),
   cancelAgents: () => invoke<void>('cancel_agents'),
   allowEdits: (on: boolean) => invoke<void>('allow_edits', { on }),
   /** Open with the user's session. */
@@ -37,23 +41,43 @@ export const host = {
   /** Forgets whether the microphone and the camera were allowed in this window. */
   askAgain: () => invoke<void>('ask_again'),
   /** A web page of the project, in the system's browser. The other side has the list of the allowed ones. */
-  openLink: (url: string) => invoke<void>('open_link', { url }),
+  openLink: (url: string) => invoke<void>('open_link', { url }).then(() => void adopt()),
+  /** The window of the last thing opened, once it appears. */
+  openedWindow: () => invoke<OpenWindow | null>('opened_window'),
+  /** Puts a window of another program over these pixels of ours, or behind everything. */
+  dockWindow: (id: string, place: [number, number, number, number] | null) => invoke<void>('dock_window', { id, place }),
   token: () => invoke<string>('core_token'),
   sync: () => invoke<void>('sync_core'),
-  /** Builds and starts the containers. False when someone else runs the core (development). */
-  startInfra: (onLine: (line: string) => void) => {
+  /** Builds and starts the containers. With `again`, it answers false and does nothing if they were stopped on purpose. */
+  startInfra: (again: boolean, onLine: (line: string) => void) => {
     const lines = new Channel<string>()
     lines.onmessage = (line) => onLine(fromNative(line))
-    return invoke<boolean>('start_infra', { lines })
+    return invoke<boolean>('start_infra', { again, lines })
   },
+  /** The containers and the agents. What they keep stays. */
+  stopInfra: () => invoke<void>('stop_infra'),
+  /** Closes this window and the agents, not the containers. */
+  quit: () => invoke<void>('quit'),
 }
 
 let socket: WebSocket | undefined
 let next = 0
 const waiting = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>()
 
+function release(): void {
+  socket = undefined
+  waiting.forEach((w) => w.reject(new Error(t`Se ha perdido la conexión con la infraestructura.`)))
+  waiting.clear()
+}
+
 /** One attempt. Resolves when the core has accepted us and knows about this computer. */
 export async function connect(onEvent: (e: MainEvent) => void, onClose: () => void): Promise<void> {
+  // Starting again over a live connection: its end must not start another one.
+  if (socket) {
+    socket.onclose = null
+    socket.close()
+    release()
+  }
   const token = await host.token()
   const ws = new WebSocket(URL)
   await new Promise<void>((resolve, reject) => {
@@ -69,13 +93,21 @@ export async function connect(onEvent: (e: MainEvent) => void, onClose: () => vo
     if (m.ok) w?.resolve(m.value)
     else w?.reject(new Error(m.error))
   }
-  ws.onclose = () => {
-    if (socket === ws) socket = undefined
-    waiting.forEach((w) => w.reject(new Error(t`Se ha perdido la conexión con la infraestructura.`)))
-    waiting.clear()
-    onClose()
+  // Until it is ready, losing it only fails this attempt: whoever called decides whether to try again.
+  const lost = new Promise<never>((_, reject) => {
+    ws.onclose = () => {
+      if (socket !== ws) return reject(new Error(t`Se ha perdido la conexión con la infraestructura.`))
+      release()
+      onClose()
+    }
+  })
+  try {
+    await Promise.race([host.sync(), lost])
+  } catch (e) {
+    ws.onclose = ws.onmessage = null
+    ws.close()
+    throw e
   }
-  await host.sync()
   socket = ws
 }
 

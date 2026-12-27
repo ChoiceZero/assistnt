@@ -90,8 +90,10 @@ pub fn run(label: &str, mut c: Command, input: &str, limit: Duration, stop: &Sto
     thread::spawn(move || stdin.write_all(&input)); // the program may exit without reading
     let out = collect(child.stdout.take().unwrap(), 20_000_000);
     let err = collect(child.stderr.take().unwrap(), 20_000);
+    // What it leaves behind may keep the output open after it ends: until that is read, it can still be stopped.
+    // shortcut: on Windows what a finished launcher left behind is abandoned, not killed; use a job object if it piles up
     let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+        if let (Some(status), true) = (child.try_wait().map_err(|e| e.to_string())?, out.is_finished() && err.is_finished()) {
             break status;
         }
         let reason = if stop.now() != turn { Some("Tarea cancelada.".to_string()) }
@@ -123,4 +125,18 @@ pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
     open.open(&part).and_then(|mut f| f.write_all(text.as_bytes())).and_then(|_| fs::rename(&part, path)).map_err(|e| format!("No he podido guardar {}: {e}", path.display()))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lo_que_deja_un_lanzador_no_alarga_el_plazo() {
+        let mut c = command(&PathBuf::from("/bin/sh"));
+        c.args(["-c", "sleep 5 & exit 0"]);
+        let started = Instant::now();
+        let e = run("Prueba", c, "", Duration::from_millis(200), &Stop::default()).err().unwrap();
+        assert!(e.contains("tiempo máximo") && started.elapsed() < Duration::from_secs(3), "{e}");
+    }
 }

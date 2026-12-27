@@ -1,9 +1,9 @@
 import { locale, t, texts, tr } from '../../shared/i18n'
 import { FOLDER_ALIASES } from '../../shared/commands'
-import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PhoneScreen, type SystemInfo, type T3Thread, type Turn, type UiCommand } from '../../shared/types'
+import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PcScreen, type PhoneScreen, type SystemInfo, type T3Thread, type Turn, type UiCommand } from '../../shared/types'
 import { AGENTS, APPS, INFO, t3Status } from '../../shared/host'
 import { fold } from '../../shared/text'
-import { describe, parseWhen, type RoutineDraft } from '../../shared/routines'
+import { cleanRoutine, describe, parseWhen, type RoutineDraft } from '../../shared/routines'
 import type { Routines } from '../routines'
 import type { Store } from '../memory/store'
 import type { Threads } from '../threads'
@@ -35,6 +35,16 @@ const GB = 1024 ** 3
 const oneOf = (options: string[]) => ({ description: 'Una de las opciones', enum: options })
 const NO_PHONE = 'Para manejar un teléfono Android falta adb en el ordenador. El panel Teléfono explica cómo ponerlo.'
 const PHONE_ACTIONS = ['abrir', 'tocar', 'escribir', 'deslizar arriba', 'deslizar abajo', 'deslizar izquierda', 'deslizar derecha', 'atras', 'inicio']
+const PC_ACTIONS: Record<string, string> = texts({ pulsar: 'Pulso', 'doble clic': 'Hago doble clic en', 'clic derecho': 'Hago clic derecho en', escribir: 'Escribo', tecla: 'Pulso las teclas', subir: 'Subo por la página', bajar: 'Bajo por la página' })
+const KINDS: Record<string, string> = texts({ botón: 'botón', campo: 'campo', casilla: 'casilla', enlace: 'enlace', menú: 'menú', pestaña: 'pestaña', elemento: 'elemento', texto: 'texto' })
+const POWER: Record<string, string> = texts({ bloquear: 'Bloqueando el ordenador', suspender: 'Suspendiendo el ordenador', hibernar: 'Hibernando el ordenador', 'cerrar sesion': 'Cerrando tu sesión', reiniciar: 'Reiniciando el ordenador', apagar: 'Apagando el ordenador', cancelar: 'Cancelando el apagado' })
+const POWER_ASKS: Record<string, string> = texts({ 'cerrar sesion': '¿Cierro tu sesión?', reiniciar: '¿Reinicio el ordenador?', apagar: '¿Apago el ordenador?' })
+const SERVER: Record<string, string> = texts({ reiniciar: 'Reiniciando el servidor', parar: 'Parando el servidor', cerrar: 'Cerrando JARVIS', 'cerrar todo': 'Cerrando JARVIS y parando el servidor' })
+const SERVER_ASKS: Record<string, string> = texts({
+  reiniciar: '¿Reinicio el servidor? Se cortará lo que esté haciendo y se olvidarán las conversaciones que no conserves.',
+  parar: '¿Paro el servidor? Dejaré de oírte y de ejecutar rutinas hasta que lo arranques.',
+  cerrar: '¿Cierro JARVIS?', 'cerrar todo': '¿Cierro JARVIS y paro el servidor? Las rutinas no se ejecutarán.',
+})
 const query = (description: string) => ({ description, max: 200 })
 
 export function catalog({ store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
@@ -57,7 +67,7 @@ export function catalog({ store, threads, openThread, onHost, installed, phone, 
   const draft = (a: Record<string, string>): RoutineDraft => {
     const steps = a.steps.split(/[\n;]/).map((s) => s.trim()).filter(Boolean)
     const name = a.name ?? (steps[0] ?? '').replace(/^di /i, '').slice(0, 60)
-    return { name, steps, trigger: parseWhen(a.when ?? ''), enabled: true, level: '' }
+    return cleanRoutine({ name, steps, trigger: parseWhen(a.when ?? '') }) // what is asked is what is saved
   }
   /** The memory shown in each confirmation, so that is the one deleted. */
   const chosen = new WeakMap<object, Memory>()
@@ -126,6 +136,49 @@ export function catalog({ store, threads, openThread, onHost, installed, phone, 
         return t`¿Cierro «${title}»? Podría haber cambios sin guardar.`
       },
       run: (a) => onHost('window', a),
+    },
+    {
+      name: 'pc_look', description: 'Lee lo que muestra una ventana del ordenador: botones, campos, enlaces y textos', group: 'escritorio',
+      params: { window: { description: 'Parte del título o del programa. Vacío: la de delante', optional: true } },
+      say: () => t`Mirando la pantalla`,
+      run: async (a) => {
+        const { title, elements } = JSON.parse(await onHost('pc_look', a)) as PcScreen
+        if (!elements.length) return t`«${title}» no muestra nada que pueda leer.`
+        return `${t`En «${title}» hay ${elements.length} elementos.`}\n${elements.slice(0, 100).map((e) => `${e.label} (${KINDS[e.kind]})`).join('\n')}`
+      },
+    },
+    {
+      name: 'pc_act', description: 'Maneja una ventana del ordenador con el ratón y el teclado. Usa antes pc_look para saber qué hay. Para escribir, pulsa primero el campo', group: 'escritorio',
+      params: {
+        action: oneOf(Object.keys(PC_ACTIONS)),
+        target: { description: 'Nombre de lo que pulsar («Archivo > Guardar» para un menú), texto que escribir o teclas («ctrl+s»)', max: 2000, optional: true },
+        window: { description: 'Parte del título o del programa. Vacío: la de delante', optional: true },
+      },
+      say: (a) => `${PC_ACTIONS[a.action]}${a.target ? ` «${a.target}»` : ''}`,
+      // Settles on one window even when nobody is asked: answering brings another one to the front.
+      confirm: async (a) => {
+        const scroll = a.action === 'subir' || a.action === 'bajar'
+        if (!scroll && !a.target) throw new Error(t`Falta «target».`)
+        const { id, title } = JSON.parse(await onHost('pc_find', a.window ? { title: a.window } : {})) as { id: string; title: string }
+        a.window = id
+        // As pc_look shows it.
+        if (/pulsar|clic/.test(a.action)) a.target = Object.values(KINDS).reduce((name, kind) => (name.endsWith(` (${kind})`) ? name.slice(0, -kind.length - 3) : name), a.target)
+        // A click can buy something or send a message, and JARVIS cannot tell.
+        return scroll ? undefined : t`¿${PC_ACTIONS[a.action]} «${a.target}», en la ventana «${title}»?`
+      },
+      run: (a) => onHost('pc_act', a),
+    },
+    {
+      name: 'power', description: 'Bloquea, suspende, hiberna, reinicia o apaga el ordenador, o cierra la sesión. «cancelar» lo evita mientras no haya pasado. El permiso lo pide JARVIS, no tú', group: 'escritorio',
+      params: { action: oneOf(Object.keys(POWER)) },
+      say: (a) => POWER[a.action],
+      confirm: (a) => (a.action in POWER_ASKS ? `${POWER_ASKS[a.action]} ${t`Lo que no hayas guardado se puede perder.`}` : undefined),
+      run: (a) => onHost('power', a),
+    },
+    {
+      name: 'server', description: 'Reinicia o para el servidor de JARVIS, o cierra JARVIS: «cerrar» deja el servidor en marcha y «cerrar todo» lo para también. El permiso lo pide JARVIS, no tú', group: 'interfaz',
+      params: { action: oneOf(Object.keys(SERVER)) },
+      say: (a) => SERVER[a.action], confirm: (a) => SERVER_ASKS[a.action], run: (a) => ui('server', a.action),
     },
     {
       name: 'system_info', description: 'Datos reales del ordenador: procesador, memoria, disco, tiempo encendido', group: 'información',

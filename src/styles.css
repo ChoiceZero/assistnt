@@ -95,6 +95,8 @@ input[type='checkbox'], input[type='radio'] { width: 17px; height: 17px; margin:
 .stage { position: absolute; inset: 0 0 0 84px; perspective: 1500px; pointer-events: none; }
 .panel {
   position: absolute; display: flex; flex-direction: column; pointer-events: auto;
+  /* In a small window a tall panel would hide its own title, and the button that closes it, under the header. */
+  max-height: calc((100vh - 140px) / var(--scale));
   transform: translate(-50%, -50%) rotateY(calc(var(--turn) * min(1, var(--motion)))) scale(var(--scale));
   /* Like light thrown from above: the edges fade on the way down. */
   border: 1px solid; border-image: linear-gradient(rgb(var(--c) / 0.8), rgb(var(--c) / 0.16) 60%, rgb(var(--c) / 0.3)) 1;
@@ -117,6 +119,16 @@ h3 { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid rgb(var(--c) / 0
 svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .content { flex: 1; min-height: 0; padding: 16px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--c) / 0.4) transparent; }
 .grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; }
+
+/* The window of another program goes in .place, flat and between the header and the command bar, which it would cover. */
+[data-panel='ventanas'] { max-width: calc((100vw - 132px) / var(--scale)); max-height: calc((100vh - 172px) / var(--scale)); transform: translate(-50%, -50%) scale(var(--scale)); }
+[data-panel='ventanas'] > .content:has(.place) { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 22px; overflow: hidden; }
+.place { flex: 1; min-height: 0; display: grid; place-content: center; background: rgb(var(--solid)); }
+.tabs { display: flex; gap: 6px; }
+.tabs > span { display: flex; min-width: 0; max-width: 260px; border-bottom: 2px solid transparent; }
+.tabs > .on { border-color: rgb(var(--hot)); }
+.tabs > span > button:first-child { min-width: 0; overflow: hidden; border-color: transparent; background: none; text-overflow: ellipsis; white-space: nowrap; }
+.tabs > .quiet { margin-left: auto; white-space: nowrap; }
 
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
@@ -155,6 +167,13 @@ code { font: 0.92em 'Cascadia Mono', Consolas, monospace; }
 .windows li { display: flex; gap: 6px; }
 .windows .grow { overflow: hidden; text-align: left; text-overflow: ellipsis; }
 .windows button:not(.grow) { padding: 6px 8px; }
+.models { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.models li { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 4px 0 4px 10px; border-left: 2px solid rgb(var(--c) / 0.2); }
+.models li.chosen { border-color: rgb(var(--c)); background: linear-gradient(90deg, rgb(var(--c) / 0.18), transparent); }
+.models b { font-weight: 500; overflow-wrap: anywhere; }
+.models small { color: rgb(var(--ink) / 0.7); }
+.models small.bad { display: block; color: rgb(var(--wrong)); }
+.models li > span { padding-inline: 12px; }
 .chat .user { align-self: end; padding: 7px 12px; border-radius: 3px; background: rgb(var(--c) / 0.2); }
 .chat .jarvis.error { color: rgb(var(--wrong)); }
 .chat .action { padding-left: 12px; border-left: 2px solid rgb(var(--ink) / 0.35); font-size: 14px; color: rgb(var(--ink) / 0.7); }

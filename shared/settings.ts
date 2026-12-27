@@ -24,7 +24,7 @@ export const defaults: Settings = {
       TWO_HANDS_SPREAD: true, TWO_HANDS_CONTRACT: true,
     },
   },
-  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, language: 'auto', look: 'oscuro', theme: 'electrico', accent: '#2f8dff', hologram: true, clock: true, panels: {} },
+  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, language: 'auto', look: 'oscuro', theme: 'electrico', accent: '#2f8dff', hologram: true, clock: true, dock: true, panels: {} },
 }
 
 /** [min, max] by path. The settings screen reads the same table. */

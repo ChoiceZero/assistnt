@@ -4,18 +4,20 @@ import { isLocal, PROVIDERS, type ProviderId } from '../../shared/providers'
 import { CATEGORIES, GESTURES, type Category, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
 import { mayAsk } from '../../shared/supervision'
 import { call, host } from '../bridge'
-import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, openThread, patch, refreshAi, refreshHost, start, submit, tracker } from '../jarvis'
+import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, openThread, patch, quitAll, refreshAi, refreshHost, restartServer, start, submit, tracker } from '../jarvis'
 import { openPanel } from '../panels'
-import { errorText, live, set, useApp } from '../store'
+import { errorText, live, useApp } from '../store'
 import { About } from './about'
 import { Connections, Phone } from './connections'
 import { Data } from './data'
 import { Desk, Security } from './desk'
 import { Help } from './help'
+import { download, Models, Pulling } from './models'
 import { RoutinesPanel } from './routines'
 import { AllSettings, Settings } from './Settings'
 import { Supervision } from './supervision'
 import { ThreadsPanel } from './threads'
+import { Windows } from './windows'
 
 export const attempt = (work: Promise<unknown>) => void work.catch((e) => fail(errorText(e)))
 
@@ -46,12 +48,18 @@ export function useLoad<T>(work: () => Promise<T>, deps: unknown[], every = 0): 
   }, [load, online, every])
   return [data, load, data !== null && !problem ? null : <Waiting problem={problem} retry={load} />]
 }
+/** What JARVIS can do right now. It depends on the keys, the accounts and what this computer has. */
+export function useTools() {
+  const host = useApp((s) => s.host)
+  const { email, images } = useApp((s) => s.settings)
+  return useLoad(() => call('tools:list'), [host, email, images])
+}
 const systemInfo = () => host.act('system_info').then((r) => JSON.parse(r) as SystemInfo)
 
 export const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
   <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 )
-const Meter = ({ label, value, text }: { label: string; value: number; text: string }) => (
+export const Meter = ({ label, value, text }: { label: string; value: number; text: string }) => (
   <div className="meter"><span>{label}</span><b>{text}</b><progress max={1} value={value} aria-label={label} /></div>
 )
 
@@ -91,8 +99,7 @@ function Brain() {
 function Engine({ id }: { id: ProviderId }) {
   const ai = useApp((s) => (s.ai?.provider === id ? s.ai : null))
   const settings = useApp((s) => s.settings.ai)
-  const pull = useApp((s) => s.pull)
-  const [wanted, setWanted] = useState('')
+  const busy = useApp((s) => !!s.pull)
   const [key, setKey] = useState('')
   const p = PROVIDERS[id]
   const url = settings.baseUrl[id] || p.baseUrl
@@ -105,7 +112,6 @@ function Engine({ id }: { id: ProviderId }) {
     [t`Agentes`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => PROVIDERS[k].agent)],
     [t`Servicios externos`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => !isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
   ]
-  const download = wanted.trim() || model
   return (
     <div className="stack">
       <label>{t`Motor`}
@@ -129,18 +135,18 @@ function Engine({ id }: { id: ProviderId }) {
       </label>
       {id === 'ollama' && ai?.online && (
         <div className="row">
-          <label className="grow">{t`Descargar otro`}<input value={wanted} onChange={(e) => setWanted(e.target.value)} placeholder={model} /></label>
-          <button disabled={!!pull} onClick={() => (set({ pull: { model: download, status: '', percent: 0 } }), void call('ai:pull', download).catch((e) => (set({ pull: null }), fail(errorText(e)))))}>{t`Descargar`}</button>
+          {!ai.modelReady && <button disabled={busy || !model} onClick={() => download(model)}>{t`Descargar`}</button>}
+          <button onClick={() => openPanel('modelos')}>{t`Descargar o borrar modelos`}</button>
         </div>
       )}
-      {pull && <Meter label={`${pull.model}: ${pull.status || 'conectando'}`} value={pull.percent / 100} text={`${pull.percent} %`} />}
+      <Pulling />
 
       <form className="row" onSubmit={(e) => (e.preventDefault(), void patch({ ai: { baseUrl: { [id]: draft.trim() === p.baseUrl ? '' : draft.trim() } } }))}>
         <label className="grow">{t`Dirección`}<input value={draft} onChange={(e) => setDraft(e.target.value)} type="url" /></label>
         <button disabled={draft === url}>{t`Guardar`}</button>
       </form>
       {id !== 'ollama' && (
-        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).origin, key).then(() => setKey('')).then(refreshAi)))}>
+        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).origin, key).then(() => setKey('')).then(refreshHost).then(refreshAi)))}>
           <label className="grow">{ai?.hasKey ? t`Clave (guardada y cifrada)` : p.needsKey ? t`Clave (necesaria)` : t`Clave (opcional)`}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
           <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? t`Guardar` : t`Borrar`}</button>
         </form>
@@ -322,7 +328,7 @@ export function ActionLog() {
 }
 function Tools() {
   const supervision = useApp((s) => s.settings.supervision)
-  const [tools, , waiting] = useLoad(() => call('tools:list'), [])
+  const [tools, , waiting] = useTools()
   return (
     <div className="stack">
       <ActionLog />
@@ -384,11 +390,15 @@ function AgentsPanel() {
 function Status() {
   const s = useApp((s) => s)
   const [info, , waiting] = useLoad(systemInfo, [], 5000)
+  const [busy, setBusy] = useState(false)
+  const run = (work: () => Promise<void>) => {
+    setBusy(true)
+    attempt(work().finally(() => setBusy(false)))
+  }
   return (
     <div className="stack">
       {waiting}
       {info && <SystemMeters info={info} />}
-      {s.infra.state !== 'online' && <button onClick={() => void start()} disabled={s.infra.state === 'starting'}>{t`Reintentar`}</button>}
       <Facts rows={[
         [t`Infraestructura`, s.infra.state === 'online' ? t`En marcha` : s.infra.detail],
         [t`Inteligencia`, s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : t`Comprobando...`],
@@ -396,12 +406,21 @@ function Status() {
         [t`Voz`, !s.speech?.tts ? t`Falta Piper` : s.settings.mode === 'silencioso' ? t`En silencio` : t`Lista`],
         [t`Cámara`, s.cameraError || (s.camera === 'ACTIVE' ? t`Activa` : t`Apagada`)],
       ]} />
+      <h3>{t`Servidor de JARVIS`}</h3>
+      <div className="row">
+        {s.infra.state === 'online' ? <>
+          <button disabled={busy} onClick={() => run(restartServer)}>{t`Reiniciar`}</button>
+          <button disabled={busy} onClick={() => run(host.stopInfra)}>{t`Parar`}</button>
+        </> : <button disabled={busy || s.infra.state === 'starting'} onClick={() => run(start)}>{s.infra.state === 'error' ? t`Reintentar` : t`Arrancar`}</button>}
+        <button disabled={busy} onClick={() => run(quitAll)}>{t`Cerrar JARVIS y parar todo`}</button>
+      </div>
+      <p className="note">{t`El servidor tiene la voz, la IA, la memoria y las rutinas. Sigue en marcha al cerrar la ventana. Al pararlo se olvidan las conversaciones que no conserves.`}</p>
     </div>
   )
 }
 
 export const CONTENT: Record<PanelId, ComponentType> = {
-  conversacion: Conversation, hilos: ThreadsPanel, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
+  conversacion: Conversation, ventanas: Windows, hilos: ThreadsPanel, ia: Brain, modelos: Models, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
   herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
   escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, datos: Data, ayuda: Help, acerca: About,
 }

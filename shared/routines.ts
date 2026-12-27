@@ -52,9 +52,9 @@ export function parseWhen(text: string): Trigger {
   const at = m && clock(m[1])
   if (!at) throw new Error(t`No entiendo cuándo. Prueba «08:30 diario», «22:00 lunes y jueves», «cada 30 minutos» o «al arrancar».`)
   const rest = m[2] ?? ''
-  const days = /diari|dias|cada dia/.test(rest) ? [0, 1, 2, 3, 4, 5, 6]
-    : /laborable|entre semana|lunes a viernes/.test(rest) ? [1, 2, 3, 4, 5]
-    : /fin(?:es)? de semana/.test(rest) ? [0, 6] : DAYS.flatMap((d, i) => (rest.includes(fold(d)) ? [i] : []))
+  const days = /laborable|entre semana|lunes a viernes/.test(rest) ? [1, 2, 3, 4, 5]
+    : /fin(?:es)? de semana/.test(rest) ? [0, 6]
+    : /diari|dias|cada dia/.test(rest) ? [0, 1, 2, 3, 4, 5, 6] : DAYS.flatMap((d, i) => (rest.includes(fold(d)) ? [i] : []))
   return { type: 'time', at, days }
 }
 
@@ -91,13 +91,15 @@ export function cleanRoutine(raw: unknown): RoutineDraft {
   if (name.length < 3) throw new Error(t`El nombre necesita al menos tres letras.`)
   const steps = (Array.isArray(r.steps) ? r.steps : []).map((s) => str(s, 1000)).filter(Boolean)
   if (!steps.length) throw new Error(t`Escribe al menos un paso.`)
+  // Cutting it would save something other than what was read and accepted.
+  if (r.steps.some((s: unknown) => typeof s === 'string' && s.trim().length > 1000)) throw new Error(t`Un paso admite mil caracteres como mucho.`)
   if (steps.length > 20) throw new Error(t`Una rutina admite veinte pasos como mucho.`)
   const when = (r.trigger ?? {}) as Record<string, any>
   let trigger: Trigger
   switch (when.type) {
     case 'manual': case 'start': trigger = { type: when.type }; break
     case 'time':
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(when.at)) throw new Error(t`Falta la hora.`)
+      if (typeof when.at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(when.at)) throw new Error(t`Falta la hora.`)
       trigger = { type: 'time', at: when.at, days: [...new Set((Array.isArray(when.days) ? when.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] as number[] }
       break
     case 'every':
@@ -111,5 +113,5 @@ export function cleanRoutine(raw: unknown): RoutineDraft {
       break
     default: throw new Error(t`Falta decir cuándo.`)
   }
-  return { name, steps, trigger, enabled: r.enabled !== false, level: Object.hasOwn(LEVELS, r.level) ? r.level : '' }
+  return { name, steps, trigger, enabled: r.enabled !== false, level: typeof r.level === 'string' && Object.hasOwn(LEVELS, r.level) ? (r.level as Level) : '' }
 }

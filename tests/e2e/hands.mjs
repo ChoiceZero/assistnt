@@ -105,6 +105,13 @@ await step('al apagarla libera la webcam', async () => {
   await until(async () => (await gestures()).includes('Apagados'), gestures)
   check((await page.locator('.on-air').innerText()) === '', 'el aviso sigue')
 })
+await step('el modo privacidad la apaga aunque se elija desde un ajuste', async () => {
+  await page.fill('.command input', 'activa cámara')
+  await page.press('.command input', 'Enter')
+  await until(async () => (await page.locator('.on-air').innerText()) === 'Cámara encendida', 'no arranca', 20_000)
+  await core.call('options:set', 'mode', 'privacidad')
+  await until(async () => (await page.locator('.on-air').innerText()) === '', 'sigue encendida')
+})
 await step('sin errores en la consola', () => {
   const real = errors.filter((e) => !e.startsWith('INFO: ')) // TensorFlow writes its notices to the error output
   check(!real.length, real.join('\n'))

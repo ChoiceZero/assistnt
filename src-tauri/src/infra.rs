@@ -6,6 +6,7 @@ use std::{
     net::{SocketAddr, TcpStream},
     path::Path,
     process::Stdio,
+    sync::Mutex,
     time::Duration,
 };
 
@@ -45,14 +46,53 @@ pub fn tell(token: &str, body: &str) -> Res<()> {
     }
 }
 
-#[allow(dead_code)] // only jarvis-cli asks: the application always starts it
 pub fn running() -> bool {
     TcpStream::connect_timeout(&CORE, Duration::from_secs(3)).is_ok()
 }
 
+const NO_DOCKER: &str = "Docker no está instalado. Instala Docker Desktop desde docker.com y vuelve a intentarlo.";
+/// Starting and stopping at the same time would leave it half way.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// Left in the user's data while it is stopped on purpose, so that an open window does not start it again by itself.
+fn mark(data: &Path) -> std::path::PathBuf {
+    data.join("server-stopped")
+}
+#[allow(dead_code)] // jarvis-cli only starts it when told to
+pub fn stopped(data: &Path) -> bool {
+    mark(data).exists()
+}
+
+/// What the containers keep stays in their volumes. False if there was nothing to stop.
+pub fn stop(data: &Path) -> Res<bool> {
+    let _guard = ONE_AT_A_TIME.lock();
+    let docker = which("docker").ok_or(NO_DOCKER)?;
+    // By their label and not with the compose file, which is not at hand everywhere.
+    let list = command(&docker).args(["ps", "--quiet", "--filter", "label=com.docker.compose.project=jarvis"]).output().map_err(|e| format!("No he podido usar Docker: {e}"))?;
+    let ids = String::from_utf8_lossy(&list.stdout).split_whitespace().map(String::from).collect::<Vec<_>>();
+    fs::write(mark(data), "").map_err(|e| format!("No he podido guardar {}: {e}", mark(data).display()))?;
+    let failed = |why: String| {
+        let _ = fs::remove_file(mark(data));
+        Err(why)
+    };
+    if !ids.is_empty() {
+        let out = command(&docker).arg("stop").args(&ids).output().map_err(|e| format!("No he podido usar Docker: {e}"))?;
+        if !out.status.success() {
+            return failed(format!("Docker ha fallado: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        }
+    }
+    // The port takes a moment to close.
+    if (0..20).all(|_| running() && { std::thread::sleep(Duration::from_millis(100)); true }) {
+        return failed("El servidor en marcha no es de los contenedores de JARVIS, así que no puedo pararlo.".into());
+    }
+    Ok(!ids.is_empty())
+}
+
 /// Builds the image if this version has none, and starts everything. Safe to call when it is already running.
-pub fn start(folder: &Path, token: &str, version: &str, line: impl Fn(String)) -> Res<()> {
-    let docker = which("docker").ok_or("Docker no está instalado. Instala Docker Desktop desde docker.com y vuelve a intentarlo.")?;
+pub fn start(folder: &Path, data: &Path, token: &str, version: &str, line: impl Fn(String)) -> Res<()> {
+    let _guard = ONE_AT_A_TIME.lock();
+    let _ = fs::remove_file(mark(data));
+    let docker = which("docker").ok_or(NO_DOCKER)?;
     let quiet = |args: &[&str]| command(&docker).args(args).output().is_ok_and(|o| o.status.success());
     if !quiet(&["info"]) {
         line("Arrancando Docker...".into());

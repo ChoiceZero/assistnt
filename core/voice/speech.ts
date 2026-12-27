@@ -1,13 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { cpus } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { t } from '../../shared/i18n'
+import { SPEECH, type LocalModel } from '../../shared/models'
 import type { Settings, SpeechStatus } from '../../shared/types'
+import { download } from '../models'
 
 const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
 interface Whisper { model: string; url: Promise<string>; child?: ChildProcess }
+/** The one that was chosen, or the first if it is not here any more. */
+const chosen = (files: string[], wanted: string) => (files.includes(wanted) ? wanted : files[0])
+const FOLDER = { oido: 'models', voz: 'voices' }
 const dead = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null
 const freePort = () => new Promise<number>((resolve, reject) => {
   const s = createServer().on('error', reject).listen(0, '127.0.0.1', () => {
@@ -30,20 +35,51 @@ export class Speech {
   constructor(
     private dir: string, private settings: () => Settings['voice'], private elevenKey: () => string | undefined,
     private notice: (m: string) => void, private log: (m: string) => void,
+    /** The engines' folder comes with the container and cannot be written: what is downloaded goes here. */
+    private own = '',
   ) {}
 
   status(): SpeechStatus {
-    const files = (sub: string, end: string) => (existsSync(join(this.dir, sub)) ? readdirSync(join(this.dir, sub)).filter((f) => f.endsWith(end)) : [])
+    const inside = (dir: string, end: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(end)) : [])
+    const files = (sub: string, end: string) => [...new Set([...inside(join(this.dir, sub), end), ...(this.own ? inside(join(this.own, sub), end) : [])])]
     const models = files('models', '.bin')
     const voices = files('voices', '.onnx')
     return { stt: existsSync(join(this.dir, 'whisper', exe('whisper-server'))) && models.length > 0, tts: existsSync(join(this.dir, 'piper', exe('piper'))) && voices.length > 0, models, voices }
+  }
+
+  /** From the engines' folder, where they run. */
+  private file(sub: string, name: string): string {
+    return existsSync(join(this.dir, sub, name)) ? `${sub}/${name}` : join(relative(this.dir, this.own), sub, name)
+  }
+
+  /** The ones there are and the ones that can be downloaded. */
+  list(): LocalModel[] {
+    const { models, voices } = this.status()
+    const { sttModel, voice, engine } = this.settings()
+    const of = (kind: 'oido' | 'voz', files: string[], active: string | undefined): LocalModel[] => [...new Set([...files, ...Object.keys(SPEECH).filter((f) => SPEECH[f].kind === kind)])]
+      .map((id) => ({ kind, id, bytes: SPEECH[id]?.bytes ?? 0, ready: files.includes(id), active: id === active, removable: files.includes(id) && !existsSync(join(this.dir, FOLDER[kind], id)) }))
+    return [...of('oido', models, chosen(models, sttModel)), ...of('voz', voices, engine === 'piper' ? chosen(voices, voice) : undefined)]
+  }
+  async pull(id: string, progress: (percent: number) => void): Promise<void> {
+    const { kind, url, bytes, sha256, config } = SPEECH[id]
+    const to = join(this.own, FOLDER[kind], id)
+    // First its settings: a voice exists from the moment its .onnx does.
+    if (config) await download(`${url}.json`, `${to}.json`, config)
+    await download(url, to, sha256, (done) => progress(Math.floor((done / bytes) * 100)))
+  }
+  remove(id: string): void {
+    const m = this.list().find((m) => m.id === id)
+    if (!m?.removable) throw new Error(t`Dato no válido`)
+    if (m.active) throw new Error(t`Ese modelo está en uso. Elige otro antes de borrarlo.`)
+    if (this.server?.model === id) this.stop()
+    for (const end of ['', '.json']) rmSync(join(this.own, FOLDER[m.kind as 'oido' | 'voz'], id + end), { force: true })
   }
 
   /** Keeps the model loaded in a loopback-only server; restarts it if it died or the model changed. */
   private whisper(): Promise<string> {
     const { models, stt } = this.status()
     if (!stt) throw new Error(t`Falta el motor de reconocimiento de voz. Reconstruye la infraestructura.`)
-    const model = models.includes(this.settings().sttModel) ? this.settings().sttModel : models[0]
+    const model = chosen(models, this.settings().sttModel)
     if (this.server && (this.server.model !== model || (this.server.child && dead(this.server.child)))) this.stop()
     if (!this.server) {
       // Stored before anything is awaited, so whoever asks meanwhile waits for this same start.
@@ -62,7 +98,7 @@ export class Speech {
     const port = await freePort()
     const threads = Math.max(2, Math.min(8, Math.floor(cpus().length / 2)))
     if (this.server !== server) throw new Error(t`Whisper se ha detenido.`)
-    const child = (server.child = spawn(join(this.dir, 'whisper', exe('whisper-server')), ['-m', `models/${server.model}`, '--host', '127.0.0.1', '--port', String(port), '-t', String(threads), '-sns'], { cwd: this.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }))
+    const child = (server.child = spawn(join(this.dir, 'whisper', exe('whisper-server')), ['-m', this.file('models', server.model), '--host', '127.0.0.1', '--port', String(port), '-t', String(threads), '-sns'], { cwd: this.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }))
     let tail = ''
     child.stderr!.setEncoding('utf8').on('data', (d) => (tail = (tail + d).slice(-500)))
     child.on('error', (e) => this.log(`Whisper: ${e.message}`))
@@ -132,7 +168,7 @@ export class Speech {
     if (!tts) throw new Error(t`Falta el motor de voz. Reconstruye la infraestructura.`)
     const { voice, rate } = this.settings()
     const child = spawn(join(this.dir, 'piper', exe('piper')), [
-      '--quiet', '--model', `voices/${voices.includes(voice) ? voice : voices[0]}`, '--espeak_data', 'piper/espeak-ng-data',
+      '--quiet', '--model', this.file('voices', chosen(voices, voice)), '--espeak_data', 'piper/espeak-ng-data',
       '--length_scale', (1 / rate).toFixed(2), '--sentence_silence', '0.1', '--output_file', '-',
     ], { cwd: this.dir, windowsHide: true })
     const chunks: Buffer[] = []

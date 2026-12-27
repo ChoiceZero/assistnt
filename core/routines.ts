@@ -32,7 +32,11 @@ export class Routines {
   /** Supervision of the routine in progress. */
   level: Level | '' = ''
   private list: Routine[] = []
-  private queue: number[] = []
+  private queue: { id: number; auto: boolean }[] = []
+  /** Changes with every stop: what was about to start before it no longer does. */
+  private turn = 0
+  /** Highest number given: one that is deleted is not used again, or what was waiting for it would run another. */
+  private top = 0
   private abort?: AbortController
   private current?: number
   private last = Date.now()
@@ -56,6 +60,8 @@ export class Routines {
     } catch (e) {
       this.d.log(`Las rutinas guardadas estaban dañadas: ${(e as Error).message}`)
     }
+    this.top = Math.max(this.top, ...this.list.map((r) => r.id))
+    this.current = undefined // the one in progress belonged to the previous list
     this.d.emit({ type: 'routines' })
   }
 
@@ -75,7 +81,7 @@ export class Routines {
     const old = this.list.find((r) => r.id === id)
     if (id && !old) throw new Error(t`Esa rutina ya no existe.`)
     if (!old && this.list.length >= 100) throw new Error(t`Ya hay cien rutinas.`)
-    const routine: Routine = { ...draft, id: old?.id ?? Math.max(0, ...this.list.map((r) => r.id)) + 1, last: old?.last }
+    const routine: Routine = { ...draft, id: old?.id ?? ++this.top, last: old?.last }
     this.since.delete(routine.id)
     this.mail.delete(routine.id)
     this.keep(old ? this.list.map((r) => (r === old ? routine : r)) : [...this.list, routine])
@@ -92,23 +98,30 @@ export class Routines {
   run(id: number): void {
     if (!this.list.some((r) => r.id === id)) throw new Error(t`Esa rutina ya no existe.`)
     if (this.abort) throw new Error(t`Ya hay una rutina en marcha. Espera a que termine o di «para».`)
-    setImmediate(() => this.push(id)) // after the answer that announces it
+    const { turn } = this
+    setImmediate(() => this.push(id, turn, false)) // after the answer that announces it
   }
   cancel(): void {
+    this.turn++
     this.queue = []
     this.abort?.abort()
     this.d.assistant.cancel()
   }
 
-  private push(id: number): void {
-    if (this.current !== id && !this.queue.includes(id)) this.queue.push(id)
+  private push(id: number, turn = this.turn, auto = true): void {
+    if (turn !== this.turn) return
+    if (this.current !== id && !this.queue.some((q) => q.id === id)) this.queue.push({ id, auto })
     void this.work()
   }
   /** One at a time, in order. */
   private async work(): Promise<void> {
     if (this.abort) return
     const { signal } = (this.abort = new AbortController())
-    while (this.queue.length && !signal.aborted) await this.play(this.queue.shift()!, signal)
+    while (this.queue.length && !signal.aborted) {
+      const { id, auto } = this.queue.shift()!
+      if (auto && !this.d.settings().routines.enabled) continue
+      await this.play(id, signal).catch((e: Error) => this.d.log(`Rutinas: ${e.message}`)) // the disk may be full
+    }
     this.abort = undefined
     if (this.queue.length) void this.work()
   }
@@ -142,8 +155,9 @@ export class Routines {
     if (signal.aborted) failed = t`Detenida.`
     assistant.clear()
     this.level = ''
-    this.current = undefined
     emit({ ...action, status: failed ? 'error' : 'ok' })
+    if (this.current !== id) return // the list was replaced meanwhile
+    this.current = undefined
     this.keep(this.list.map((x) => (x.id === id ? { ...x, last: { at: Date.now(), ok: !failed, text: (failed || text).slice(0, 200) } } : x)))
   }
 
@@ -171,6 +185,7 @@ export class Routines {
   async tick(now = Date.now()): Promise<void> {
     if (this.ticking) return
     this.ticking = true
+    const { turn } = this
     try {
       const from = Math.max(this.last, now - LATE)
       this.last = now
@@ -194,14 +209,14 @@ export class Routines {
           if (fire) this.push(id)
         }
       }
-      await this.watchApps(active)
-      await this.watchMail(active, now)
+      await this.watchApps(active, turn)
+      await this.watchMail(active, now, turn)
     } finally {
       this.ticking = false
     }
   }
 
-  private async watchApps(active: Routine[]): Promise<void> {
+  private async watchApps(active: Routine[], turn: number): Promise<void> {
     if (!active.some((r) => r.trigger.type === 'app')) return void (this.open = undefined)
     const names = await this.d.openApps().catch(() => null)
     if (!names) return
@@ -209,10 +224,10 @@ export class Routines {
     this.open = new Set(names.map(fold))
     if (!before) return
     const fresh = [...this.open].filter((n) => !before.has(n))
-    for (const r of active) if (r.trigger.type === 'app' && fresh.some((n) => n.includes(fold((r.trigger as { name: string }).name)))) this.push(r.id)
+    for (const r of active) if (r.trigger.type === 'app' && fresh.some((n) => n.includes(fold((r.trigger as { name: string }).name)))) this.push(r.id, turn)
   }
 
-  private async watchMail(active: Routine[], now: number): Promise<void> {
+  private async watchMail(active: Routine[], now: number, turn: number): Promise<void> {
     for (const r of active) {
       if (r.trigger.type !== 'mail' || now - (this.since.get(r.id) ?? 0) < MAIL_EVERY) continue
       this.since.set(r.id, now)
@@ -221,7 +236,7 @@ export class Routines {
         if (newest === undefined) continue
         const before = this.mail.get(r.id)
         this.mail.set(r.id, newest)
-        if (before !== undefined && newest > before) this.push(r.id)
+        if (before !== undefined && newest > before) this.push(r.id, turn)
       } catch (e) {
         this.d.log(`Rutina «${r.name}»: ${(e as Error).message}`)
       }

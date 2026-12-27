@@ -112,6 +112,7 @@ export const FIELDS: Record<string, Field[]> = {
     { path: 'ui.scale', label: 'Escala', common: true },
     { path: 'ui.hologram', label: 'Holograma (apágalo para ahorrar gráfica)' },
     { path: 'ui.clock', label: 'Reloj' },
+    { path: 'ui.dock', label: 'Mostrar dentro de JARVIS los programas que abre' },
   ],
 }
 
