@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { CoreState } from '../../shared/types'
 import { player } from '../jarvis'
 import { coreState, get, live } from '../store'
+import { accent } from '../theme'
 
 /** Turning speed, brightness and pulse of each real state. */
 const LOOK: Record<CoreState, { spin: number; glow: number; pulse: number; color?: number }> = {
@@ -14,7 +15,8 @@ const LOOK: Record<CoreState, { spin: number; glow: number; pulse: number; color
   executing: { spin: 3.2, glow: 1.1, pulse: 6, color: 0x5fffd0 },
   error: { spin: 0.1, glow: 0.9, pulse: 8, color: 0xff5a4d },
 }
-const THEMES = { electrico: 0x2f8dff, cian: 0x14d8f5, hielo: 0xa9d4ff }
+/** The same two on a light background. */
+const DARKER = { executing: 0x00806a, error: 0xc8281a } as Partial<Record<CoreState, number>>
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]]
 const BARS = 64
 
@@ -39,7 +41,10 @@ function ticks(radius: number, count: number, length: number): THREE.BufferGeome
   return new THREE.BufferGeometry().setFromPoints(points)
 }
 
-function build(canvas: HTMLCanvasElement): () => void {
+function build(canvas: HTMLCanvasElement, light: boolean): () => void {
+  // Adding light to a light background shows nothing.
+  const blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
+  const strong = light ? 1.5 : 1
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   const scene = new THREE.Scene()
@@ -49,7 +54,7 @@ function build(canvas: HTMLCanvasElement): () => void {
   const goal = new THREE.Color()
   const trash: { dispose: () => void }[] = [renderer]
   const line = (geometry: THREE.BufferGeometry, opacity: number) => {
-    const material = new THREE.LineBasicMaterial({ transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false })
+    const material = new THREE.LineBasicMaterial({ transparent: true, opacity, blending, depthWrite: false })
     trash.push(geometry, material)
     lines.push({ material, opacity })
     return new THREE.LineSegments(geometry, material)
@@ -67,8 +72,8 @@ function build(canvas: HTMLCanvasElement): () => void {
   const lens = new THREE.ShaderMaterial({
     uniforms: { tint: { value: color }, glow: { value: 0.5 } },
     vertexShader: 'varying float rim; void main(){ vec3 n = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position,1.); rim = 1. - abs(dot(n, normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'uniform vec3 tint; uniform float glow; varying float rim; void main(){ float c = pow(1. - rim, 5.) * 1.3 + pow(rim, 2.5) * .55; gl_FragColor = vec4(mix(tint, vec3(1.), pow(1. - rim, 9.)) * c * glow, c * glow); }',
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    fragmentShader: 'uniform vec3 tint; uniform float glow; varying float rim; void main(){ float c = pow(1. - rim, 5.) * 1.3 + pow(rim, 2.5) * .55; gl_FragColor = vec4(mix(tint, vec3(1.), pow(1. - rim, 9.)) * c * glow, c * glow);' + (light ? 'gl_FragColor = vec4(mix(tint, vec3(1.), pow(1. - rim, 9.) * .7), min(1., c * glow));' : '') + ' }',
+    transparent: true, blending, depthWrite: false,
   })
   const sphere = new THREE.SphereGeometry(0.44, 40, 28)
   trash.push(ico, sphere, lens)
@@ -103,7 +108,7 @@ function build(canvas: HTMLCanvasElement): () => void {
     dust.set([Math.cos(a) * r, Math.sin(a) * r * 0.8, (Math.random() - 0.5) * 4], i * 3)
   }
   const dustGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dust, 3))
-  const dustMaterial = new THREE.PointsMaterial({ size: 0.018, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })
+  const dustMaterial = new THREE.PointsMaterial({ size: 0.018, transparent: true, opacity: 0.5, blending, depthWrite: false })
   trash.push(dustGeometry, dustMaterial)
   const cloud = new THREE.Points(dustGeometry, dustMaterial)
   scene.add(cloud)
@@ -139,18 +144,23 @@ function build(canvas: HTMLCanvasElement): () => void {
     const dt = Math.min(0.1, (now - then) / 1000)
     then = now
     const s = get()
-    const look = LOOK[coreState(s)]
-    const { brightness, theme } = s.settings.ui
+    const state = coreState(s)
+    const look = LOOK[state]
+    const { ui } = s.settings
+    const { brightness } = ui
     const motion = calm.matches ? 0 : s.settings.ui.motion
     spin += (look.spin - spin) * Math.min(1, dt * 4)
     phase += dt * look.pulse * motion
-    color.lerp(goal.set(look.color ?? THEMES[theme]), Math.min(1, dt * 5))
+    const fixed = light ? DARKER[state] : look.color
+    if (fixed) goal.set(fixed)
+    else goal.setStyle(`rgb(${accent(ui, light).join(',')})`)
+    color.lerp(goal, Math.min(1, dt * 5))
     const beat = 1 + Math.sin(phase * 2) * 0.12 * motion
 
     lens.uniforms.glow.value = look.glow * brightness * beat
     for (const l of lines) {
       l.material.color.copy(color)
-      l.material.opacity = l.opacity * brightness * (0.6 + look.glow * 0.4)
+      l.material.opacity = Math.min(1, l.opacity * strong) * brightness * (0.6 + look.glow * 0.4)
     }
     dustMaterial.color.copy(color)
     for (const r of rings) r.mesh.rotation.z += r.speed * spin * dt * motion
@@ -203,8 +213,8 @@ function build(canvas: HTMLCanvasElement): () => void {
   }
 }
 
-export function Hologram() {
+export function Hologram({ light }: { light: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => build(canvas.current!), [])
+  useEffect(() => build(canvas.current!, light), [light])
   return <canvas ref={canvas} className="hologram" aria-hidden="true" />
 }

@@ -2,7 +2,7 @@ import { existsSync, rmdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { check, exe, finish, launch, profile, shots, step, until } from './app.mjs'
+import { check, exe, finish, launch, profile, shots, step, talk, until } from './app.mjs'
 
 const PANELS = {
   ia: 'Inteligencia artificial', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
@@ -15,17 +15,7 @@ const windows = [errors]
 // The fake microphone beeps: keep it out of these checks.
 await core.call('settings:patch', { voice: { wakeEnabled: false } })
 
-const order = async (text) => {
-  await page.fill('.command input', text)
-  await page.press('.command input', 'Enter')
-}
-/** Sends an order and returns JARVIS's next message. */
-const ask = async (text, ms = 15_000) => {
-  const before = await page.locator('.chat .jarvis').count()
-  await order(text)
-  await until(async () => (await page.locator('.chat .jarvis').count()) > before, `sin respuesta a «${text}»`, ms)
-  return page.locator('.chat .jarvis').last().innerText()
-}
+const { order, ask } = talk(() => page)
 
 await step('la interfaz está aislada', async () => {
   const net = await page.evaluate(() => fetch('https://example.com').then(() => 'pasa', () => 'bloqueado'))
@@ -178,18 +168,6 @@ await step('todos los ajustes: buscar, cambiar y volver al de fábrica', async (
   await p.getByLabel('Valor de fábrica: Reloj').click()
   await until(() => page.locator('.clock').count(), 'no vuelve')
   await p.locator('.close').click()
-})
-await step('otro idioma: lo cambia todo, también lo que responde', async () => {
-  await core.call('settings:patch', { ui: { language: 'en' } })
-  await page.waitForSelector('.rail button:has-text("Desktop")')
-  check((await ask('qué hora es')).startsWith('It is '), 'responde en español')
-  await page.click('.rail button:has-text("Desktop")')
-  await page.click('[data-panel=escritorio] button:text-is("Calculator")')
-  await until(async () => /I have opened|not in the list/.test(await page.locator('.chat').innerText()) || native, 'no traduce lo nativo')
-  await page.screenshot({ path: join(shots, 'ingles.png') })
-  await page.click('[data-panel=escritorio] .close')
-  await core.call('settings:patch', { ui: { language: 'es' } })
-  await page.waitForSelector('.rail button:has-text("Escritorio")')
 })
 await step('cambiar de motor, con clave cifrada ligada a su servidor', async () => {
   const seen = []

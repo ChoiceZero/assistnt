@@ -123,7 +123,11 @@ export interface Settings {
     scale: number
     /** "auto" follows the computer. */
     language: 'auto' | Language
-    theme: 'electrico' | 'cian' | 'hielo'
+    /** "auto" follows the computer. */
+    look: 'auto' | 'claro' | 'oscuro'
+    /** The accent colour; with "propio" it is the one in `accent`. */
+    theme: 'electrico' | 'cian' | 'hielo' | 'propio'
+    accent: string
     hologram: boolean
     clock: boolean
     panels: Partial<Record<PanelId, PanelLayout>>

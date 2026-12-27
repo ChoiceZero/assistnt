@@ -54,6 +54,7 @@ function Control({ f, lists }: { f: Field; lists: Record<Live, Options> }) {
       </label>
     )
   }
+  if (kind === 'color') return <label className="check"><input type="color" value={value as string} onChange={(e) => void patch({ ui: { accent: e.target.value, theme: 'propio' } })} />{label}</label>
   if (kind === 'choice') {
     const options = typeof f.options === 'string' ? lists[f.options] : f.options!
     const now = String(value)

@@ -823,5 +823,10 @@
   "«{0}» no se ha cerrado. Puede que esté preguntando si quieres guardar.": "«{0}» ez da itxi. Agian gorde nahi duzun galdetzen ari da.",
   "Windows no ha aplicado el cambio a «{0}».": "Windowsek ez dio aldaketa «{0}» leihoari aplikatu.",
   "{0} ha terminado con error {1}.": "{0} {1} errorearekin amaitu da.",
-  "{0} ha terminado sin devolver texto.": "{0} testurik itzuli gabe amaitu da."
+  "{0} ha terminado sin devolver texto.": "{0} testurik itzuli gabe amaitu da.",
+  "Claro": "Argia",
+  "Oscuro": "Iluna",
+  "Color": "Kolorea",
+  "El que yo elija": "Nik aukeratutakoa",
+  "Color propio": "Kolore propioa"
 }

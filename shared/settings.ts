@@ -23,7 +23,7 @@ export const defaults: Settings = {
       TWO_HANDS_SPREAD: true, TWO_HANDS_CONTRACT: true,
     },
   },
-  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, language: 'auto', theme: 'electrico', hologram: true, clock: true, panels: {} },
+  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, language: 'auto', look: 'oscuro', theme: 'electrico', accent: '#2f8dff', hologram: true, clock: true, panels: {} },
 }
 
 /** [min, max] by path. The settings screen reads the same table. */
@@ -61,7 +61,8 @@ const CHOICES: Record<string, string[]> = {
   'voice.engine': ['piper', 'elevenlabs'],
   'images.provider': ['', 'openai', 'gemini', 'xai'],
   'ui.language': ['auto', ...Object.keys(LANGUAGES)],
-  'ui.theme': ['electrico', 'cian', 'hielo'],
+  'ui.look': ['auto', 'claro', 'oscuro'],
+  'ui.theme': ['electrico', 'cian', 'hielo', 'propio'],
 }
 /** Maps whose keys are data, so they cannot be checked against the defaults. */
 const OPEN = new Set(['ai.baseUrl', 'ai.model', 'supervision.ask', 'ui.panels'])
@@ -88,7 +89,7 @@ export function merge(base: Settings, patch: DeepPartial<Settings> | unknown): S
         const [min, max] = RANGES[at] ?? [-Infinity, Infinity]
         if (Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value))
       } else if (typeof value === 'string') {
-        if (value.length < (at === 'ai.instructions' ? 4000 : 500) && (CHOICES[at]?.includes(value) ?? true)) out[key] = value
+        if (value.length < (at === 'ai.instructions' ? 4000 : 500) && (CHOICES[at]?.includes(value) ?? true) && (at !== 'ui.accent' || /^#[0-9a-f]{6}$/i.test(value))) out[key] = value
       } else out[key] = value
     }
     return out

@@ -148,7 +148,7 @@ export async function launch(data, flags = []) {
   await page.waitForSelector('.infra', { state: 'detached', timeout: 30_000 })
   if (exe) { // that Windows may be in any language
     await caller(page)('settings:patch', { ui: { language: 'es' } })
-    await page.waitForSelector('html[lang=es]')
+    await page.waitForSelector('html[lang=es]', { state: 'attached' })
   }
   return { page, errors, native: app.native, core: { call: caller(page), stop: () => core.kill() }, close: async () => (await app.close(), await stop(core)) }
 }
@@ -156,6 +156,22 @@ const stop = (child) => new Promise((ok) => (child.exitCode !== null || child.si
 
 /** Asks the core directly, as the interface does, over a connection of its own page's making. */
 const caller = (page) => (channel, ...args) => page.evaluate(([channel, args]) => window.jarvisCall(channel, ...args), [channel, args])
+
+/** `order` types an order; `ask` also returns JARVIS's next message. `page` is read each time: it changes on a restart. */
+export const talk = (page) => {
+  const order = async (text) => {
+    await page().fill('.command input', text)
+    await page().press('.command input', 'Enter')
+  }
+  const said = () => page().locator('.chat .jarvis')
+  const ask = async (text, ms = 15_000) => {
+    const before = await said().count()
+    await order(text)
+    await until(async () => (await said().count()) > before, `sin respuesta a «${text}»`, ms)
+    return said().last().innerText()
+  }
+  return { order, ask }
+}
 
 let failed = 0
 setTimeout(() => (console.log('FALLO tiempo máximo'), process.exit(1)), 150_000).unref()

@@ -67,18 +67,17 @@ export async function refreshAi(): Promise<void> {
 
 const sameAudio = (a: Settings, b: Settings) => a.voice.micEnabled === b.voice.micEnabled && a.voice.micId === b.voice.micId && (a.mode === 'privacidad') === (b.mode === 'privacidad')
 
-/** Kept aside too: the first screen appears before the settings arrive. */
-export function applyLanguage(choice = localStorage.getItem('language') ?? 'auto'): void {
-  localStorage.setItem('language', choice)
-  const language = setLanguage(choice, navigator.language)
+export function applyLanguage(): void {
+  const language = setLanguage(get().settings.ui.language, navigator.language)
   document.documentElement.lang = language
   set({ language })
 }
 
 function applySettings(next: Settings, first = false): void {
   const old = get().settings
-  applyLanguage(next.ui.language)
   set({ settings: next })
+  localStorage.setItem('ui', JSON.stringify(next.ui))
+  applyLanguage()
   vad.options = next.voice
   player.volume = next.voice.volume
   landmarks.options = next.gestures

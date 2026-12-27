@@ -823,5 +823,10 @@
   "«{0}» no se ha cerrado. Puede que esté preguntando si quieres guardar.": "«{0}» non se pechou. Pode que estea preguntando se queres gardar.",
   "Windows no ha aplicado el cambio a «{0}».": "Windows non aplicou o cambio a «{0}».",
   "{0} ha terminado con error {1}.": "{0} rematou co erro {1}.",
-  "{0} ha terminado sin devolver texto.": "{0} rematou sen devolver texto."
+  "{0} ha terminado sin devolver texto.": "{0} rematou sen devolver texto.",
+  "Claro": "Claro",
+  "Oscuro": "Escuro",
+  "Color": "Cor",
+  "El que yo elija": "O que eu elixa",
+  "Color propio": "Cor propia"
 }

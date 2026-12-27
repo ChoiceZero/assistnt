@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { locale, t, texts } from '../../shared/i18n'
 import { MODES, PANELS, type CoreState, type Mode, type PanelId } from '../../shared/types'
 import { Hologram } from '../holograms/Hologram'
 import { answerConfirm, listen, setMode, start, stopTalking, submit } from '../jarvis'
 import { closePanel, closePanels, openPanel } from '../panels'
 import { coreState, live, set, useApp } from '../store'
+import { accent, useLight } from '../theme'
 import { CONTENT } from './contents'
 import { Panel } from './Panel'
 
@@ -177,14 +178,16 @@ function Infra() {
 export function App() {
   const state = useApp(coreState)
   const ui = useApp((s) => s.settings.ui)
+  const light = useLight(ui.look)
+  useLayoutEffect(() => void document.documentElement.classList.toggle('light', light), [light])
   const mode = useApp((s) => s.settings.mode)
   const order = useApp((s) => s.order)
   const menu = useApp((s) => s.menu)
   const confirm = useApp((s) => s.confirm)
   const cameraOn = useApp((s) => s.camera === 'ACTIVE')
   return (
-    <div className={`app theme-${ui.theme} mode-${mode} state-${state}`} style={{ '--dim': ui.brightness, '--glass': ui.opacity, '--motion': ui.motion, '--scale': ui.scale } as CSSProperties}>
-      {ui.hologram && <Hologram />}
+    <div className={`app mode-${mode} state-${state}`} style={{ '--accent': accent(ui, light).join(' '), '--dim': ui.brightness, '--glass': ui.opacity, '--motion': ui.motion, '--scale': ui.scale } as CSSProperties}>
+      {ui.hologram && <Hologram key={String(light)} light={light} />}
       <header>
         <h1>J.A.R.V.I.S.</h1>
         <Indicators />

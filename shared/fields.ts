@@ -101,7 +101,9 @@ export const FIELDS: Record<string, Field[]> = {
   ],
   Interfaz: [
     { path: 'ui.language', label: 'Idioma', options: [['auto', 'El del ordenador'], ...SPOKEN], common: true },
-    { path: 'ui.theme', label: 'Tema', options: [['electrico', 'Azul eléctrico'], ['cian', 'Cian'], ['hielo', 'Hielo']], common: true },
+    { path: 'ui.look', label: 'Tema', options: [['auto', 'El del ordenador'], ['claro', 'Claro'], ['oscuro', 'Oscuro']], common: true },
+    { path: 'ui.theme', label: 'Color', options: [['electrico', 'Azul eléctrico'], ['cian', 'Cian'], ['hielo', 'Hielo'], ['propio', 'El que yo elija']], common: true },
+    { path: 'ui.accent', label: 'Color propio', common: true },
     { path: 'ui.brightness', label: 'Brillo', common: true },
     { path: 'ui.opacity', label: 'Opacidad de los paneles', common: true },
     { path: 'ui.motion', label: 'Intensidad de las animaciones', common: true },
@@ -112,7 +114,8 @@ export const FIELDS: Record<string, Field[]> = {
 }
 
 export const at = (o: object, path: string) => path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown>)?.[k], o)
-export const kindOf = (f: Field): 'choice' | 'range' | 'toggle' | 'text' => {
+export const kindOf = (f: Field): 'choice' | 'range' | 'toggle' | 'color' | 'text' => {
   if (f.options) return 'choice'
+  if (f.path === 'ui.accent') return 'color'
   return RANGES[f.path] ? 'range' : typeof at(defaults, f.path) === 'boolean' ? 'toggle' : 'text'
 }

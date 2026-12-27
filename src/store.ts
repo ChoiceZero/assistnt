@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { language, type Language } from '../shared/i18n'
-import { defaults } from '../shared/settings'
+import { defaults, merge } from '../shared/settings'
 import type { AiStatus, CameraState, CoreState, Gesture, PanelId, PanelLayout, Settings, SpeechStatus } from '../shared/types'
 import type { Host } from './bridge'
 import type { Hand } from './vision/landmarks'
@@ -66,8 +66,17 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   ajustes: panel(0.7, 0.5, 560, 660),
 }
 
+/** The first screen appears before the settings arrive: it uses the look and the language of the last time. */
+function remembered(): Settings {
+  try {
+    return merge(defaults, { ui: JSON.parse(localStorage.getItem('ui') ?? '{}') })
+  } catch {
+    return defaults
+  }
+}
+
 let state: State = {
-  language: language(), settings: defaults, host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
+  language: language(), settings: remembered(), host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
   thinking: false, speaking: false, executing: 0, failed: false, heard: '', camera: 'DISABLED', cameraError: '', hands: false,
   handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, confirm: null, pull: null, memoryVersion: 0, routinesVersion: 0,
 }

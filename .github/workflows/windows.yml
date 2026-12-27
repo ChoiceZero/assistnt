@@ -66,7 +66,7 @@ jobs:
           if (-not (Test-Path 'C:\Prueba José\JARVIS\jarvis.exe')) { throw 'jarvis.exe is missing' }
       # The core runs outside its container here: these machines cannot run Linux containers.
       - name: Drive the installed application
-        run: node tests/e2e/run.mjs desk voice hands
+        run: node tests/e2e/run.mjs desk pages voice hands
         env:
           JARVIS_EXE: C:\Prueba José\JARVIS\jarvis.exe
       - uses: actions/upload-artifact@v7

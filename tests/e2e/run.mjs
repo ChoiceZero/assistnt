@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const parts = process.argv.slice(2).length ? process.argv.slice(2) : ['desk', 'voice', 'hands', 'brain']
+const parts = process.argv.slice(2).length ? process.argv.slice(2) : ['desk', 'pages', 'voice', 'hands', 'brain']
 const run = (part) => new Promise((resolve) => {
   const child = spawn(process.execPath, [fileURLToPath(new URL(`./${part}.mjs`, import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] })
   for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (d) => process.stdout.write(d.replace(/^(?=.)/gm, `[${part}] `)))
