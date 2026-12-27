@@ -1,6 +1,7 @@
 name: Windows
 
 on:
+  workflow_call: # the releases run the same tests first
   pull_request:
   push:
     branches: [main]
