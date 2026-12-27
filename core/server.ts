@@ -231,7 +231,10 @@ export async function serve({ token, db, speechDir, search, releases, port, list
       system = lang
       setLanguage(settings.ui.language, system)
     },
-    'app:opened': () => routines.opened(),
+    'app:opened': () => {
+      assistant.clear() // the container keeps running with the window closed, but a new day is a new conversation
+      routines.opened()
+    },
     'setup:pending': () => store.get('setup') === 'pending',
     'updates:list': (when) => {
       if (!['stored', 'daily', 'now'].includes(when)) throw new Error(t`Dato no válido`)

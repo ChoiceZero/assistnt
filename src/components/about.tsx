@@ -5,6 +5,7 @@ import { locale, t, tr } from '../../shared/i18n'
 import type { Updates } from '../../shared/types'
 import { call, host } from '../bridge'
 import { patch } from '../jarvis'
+import { openPanel } from '../panels'
 import { bugReport } from '../report'
 import { useApp } from '../store'
 import { attempt } from './contents'
@@ -87,6 +88,7 @@ export function About() {
       <div className="row">{APP.support.map((s) => <External key={s.id} url={s.url}>{s.name}</External>)}</div>
       <h3>{t`Licencias`}</h3>
       <p>{t`JARVIS es software libre, con licencia ${APP.license}. Puedes usarlo, estudiarlo, cambiarlo y compartirlo con esas mismas condiciones. Se ofrece sin garantía.`}</p>
+      <button className="quiet" onClick={() => openPanel('datos')}>{t`Privacidad`}</button>
       <Text title={t`Licencia de JARVIS`} file="licencia.txt" />
       <Text title={t`Programas y bibliotecas de terceros`} file="licencias.md" />
       <p className="note">{before}<span role="img" aria-label={t`amor`}>❤️</span>{after}</p>

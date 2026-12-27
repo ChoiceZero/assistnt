@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
+import privacy from '../../PRIVACY.md?raw'
 import { t } from '../../shared/i18n'
 import { call, host } from '../bridge'
 import { attempt } from './contents'
+import { Doc } from './doc'
 import { Permissions } from './permissions'
 import { Stats } from './stats'
 
@@ -77,6 +79,8 @@ export function Data() {
       <Permissions />
       <Backup />
       <Erase />
+      <h3>{t`Privacidad`}</h3>
+      <Doc text={privacy} />
     </div>
   )
 }

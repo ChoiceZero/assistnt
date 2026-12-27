@@ -13,7 +13,7 @@ import { NATIVE } from '../src/native'
 const sources = ['src', 'core', 'shared'].flatMap((dir) => (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${dir}/${f}`))
 
 /** Those shown inside the application. */
-const DOCS = ['docs/AYUDA.md', 'docs/TUTORIALES.md']
+const DOCS = ['PRIVACY.md', 'docs/AYUDA.md', 'docs/TUTORIALES.md']
 /** Not translated, in any language. */
 const NAMES = new Set<string>(['ElevenLabs', 'paint', ...Object.values(LANGUAGES), ...Object.values(PROVIDERS).map((p) => p.label).filter((name) => !/[(]tu|Otro/.test(name))])
 

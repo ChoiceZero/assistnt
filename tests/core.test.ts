@@ -180,6 +180,18 @@ it('una rutina ejecuta sus pasos, cuenta cada resultado y respeta su supervisió
   for (const { id } of await c.call('routines:list')) await c.call('routines:remove', id)
 })
 
+it('al volver a abrir la aplicación, la IA no recuerda la conversación anterior', async () => {
+  const c = await client()
+  await c.call('settings:patch', { ai: { provider: 'custom', baseUrl: { custom: base }, model: { custom: 'm' } } })
+  await c.call('assistant:send', 'mi número secreto es el siete')
+  await c.call('assistant:send', 'cuéntame algo')
+  expect(seen.at(-1)!.body).toContain('secreto')
+  await c.call('app:opened')
+  await c.call('assistant:send', 'cuéntame algo')
+  expect(seen.at(-1)!.body).not.toContain('secreto')
+  await c.call('settings:reset')
+})
+
 describe('servicios', () => {
   it('busca en Internet', async () => {
     const c = await client()

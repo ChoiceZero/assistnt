@@ -61,6 +61,7 @@ export function Security() {
     settings.voice.engine === 'elevenlabs' && has('elevenlabs') && t`Lo que JARVIS dice en voz alta, a ElevenLabs`,
     settings.images.provider && has(settings.images.provider) && t`La descripción de las imágenes que pides, a ${PROVIDERS[settings.images.provider].label}`,
     settings.email.server && has('email') && t`Tu usuario y contraseña de correo, solo a ${settings.email.server}`,
+    settings.updates.check && t`La dirección IP de tu conexión, a GitHub, al buscar versiones nuevas`,
     tools?.some((tool) => tool.name === 'web_search') && t`El texto de tus búsquedas en Internet, a los buscadores`,
   ].filter((line): line is string => !!line)
   const drop = (id: string) => attempt(host.setSecret(id, '', '').then(refreshHost).then(refreshAi))
