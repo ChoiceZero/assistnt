@@ -17,6 +17,14 @@
 | Paneles, barra lateral, ratón, teclado | Sí | Sí, en Chrome con la parte nativa simulada | Pendiente |
 | Parte nativa (Rust): archivos, papelera, agentes, teléfono, claves, ventanas | Sí | Sí: el programa de pruebas de Windows, ejecutado con Wine. En un Windows real, pendiente | Pendiente |
 | Ventana de Tauri unida al contenedor | Sí | Sí, en Linux: la aplicación real contra el contenedor real creó una carpeta en el disco. La versión actual, contra el núcleo sin contenedor, guardó una rutina | Pendiente |
+| Idiomas (inglés, euskera, gallego y catalán), tema claro y color | Sí | Sí: que ningún texto falte ni sobre, y cambiarlos en la interfaz. Las traducciones no las ha revisado nadie que hable cada idioma | Pendiente |
+| Primera puesta en marcha, ayuda, tutoriales, acerca de y privacidad | Sí | Sí, en Chrome | Pendiente |
+| Exportar, importar y borrar los datos; estadísticas | Sí | Sí, con la parte nativa simulada | Pendiente |
+| Volver a pedir un permiso bloqueado (WebView2) | Sí | No: solo existe en Windows | Pendiente |
+| Aviso de versiones nuevas | Sí | Con un servidor simulado: todavía no hay ninguna publicada | No aplica |
+| Aplicación en Linux | Sí, sin ventanas ni claves | Los paquetes `.deb` y `.AppImage` se generan; el programa arranca y habla con el núcleo, sin micrófono ni cámara | Pendiente |
+| Windows y Linux en ARM | Solo el flujo que los genera | No | Pendiente |
+| Flujos de publicación y firma | Sí | Solo su sintaxis, los nombres de versión y las órdenes que ejecutan. Nunca han funcionado en GitHub | No aplica |
 | Contenedor del núcleo | Sí | Sí, con Podman: arranca en solo lectura, habla y busca | Pendiente |
 | Arranque de los contenedores desde la aplicación | Sí | Solo que Docker Compose acepta el archivo. Nadie lo ha ejecutado con Docker Desktop | Pendiente |
 | Instalador de Windows | Sí | Se genera (11,7 MB); nadie lo ha instalado todavía | Pendiente |
@@ -30,7 +38,7 @@
 | Codex, Gemini CLI, Copilot, Aider, Grok, Hermes y OpenClaw (Moltbot) | Sí, según su documentación | Con programas simulados | Pendiente |
 | Headroom | Sí | Compresión real comprobada a mano (28 135 a 111 tokens en un registro de prueba, conservando el error); caída del servicio, automática | No aplica |
 
-No está implementado: actualizaciones automáticas (eran opcionales y el repositorio es privado, así que una aplicación instalada no podría descargarlas), firma del instalador, respuestas palabra a palabra y reconocimiento de objetos o personas.
+No está implementado: instalar las versiones nuevas (solo avisa), respuestas palabra a palabra y reconocimiento de objetos o personas. La firma del instalador está preparada, pero necesita que SignPath acepte el proyecto.
 
 ## Arquitectura
 
@@ -125,6 +133,33 @@ En un portátil Linux con gráfica Intel UHD 630, sin pantalla: manos analizadas
 - `npm run e2e`: seis partes en paralelo, con la interfaz en Chrome, el núcleo real y la parte nativa simulada: `desk`, `panels`, `pages`, `voice`, `hands` y `brain`. Esta última se omite, y lo dice, si no hay Ollama. `node tests/e2e/run.mjs voice` ejecuta una sola.
 - `JARVIS_EXE=ruta` hace lo mismo con la aplicación instalada en Windows, sin simular nada salvo el contenedor: el núcleo se ejecuta directamente.
 - `JARVIS_CORE_TOKEN` hace que la aplicación se conecte a un núcleo ya arrancado y no toque Docker; `JARVIS_DATA` cambia la carpeta de datos.
+
+## Publicar una versión
+
+En GitHub, **Actions > Release** (versión normal) o **Prerelease** (de prueba) y **Run workflow**. Los dos ejecutan antes las pruebas, crean los instaladores y el contenedor, y publican la versión con la lista de cambios. El nombre sale de las etiquetas de git (`.github/scripts/release.py`), así que no hay que cambiar ningún archivo. El botón solo aparece cuando los flujos están en la rama `main`.
+
+El contenedor queda en `ghcr.io/choicezero/jarvis-core`. La aplicación crea el suyo en cada ordenador; para que use el publicado, antes de abrirla:
+
+```
+docker pull ghcr.io/choicezero/jarvis-core:2026.12.1
+docker tag ghcr.io/choicezero/jarvis-core:2026.12.1 jarvis-core:2026.12.1
+```
+
+### Firmar los instaladores
+
+SignPath Foundation firma gratis software libre que ya tenga una versión publicada. Solo puede hacerlo quien mantiene el proyecto:
+
+1. Con el repositorio público y una versión publicada, pide la firma en [signpath.org](https://signpath.org) y activa la verificación en dos pasos en GitHub.
+2. En SignPath, crea el proyecto, enlaza «GitHub.com» como sistema de confianza, pega `.signpath/artifact-configuration.xml` como configuración y comprueba que la política de firma se llama `release-signing`.
+3. En GitHub, crea las variables y el secreto. Las tres órdenes preguntan el valor; no lo escribas en ningún archivo:
+
+```
+gh variable set SIGNPATH_PROJECT_SLUG
+gh variable set SIGNPATH_ORGANIZATION_ID
+gh secret set SIGNPATH_API_TOKEN
+```
+
+Desde entonces, cada versión normal espera a que apruebes en SignPath cuatro peticiones: el programa y el instalador, para x64 y para ARM64. Hay dos horas y media para cada una. Si falta una firma o no es válida, no se publica nada. Después, cambia en el README el aviso de SmartScreen y la sección de firma.
 
 ## Problemas frecuentes
 

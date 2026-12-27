@@ -9,13 +9,28 @@ La aplicación es una ventana de Tauri. Todo lo que no necesita Windows (la IA, 
 ## Instalarlo
 
 1. Instala [Docker Desktop](https://www.docker.com/products/docker-desktop/) y ábrelo una vez para aceptar sus condiciones. Es gratis para uso personal; las empresas grandes necesitan una licencia de pago.
-2. Ejecuta `JARVIS_0.1.0_x64-setup.exe`. Cada ejecución correcta del flujo «Windows» en GitHub Actions lo deja como artefacto `instalador`. No está firmado, así que SmartScreen avisará: «Más información» y «Ejecutar de todas formas».
-3. Abre JARVIS. La primera vez prepara los contenedores: descarga varios gigas y puede tardar varios minutos. Windows te preguntará si puede usar el micrófono y, cuando la enciendas, la cámara.
-4. Ve a **Todos > Inteligencia artificial** y pulsa **Descargar** (`qwen2.5:3b`, 1,9 GB).
+2. Descarga de [Releases](https://github.com/ChoiceZero/assistnt/releases) el archivo para tu ordenador y ejecútalo:
+
+   | Sistema | Archivo |
+   |---|---|
+   | Windows, procesador Intel o AMD | `JARVIS-<versión>-windows-x64.exe` |
+   | Windows, procesador ARM | `JARVIS-<versión>-windows-arm64.exe` |
+   | Linux, Intel o AMD | `JARVIS-<versión>-linux-x64.deb` o `.AppImage` |
+   | Linux, ARM | `JARVIS-<versión>-linux-arm64.deb` o `.AppImage` |
+
+   El instalador de Windows no está firmado, así que SmartScreen avisará: «Más información» y «Ejecutar de todas formas». Mientras no haya ninguna versión publicada, puedes [crear el instalador tú](#desarrollo).
+3. Abre JARVIS. Un asistente te pregunta tu nombre, el idioma, el micrófono y el modelo de IA; puedes saltártelo. La primera vez prepara los contenedores: descarga varios gigas y puede tardar varios minutos. Windows te preguntará si puede usar el micrófono y, cuando la enciendas, la cámara.
+4. Si no descargaste el modelo entonces, ve a **Todos > Inteligencia artificial** y pulsa **Descargar** (`qwen2.5:3b`, 1,9 GB).
 
 Ollama dentro de Docker usa el procesador. Si tienes una tarjeta gráfica y prefieres aprovecharla, instala [Ollama para Windows](https://ollama.com/download) y escribe `http://localhost:11434` como dirección en ese mismo panel.
 
 Al cerrar la ventana los contenedores siguen en marcha. Para pararlos usa Docker Desktop: el grupo se llama `jarvis`. Ahí están también tus recuerdos, en el volumen `jarvis_data`; desinstalar JARVIS no los borra.
+
+### En Linux y en ARM
+
+JARVIS está pensado para Windows. En Linux basta con Docker Engine y su complemento Compose, y tu usuario tiene que poder usar `docker`. Allí no maneja ventanas, no abre los programas de Windows de su lista y no guarda claves, así que no sirven el correo, las imágenes ni los motores de IA con clave. Ollama, los agentes ya instalados, la memoria, las rutinas y los archivos sí funcionan. El micrófono y la cámara no se han probado.
+
+En los procesadores ARM, Docker tiene que emular el contenedor del núcleo, porque Whisper y Piper no se publican para ellos. Nadie lo ha probado todavía.
 
 ## Usarlo
 
@@ -70,6 +85,21 @@ Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo
 
 **Configuración** reúne lo más habitual. **Todos los ajustes** los tiene todos, con un buscador, un filtro para ver solo los que has cambiado y un botón para devolver cada uno a su valor de fábrica.
 
+- **Idioma**: español, inglés, euskera, gallego y catalán. Las órdenes fijas, como «abre la calculadora», solo existen en español; en los demás idiomas interpreta la IA lo que pides. La voz de Piper habla español.
+- **Aspecto**: oscuro, claro o el del sistema, y el color que quieras.
+
+El panel **Ayuda** responde a lo más habitual y los **Tutoriales** te guían en tres primeros usos. También se abren hablando: «abre el panel de ayuda».
+
+## Tus datos
+
+El panel **Tus datos** tiene tus estadísticas, los permisos del sistema y la política de privacidad, y permite exportar una copia, importarla y borrarlo todo. Las claves no van en la copia. JARVIS no envía estadísticas a nadie: [qué guarda y qué sale de tu ordenador](PRIVACY.md).
+
+## Versiones nuevas
+
+JARVIS puede avisar cuando hay una versión nueva y enseñar qué trae. Pregunta a GitHub una vez al día como mucho, solo si lo aceptas. No descarga ni instala nada: tú decides.
+
+Las versiones se llaman por año, mes y número dentro del mes, como `2026.12.1`. Las que terminan en `-nightly.1` son de prueba.
+
 ## Conexiones
 
 Todas son opcionales y se configuran en el panel **Conexiones**, salvo la búsqueda, que ya viene lista.
@@ -120,7 +150,21 @@ npm run e2e        # maneja la interfaz completa en Chrome, con el núcleo real
 npm run dist       # instalador, en src-tauri/target/release/bundle/nsis
 ```
 
-La arquitectura, las decisiones y **qué está probado y qué no** están en [docs/TECNICA.md](docs/TECNICA.md). Las licencias, en [THIRD_PARTY.md](THIRD_PARTY.md).
+La arquitectura, las decisiones y **qué está probado y qué no** están en [docs/TECNICA.md](docs/TECNICA.md). Si quieres colaborar, lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md). Los fallos de seguridad, en privado: [SECURITY.md](SECURITY.md).
+
+## Firma de código (Code signing policy)
+
+Los instaladores todavía no están firmados. El proyecto pedirá la firma gratuita de SignPath para software libre cuando haya publicado su primera versión. Si la conceden: Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Quien confirma y revisa cambios (committers and reviewers): [ChoiceZero](https://github.com/ChoiceZero)
+- Quien aprueba cada firma (approvers): [ChoiceZero](https://github.com/ChoiceZero)
+- Privacidad (privacy policy): [PRIVACY.md](PRIVACY.md)
+
+Solo se firmarán las versiones normales, creadas por GitHub Actions a partir de este repositorio. Las de prueba, no.
+
+## Licencia
+
+[GPL-3.0-or-later](LICENSE): puedes usarlo, cambiarlo y compartirlo, y lo que publiques a partir de él tiene que ser libre también. Lo que JARVIS usa de otros proyectos está en [THIRD_PARTY.md](THIRD_PARTY.md), y los textos completos, en el panel **Acerca de**.
 
 ## Apoyar el proyecto
 
@@ -130,3 +174,5 @@ JARVIS es gratis. Si te sirve, puedes apoyarlo en [GitHub Sponsors](https://gith
 
 - [ChoiceZero](https://github.com/ChoiceZero)
 - [markel2547](https://github.com/markel2547)
+
+Made with ❤️ in the Basque Country, Spain
