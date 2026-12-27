@@ -47,6 +47,7 @@ function nativeSide(port) {
   const config = { workspace: null, allowEdits: false, autostart: false, apps: [] }
   const secrets = {}
   const acts = []
+  const links = []
   let phone = false
   const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude'], phone, secrets }) }).then(() => null)
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -61,7 +62,7 @@ function nativeSide(port) {
     }
   }
   return {
-    acts, setPhone: (on) => (phone = on, sync()),
+    acts, links, setPhone: (on) => (phone = on, sync()),
     invoke: async (cmd, a) => {
       if (cmd === 'act') return act(a)
       if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }] }
@@ -72,6 +73,7 @@ function nativeSide(port) {
       if (cmd === 'set_secret' || cmd === 'sync_core') return sync()
       if (cmd === 'start_infra') return false
       if (cmd === 'cancel_agents') return null
+      if (cmd === 'open_link') return void links.push(a.url)
       throw `no simulado: ${cmd}`
     },
   }

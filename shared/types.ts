@@ -52,6 +52,7 @@ export const PANELS = texts({
   supervision: 'Supervisión',
   configuracion: 'Configuración',
   ajustes: 'Todos los ajustes',
+  acerca: 'Acerca de',
 })
 export type PanelId = keyof typeof PANELS
 /** x and y are the panel centre as a fraction of the window; w and h are pixels. */

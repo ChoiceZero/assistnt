@@ -4,10 +4,6 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { check, exe, finish, launch, profile, shots, step, talk, until } from './app.mjs'
 
-const PANELS = {
-  ia: 'Inteligencia artificial', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
-  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes',
-}
 const data = profile()
 const flags = ['--use-fake-device-for-media-stream']
 let { page, errors, core, native, close } = await launch(data, flags)
@@ -74,32 +70,6 @@ await step('modo privacidad: micrófono apagado y cámara bloqueada', async () =
   await until(async () => (await page.locator('.indicator', { hasText: 'Micrófono' }).innerText()).includes('Apagado'), 'micrófono encendido')
   check((await ask('activa cámara')).includes('privacidad'), 'la cámara se enciende')
   await ask('modo silencioso')
-})
-await step('todos los paneles se abren sin errores', async () => {
-  await page.click('.menu-button')
-  await page.waitForSelector('.menu')
-  await page.waitForTimeout(500)
-  await page.screenshot({ path: join(shots, 'menu.png') })
-  if (native) {
-    await page.setViewportSize({ width: 960, height: 640 })
-    await page.screenshot({ path: join(shots, 'menu-minimo.png') })
-    await page.setViewportSize({ width: 1440, height: 900 })
-  }
-  await page.click('.menu-close')
-  for (const [id, label] of Object.entries(PANELS)) {
-    if (await page.locator(`[data-panel=${id}]`).count()) await page.click(`[data-panel=${id}] .close`)
-    await page.click('.menu-button')
-    await page.click(`.menu button:text-is("${label}")`)
-    await page.waitForSelector(`[data-panel=${id}]`)
-    await page.waitForTimeout(350)
-    await page.screenshot({ path: join(shots, `panel-${id}.png`) })
-    check(!(await page.locator(`[data-panel=${id}] .bad:has-text("ha fallado")`).count()), `${id} falla`)
-    await page.click(`[data-panel=${id}] .close`)
-  }
-  await page.click('.rail button:has-text("Seguridad")')
-  await page.click('.rail button:has-text("Inicio")')
-  check((await page.locator('.panel').count()) === 0, 'Inicio no despeja la pantalla')
-  await page.click('.rail button:has-text("Conversación")')
 })
 if (native) await step('escritorio y teléfono: cada botón pide lo que dice', async () => {
   const last = () => JSON.stringify(native.acts.at(-1))

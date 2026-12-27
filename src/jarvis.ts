@@ -7,6 +7,7 @@ import { call, connect, host } from './bridge'
 import { applyGesture, toScreen } from './gestures/controller'
 import { GestureEngine } from './gestures/engine'
 import { activePanel, closePanel, closePanels, openPanel, restorePanels } from './panels'
+import { remember } from './report'
 import { errorText, get, live, set, type Message } from './store'
 import { CameraManager } from './vision/camera'
 import { HandTrackingService } from './vision/hands'
@@ -26,7 +27,10 @@ export const tracker = new HandTrackingService()
 const landmarks = new LandmarkProcessor(get().settings.gestures)
 const engine = new GestureEngine(get().settings.gestures)
 
-const report = (where: string, e: unknown) => void call('log:error', `${where}: ${(e as Error)?.stack ?? e}`.slice(0, 4000)).catch(() => {})
+export const report = (where: string, e: unknown) => {
+  remember(e)
+  void call('log:error', `${where}: ${(e as Error)?.stack ?? e}`.slice(0, 4000)).catch(() => {})
+}
 window.addEventListener('error', (e) => report('Error', e.error ?? e.message))
 window.addEventListener('unhandledrejection', (e) => report('Promesa', e.reason))
 

@@ -217,6 +217,23 @@ async fn set_secret(app: tauri::AppHandle, provider: String, host: String, value
         h.sync()
     }).await
 }
+/// The only addresses the interface can open: nothing it shows, or a model writes, can choose another one.
+const LINKS: &[&str] = &[
+    "https://github.com/ChoiceZero", "https://github.com/markel2547",
+];
+/// Any page of the project itself is fine: reports carry their text in the address.
+const PROJECT: &str = "https://github.com/ChoiceZero/assistnt";
+fn link_allowed(url: &str) -> bool {
+    LINKS.contains(&url) || url == PROJECT
+        || url.strip_prefix(PROJECT).is_some_and(|rest| rest.starts_with('/') && !rest.contains("..") && url.len() < 4000 && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '<' | '>')))
+}
+#[tauri::command]
+async fn open_link(app: tauri::AppHandle, url: String) -> Res<()> {
+    if !link_allowed(&url) {
+        return Err("Dato no válido.".into());
+    }
+    work(app, move |h| (h.desktop.open)(OsStr::new(&url))).await
+}
 #[tauri::command]
 fn core_token(host: State<Host>) -> String {
     host.token.clone()
@@ -294,8 +311,22 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra
+            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, open_link
         ])
         .run(tauri::generate_context!())
         .expect("JARVIS no ha podido arrancar");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn solo_abre_los_enlaces_del_proyecto() {
+        for ok in [PROJECT, "https://github.com/ChoiceZero", "https://github.com/ChoiceZero/assistnt/issues/new?labels=bug&body=a%0Ab"] {
+            assert!(link_allowed(ok), "{ok}");
+        }
+        for no in ["https://github.com/ChoiceZero/assistnt.evil.com", "https://github.com/otro", "file:///C:/Windows", "calc.exe", "https://github.com/ChoiceZero/assistnt/../otro", "https://github.com/ChoiceZero/assistnt/a b", "https://github.com/ChoiceZero/assistnt/\"x"] {
+            assert!(!link_allowed(no), "{no}");
+        }
+    }
 }

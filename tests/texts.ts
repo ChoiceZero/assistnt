@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { parseSync } from 'vite'
 import { catalog } from '../core/tools/catalog'
+import { APP } from '../shared/app'
 import { FIELDS } from '../shared/fields'
 import { APPS } from '../shared/host'
 import { LANGUAGES } from '../shared/i18n'
@@ -47,6 +48,6 @@ export function allTexts(): Set<string> {
     }
   }
   for (const p of Object.values(PROVIDERS)) found.add(p.help)
-  for (const text of [...APPS, ...DAYS, ...NATIVE]) found.add(text)
+  for (const text of [...APP.developers.map((d) => d.role), ...APPS, ...DAYS, ...NATIVE]) found.add(text)
   return new Set([...found].filter((text) => !NAMES.has(text) && !/^(\d+( × \d+)?|\d+K tokens|https?:.*|imap\..*)$/.test(text)))
 }

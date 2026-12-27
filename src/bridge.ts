@@ -30,6 +30,8 @@ export const host = {
   removeApp: (name: string) => invoke<void>('remove_app', { name }),
   /** Write only: a stored key never comes back to the interface. */
   setSecret: (provider: string, server: string, value: string) => invoke<void>('set_secret', { provider, host: server, value }),
+  /** A web page of the project, in the system's browser. The other side has the list of the allowed ones. */
+  openLink: (url: string) => invoke<void>('open_link', { url }),
   token: () => invoke<string>('core_token'),
   sync: () => invoke<void>('sync_core'),
   /** Builds and starts the containers. False when someone else runs the core (development). */

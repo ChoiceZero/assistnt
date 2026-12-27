@@ -9,7 +9,7 @@ import { call, host } from '../bridge'
 import { patch, refreshHost } from '../jarvis'
 import { openPanel, resetPanels } from '../panels'
 import { errorText, live, useApp } from '../store'
-import { AgentPermissions, attempt, Facts, useLoad } from './contents'
+import { AgentPermissions, attempt, useLoad } from './contents'
 import { LevelPicker } from './supervision'
 
 const change = (path: string, value: unknown) =>
@@ -122,8 +122,7 @@ export function Settings() {
       <button onClick={resetPanels}>{t`Recolocar los paneles`}</button>
       <h3>{t`Aplicaciones autorizadas`}</h3>
       <Programs />
-      <h3>{t`Acerca de`}</h3>
-      <Facts rows={[[t`Autor`, 'ChoiceZero'], [t`Colabora`, 'markel2547 (github.com/markel2547)']]} />
+      <button onClick={() => openPanel('acerca')}>{t`Acerca de JARVIS`}</button>
     </div>
   )
 }

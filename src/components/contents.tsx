@@ -6,6 +6,7 @@ import { mayAsk } from '../../shared/supervision'
 import { call, host } from '../bridge'
 import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi, refreshHost, start, submit, tracker } from '../jarvis'
 import { errorText, live, set, useApp } from '../store'
+import { About } from './about'
 import { Connections, Phone } from './connections'
 import { Desk, Security } from './desk'
 import { RoutinesPanel } from './routines'
@@ -376,5 +377,5 @@ function Status() {
 export const CONTENT: Record<PanelId, ComponentType> = {
   conversacion: Conversation, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
   herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
-  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings,
+  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, acerca: About,
 }

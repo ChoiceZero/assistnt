@@ -122,7 +122,7 @@ En un portátil Linux con gráfica Intel UHD 630, sin pantalla: manos analizadas
 
 - `npm test`: lógica, protocolos, permisos y el núcleo completo con una aplicación simulada. Incluye una conversación de Piper con Whisper si se ejecutó `node infra/engines.mjs`.
 - `cargo test`: archivos, agentes, teléfono; en Windows, además, una ventana real y el almacén de claves.
-- `npm run e2e`: cuatro partes en paralelo, con la interfaz en Chrome, el núcleo real y la parte nativa simulada: `desk`, `voice`, `hands` y `brain`. Esta última se omite, y lo dice, si no hay Ollama. `node tests/e2e/run.mjs voice` ejecuta una sola.
+- `npm run e2e`: seis partes en paralelo, con la interfaz en Chrome, el núcleo real y la parte nativa simulada: `desk`, `panels`, `pages`, `voice`, `hands` y `brain`. Esta última se omite, y lo dice, si no hay Ollama. `node tests/e2e/run.mjs voice` ejecuta una sola.
 - `JARVIS_EXE=ruta` hace lo mismo con la aplicación instalada en Windows, sin simular nada salvo el contenedor: el núcleo se ejecuta directamente.
 - `JARVIS_CORE_TOKEN` hace que la aplicación se conecte a un núcleo ya arrancado y no toque Docker; `JARVIS_DATA` cambia la carpeta de datos.
 

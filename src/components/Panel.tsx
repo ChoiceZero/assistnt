@@ -2,7 +2,7 @@ import { Component, useRef, type CSSProperties, type KeyboardEvent, type Pointer
 import { t } from '../../shared/i18n'
 import { PANELS, type PanelId } from '../../shared/types'
 import { activePanel, closePanel, focusPanel, movePanel, resizePanel, stageWidth } from '../panels'
-import { call } from '../bridge'
+import { report } from '../jarvis'
 import { get, useApp } from '../store'
 
 /** A broken panel shows its own error instead of taking the whole assistant down. */
@@ -10,7 +10,7 @@ class Guard extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {}
   static getDerivedStateFromError = (error: Error) => ({ error })
   componentDidCatch(error: Error) {
-    void call('log:error', `Panel: ${error.stack}`.slice(0, 4000)).catch(() => {})
+    report('Panel', error)
   }
   render() {
     if (!this.state.error) return this.props.children
