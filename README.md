@@ -122,6 +122,10 @@ npm run dist       # instalador, en src-tauri/target/release/bundle/nsis
 
 La arquitectura, las decisiones y **qué está probado y qué no** están en [docs/TECNICA.md](docs/TECNICA.md). Las licencias, en [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## Apoyar el proyecto
+
+JARVIS es gratis. Si te sirve, puedes apoyarlo en [GitHub Sponsors](https://github.com/sponsors/ChoiceZero) o en [Buy Me a Coffee](https://buymeacoffee.com/choicezero).
+
 ## Colaboradores
 
 - [ChoiceZero](https://github.com/ChoiceZero)

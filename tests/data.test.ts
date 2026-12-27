@@ -1,9 +1,10 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Store } from '../core/memory/store'
 import { Toolbox } from '../core/tools/toolbox'
+import { APP } from '../shared/app'
 import { at, FIELDS, kindOf } from '../shared/fields'
 import { defaults, merge, RANGES } from '../shared/settings'
 
@@ -88,4 +89,9 @@ describe('validación de herramientas', () => {
     ['powershell', { que: 'a' }], ['toString', {}], ['abrir', { que: 'c' }], ['abrir', {}], ['abrir', { que: 'a', extra: 'x' }], ['abrir', { que: 'a', constructor: 'x' }],
     ['abrir', { que: 1 }], ['abrir', { que: 'a', nota: 'demasiado' }], ['abrir', { que: 'a', nota: 'a\0' }], ['abrir', null], ['abrir', ['a']], ['abrir', 'a'],
   ])('rechaza %s %j', (name, args) => expect(() => box.check(name, args)).toThrow())
+})
+
+it('cada enlace del proyecto está entre los que abre la parte nativa', () => {
+  const native = readFileSync('src-tauri/src/main.rs', 'utf8')
+  for (const url of [APP.repo, ...APP.developers.map((d) => d.url), ...APP.support.map((s) => s.url)]) expect(native).toContain(`"${url}"`)
 })

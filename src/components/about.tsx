@@ -35,6 +35,8 @@ export function About() {
       <p className="note">{t`Se abre en tu navegador un informe con la versión, el sistema y el tipo del último error. Lo revisas tú antes de enviarlo: es público.`}</p>
       <h3>{t`Desarrollo`}</h3>
       <ul className="tools">{APP.developers.map((d) => <li key={d.name}><External url={d.url}>{d.name}</External><em>{tr(d.role)}</em></li>)}</ul>
+      <h3>{t`Apoyar el proyecto`}</h3>
+      <div className="row">{APP.support.map((s) => <External key={s.id} url={s.url}>{s.name}</External>)}</div>
       <p className="note">{before}<span role="img" aria-label={t`amor`}>❤️</span>{after}</p>
     </div>
   )

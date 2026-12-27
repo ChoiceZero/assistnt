@@ -220,6 +220,7 @@ async fn set_secret(app: tauri::AppHandle, provider: String, host: String, value
 /// The only addresses the interface can open: nothing it shows, or a model writes, can choose another one.
 const LINKS: &[&str] = &[
     "https://github.com/ChoiceZero", "https://github.com/markel2547",
+    "https://github.com/sponsors/ChoiceZero", "https://buymeacoffee.com/choicezero",
 ];
 /// Any page of the project itself is fine: reports carry their text in the address.
 const PROJECT: &str = "https://github.com/ChoiceZero/assistnt";
