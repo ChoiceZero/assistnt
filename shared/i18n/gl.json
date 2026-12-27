@@ -844,5 +844,9 @@
   "Qué ha pasado": "Que pasou",
   "Qué esperabas": "Que esperabas",
   "Cómo repetirlo": "Como repetilo",
-  "Apoyar el proyecto": "Apoiar o proxecto"
+  "Apoyar el proyecto": "Apoiar o proxecto",
+  "Licencias": "Licenzas",
+  "JARVIS es software libre, con licencia {0}. Puedes usarlo, estudiarlo, cambiarlo y compartirlo con esas mismas condiciones. Se ofrece sin garantía.": "JARVIS é software libre, con licenza {0}. Podes usalo, estudalo, cambialo e compartilo con esas mesmas condicións. Ofrécese sen garantía.",
+  "Licencia de JARVIS": "Licenza de JARVIS",
+  "Programas y bibliotecas de terceros": "Programas e bibliotecas de terceiros"
 }

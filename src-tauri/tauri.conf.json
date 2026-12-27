@@ -51,7 +51,6 @@
       "../infra/engines.mjs": "infra/engines.mjs",
       "../infra/core.mjs": "infra/core.mjs",
       "../infra/licencias.md": "infra/licencias.md",
-      "../THIRD_PARTY.md": "THIRD_PARTY.md",
       "../LICENSE": "LICENSE"
     },
     "windows": {

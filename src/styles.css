@@ -117,6 +117,7 @@ p { margin: 0; }
 .about { display: flex; align-items: center; gap: 16px; }
 .about img { width: 56px; height: 56px; }
 .about b { font-size: 19px; font-weight: 600; letter-spacing: 0.08em; }
+summary { cursor: pointer; font-size: 14px; }
 .path { overflow-wrap: anywhere; align-self: center; font-size: 14px; }
 
 .chat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }

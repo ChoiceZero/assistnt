@@ -844,5 +844,9 @@
   "Qué ha pasado": "Zer gertatu da",
   "Qué esperabas": "Zer espero zenuen",
   "Cómo repetirlo": "Nola errepikatu",
-  "Apoyar el proyecto": "Proiektua babestu"
+  "Apoyar el proyecto": "Proiektua babestu",
+  "Licencias": "Lizentziak",
+  "JARVIS es software libre, con licencia {0}. Puedes usarlo, estudiarlo, cambiarlo y compartirlo con esas mismas condiciones. Se ofrece sin garantía.": "JARVIS software librea da, {0} lizentziarekin. Erabili, aztertu, aldatu eta partekatu dezakezu, baldintza berekin. Bermerik gabe eskaintzen da.",
+  "Licencia de JARVIS": "JARVISen lizentzia",
+  "Programas y bibliotecas de terceros": "Hirugarrenen programak eta liburutegiak"
 }

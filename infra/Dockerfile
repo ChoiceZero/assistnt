@@ -5,7 +5,7 @@ RUN node /engines.mjs /speech
 FROM node:24-trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY --from=engines /speech /speech
-COPY core.mjs /app/
+COPY core.mjs licencias.md /app/
 RUN mkdir /data && chown node /data
 USER node
 ENV NODE_ENV=production DATA_DIR=/data SPEECH_DIR=/speech LISTEN=0.0.0.0 HOST_ALIAS=host.docker.internal

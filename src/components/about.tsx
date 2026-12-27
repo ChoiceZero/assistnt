@@ -12,6 +12,18 @@ export const External = ({ url, children }: { url: string; children: string }) =
 )
 export const ReportBug = () => <button onClick={() => attempt(bugReport().then(host.openLink))}>{t`Informar de un fallo`}</button>
 
+/** A long text that comes with the application, read only when somebody asks for it. */
+function Text({ title, file }: { title: string; file: string }) {
+  const [text, setText] = useState('')
+  const load = () => fetch(file).then(async (r) => (r.ok ? setText(await r.text()) : Promise.reject(new Error(`${file}: ${r.status}`))))
+  return (
+    <details onToggle={(e) => e.currentTarget.open && !text && attempt(load())}>
+      <summary>{title}</summary>
+      <pre className="output" tabIndex={0}>{text}</pre>
+    </details>
+  )
+}
+
 export function About() {
   const [copied, setCopied] = useState(false)
   const place = t`País Vasco, España`
@@ -37,6 +49,10 @@ export function About() {
       <ul className="tools">{APP.developers.map((d) => <li key={d.name}><External url={d.url}>{d.name}</External><em>{tr(d.role)}</em></li>)}</ul>
       <h3>{t`Apoyar el proyecto`}</h3>
       <div className="row">{APP.support.map((s) => <External key={s.id} url={s.url}>{s.name}</External>)}</div>
+      <h3>{t`Licencias`}</h3>
+      <p>{t`JARVIS es software libre, con licencia ${APP.license}. Puedes usarlo, estudiarlo, cambiarlo y compartirlo con esas mismas condiciones. Se ofrece sin garantía.`}</p>
+      <Text title={t`Licencia de JARVIS`} file="licencia.txt" />
+      <Text title={t`Programas y bibliotecas de terceros`} file="licencias.md" />
       <p className="note">{before}<span role="img" aria-label={t`amor`}>❤️</span>{after}</p>
     </div>
   )

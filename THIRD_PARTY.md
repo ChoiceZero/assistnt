@@ -12,7 +12,7 @@ JARVIS usa estos programas y modelos sin modificar. MediaPipe viene en el instal
 | Voz es_ES-davefx-medium | Voz de JARVIS | Datos CC0 | https://huggingface.co/rhasspy/piper-voices |
 | Voz es_MX-ald-medium | Voz alternativa | Datos Unlicense | https://huggingface.co/rhasspy/piper-voices |
 | MediaPipe Hand Landmarker | Reconocimiento de manos | Apache-2.0 | https://ai.google.dev/edge/mediapipe |
-| Tauri 2 y otras bibliotecas de Rust | Aplicación de escritorio | MIT, Apache-2.0 y otras; la lista está en `src-tauri/Cargo.lock` | https://tauri.app |
+| Tauri 2 y otras bibliotecas de Rust | Aplicación de escritorio | MIT, Apache-2.0 y otras | https://tauri.app |
 | WebView2 | Interfaz | Propia de Microsoft; viene con Windows | https://developer.microsoft.com/microsoft-edge/webview2 |
 | Node.js y Debian (imagen `node`) | Contenedor del núcleo | MIT y otras | https://hub.docker.com/_/node |
 | Ollama (imagen `ollama/ollama`) | Modelos de IA | MIT | https://github.com/ollama/ollama |
@@ -20,4 +20,4 @@ JARVIS usa estos programas y modelos sin modificar. MediaPipe viene en el instal
 
 Piper y SearXNG se ejecutan como programas aparte: sus licencias GPL y AGPL se aplican a ellos, no al código de JARVIS. Su código fuente está en los enlaces anteriores.
 
-Las licencias de las bibliotecas de JavaScript se generan al compilar, en `infra/licencias.md` y `out/web/licencias.md`, y viajan con la aplicación. Los textos de las bibliotecas de Rust todavía no se incluyen; habría que añadirlos antes de publicar el instalador.
+Los textos de las licencias de todas las bibliotecas, de JavaScript y de Rust, se reúnen al compilar (`scripts/licenses.mjs`). Se leen en el panel **Acerca de** y viajan con el instalador y con el contenedor.
