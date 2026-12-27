@@ -56,13 +56,17 @@ function Conversation() {
   )
 }
 
+/** One form per provider: a half-written address or key must never end up in another one. */
 function Brain() {
-  const ai = useApp((s) => s.ai)
+  const id = useApp((s) => s.settings.ai.provider)
+  return <Engine key={id} id={id} />
+}
+function Engine({ id }: { id: ProviderId }) {
+  const ai = useApp((s) => (s.ai?.provider === id ? s.ai : null))
   const settings = useApp((s) => s.settings.ai)
   const pull = useApp((s) => s.pull)
   const [wanted, setWanted] = useState('')
   const [key, setKey] = useState('')
-  const id = settings.provider
   const p = PROVIDERS[id]
   const url = settings.baseUrl[id] || p.baseUrl
   const [draft, setDraft] = useState(url)
@@ -109,7 +113,7 @@ function Brain() {
         <button disabled={draft === url}>Guardar</button>
       </form>
       {id !== 'ollama' && (
-        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).host, key).then(() => setKey('')).then(refreshAi)))}>
+        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).origin, key).then(() => setKey('')).then(refreshAi)))}>
           <label className="grow">Clave {ai?.hasKey ? '(guardada y cifrada)' : p.needsKey ? '(necesaria)' : '(opcional)'}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
           <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? 'Guardar' : 'Borrar'}</button>
         </form>
@@ -123,12 +127,15 @@ function Brain() {
 function MemoryRow({ m }: { m: Memory }) {
   const [text, setText] = useState(m.text)
   useEffect(() => setText(m.text), [m.text])
+  const [sure, setSure] = useState(false)
   const save = (done = m.done) => attempt(call('memory:update', m.id, text, done))
   return (
     <li className={m.done ? 'done' : ''}>
       {m.category === 'tarea' && <input type="checkbox" checked={m.done} onChange={(e) => save(e.target.checked)} aria-label={`Completar: ${m.text}`} />}
       <input value={text} onChange={(e) => setText(e.target.value)} onBlur={() => (text.trim() ? text !== m.text && save() : setText(m.text))} aria-label={CATEGORIES[m.category]} maxLength={1000} />
-      <button className="quiet" onClick={() => attempt(call('memory:remove', m.id))}>Olvidar</button>
+      {sure
+        ? <><button className="danger" onClick={() => attempt(call('memory:remove', m.id))}>Borrar</button><button onClick={() => setSure(false)}>No</button></>
+        : <button className="quiet" onClick={() => setSure(true)}>Olvidar</button>}
     </li>
   )
 }

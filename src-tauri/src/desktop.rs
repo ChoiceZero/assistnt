@@ -16,7 +16,7 @@ const ALIASES: [(&str, &str); 9] = [
     ("fotos", "imagenes"), ("musica", "musica"), ("videos", "videos"), ("inicio", "inicio"), ("carpeta personal", "inicio"),
 ];
 /// Files that run code when opened.
-const RUNNABLE: &str = " exe msi msix appx appxbundle bat cmd com ps1 psm1 vbs vbe js jse wsf wsh hta scr pif cpl msc reg lnk url jar py pyw inf scf chm application gadget settingcontent-ms library-ms iso img vhd vhdx sh desktop appimage ";
+const RUNNABLE: &str = " exe msi msix appx appxbundle bat cmd com ps1 psm1 vbs vbe js jse wsf wsh hta scr pif cpl msc reg lnk url jar wsb py pyw inf scf chm application gadget settingcontent-ms library-ms iso img vhd vhdx sh desktop appimage ";
 
 fn hidden(name: &str) -> bool {
     name.starts_with(['.', '$']) || name.starts_with("~$")
@@ -64,17 +64,20 @@ impl Desktop {
         if Path::new(name).is_absolute() {
             return self.inside(Path::new(name));
         }
-        let all: Vec<_> = self.search(name)?.0.into_iter().filter(|p| p.is_dir() == folder).collect();
+        let (found, partial) = self.search(name)?;
+        let all: Vec<_> = found.into_iter().filter(|p| p.is_dir() == folder).collect();
         let wanted = fold(name);
         let exact: Vec<_> = all.iter().filter(|p| {
             fold(&base(p)) == wanted || p.file_stem().is_some_and(|s| fold(&s.to_string_lossy()) == wanted)
         }).cloned().collect();
         let hits = if exact.is_empty() { all } else { exact };
+        let list = |paths: &[PathBuf]| paths.iter().take(10).map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n");
         match hits.as_slice() {
+            // What was not looked at may hold another one with the same name.
+            _ if partial => Err(format!("Hay demasiado que mirar para estar seguro de cuál es «{name}». Dime la ruta completa.\n{}", list(&hits)).trim().into()),
             [] => Err(format!("No encuentro {} con el nombre «{name}».", if folder { "ninguna carpeta" } else { "ningún archivo" })),
             [one] => self.inside(one),
-            many => Err(format!("Hay {} coincidencias con «{name}». Dime cuál.\n{}", many.len(),
-                many.iter().take(10).map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n"))),
+            many => Err(format!("Hay {} coincidencias con «{name}». Dime cuál.\n{}", many.len(), list(many))),
         }
     }
 
@@ -246,9 +249,20 @@ mod tests {
         assert!(d.open_file("informe").unwrap_err().contains("Dime cuál"));
     }
     #[test]
+    fn no_da_por_unico_lo_que_encuentra_a_medias() {
+        let (_dir, d) = home();
+        put(&d, "Downloads/foto.txt");
+        assert!(d.open_file("foto").is_ok());
+        for i in 0..60 {
+            put(&d, &format!("Documents/foto {i}.txt"));
+        }
+        let e = d.open_file("foto").unwrap_err();
+        assert!(e.contains("ruta completa") && e.contains("foto.txt"), "{e}");
+    }
+    #[test]
     fn no_abre_programas_como_archivos() {
         let (_dir, d) = home();
-        for f in ["juego.exe", "virus.PS1", "a.lnk", "b.bat", "c.js"] {
+        for f in ["juego.exe", "virus.PS1", "a.lnk", "b.bat", "c.js", "d.wsb"] {
             let path = put(&d, &format!("Downloads/{f}"));
             assert!(d.open_file(&path).unwrap_err().contains("seguridad"), "{f}");
         }

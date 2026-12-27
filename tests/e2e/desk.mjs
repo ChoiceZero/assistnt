@@ -11,6 +11,7 @@ const PANELS = {
 const data = profile()
 const flags = ['--use-fake-device-for-media-stream']
 let { page, errors, core, native, close } = await launch(data, flags)
+const windows = [errors]
 // The fake microphone beeps: keep it out of these checks.
 await core.call('settings:patch', { voice: { wakeEnabled: false } })
 
@@ -123,9 +124,9 @@ if (native) await step('escritorio y teléfono: cada botón pide lo que dice', a
   check((await page.locator('.chat img').count()) === 1, 'no enseña la pantalla')
 })
 await step('cambiar de motor, con clave cifrada ligada a su servidor', async () => {
-  let auth
+  const seen = []
   const server = createServer((req, res) => {
-    auth = req.headers.authorization
+    seen.push(req.headers.authorization)
     res.setHeader('content-type', 'application/json')
     res.end(JSON.stringify(req.url.endsWith('/models') ? { data: [{ id: 'prueba' }] } : { choices: [{ message: { content: 'Hola desde otro motor.' } }] }))
   })
@@ -139,21 +140,24 @@ await step('cambiar de motor, con clave cifrada ligada a su servidor', async () 
   await page.waitForSelector('[data-panel=ia] label:has-text("guardada y cifrada")')
   await page.click('[data-panel=ia] .close')
   check((await ask('cuéntame algo')).includes('otro motor'), 'no usa el motor elegido')
-  check(auth === 'Bearer clave-secreta', 'no manda la clave')
+  check(seen.at(-1) === 'Bearer clave-secreta', 'no manda la clave')
+  seen.length = 0
   await core.call('settings:patch', { ai: { baseUrl: { custom: url.replace('127.0.0.1', 'localhost') } } })
-  await ask('otra cosa').catch(() => {})
-  check(auth !== 'Bearer clave-secreta', 'manda la clave a otro servidor')
+  await ask('otra cosa')
+  check(seen.length && !seen.some(Boolean), 'manda la clave a otro servidor')
   server.close()
   await core.call('settings:patch', { ai: { provider: 'ollama' } })
 })
 await step('todo sigue ahí al reiniciar', async () => {
   await close()
-  ;({ page, core, close } = await launch(data, flags))
+  const again = await launch(data, flags)
+  ;({ page, core, close } = again)
+  windows.push(again.errors)
   check((await page.locator('.mode select').inputValue()) === 'silencioso', 'pierde los ajustes')
   check((await ask('qué recuerdas de color')).includes('verde'), 'pierde la memoria')
 })
 await step('sin errores en la consola', async () => {
-  const real = errors.filter((e) => !/Content Security Policy|example\.com|Failed to load resource/.test(e))
+  const real = windows.flat().filter((e) => !/Content Security Policy|example\.com|Failed to load resource/.test(e))
   check(!real.length, real.join('\n'))
 })
 await close()

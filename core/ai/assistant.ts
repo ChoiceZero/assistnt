@@ -1,4 +1,5 @@
 import { parseCommand } from '../../shared/commands'
+import { PROVIDERS } from '../../shared/providers'
 import type { MainEvent, Reply, Settings } from '../../shared/types'
 import type { Store } from '../memory/store'
 import type { Tool, Toolbox } from '../tools/toolbox'
@@ -79,7 +80,8 @@ export class Assistant {
   private async think(input: string, signal: AbortSignal): Promise<Reply> {
     const s = this.d.settings()
     const brain = this.d.brain()
-    const tools = brain.kind === 'cli' ? [] : this.d.tools.forModel(s.mode)
+    // Agents have tools and permissions of their own.
+    const tools = PROVIDERS[s.ai.provider].agent ? [] : this.d.tools.forModel(s.mode)
     const memories = [...new Map([...this.d.store.list('preferencia').slice(0, 5), ...this.d.store.search(input, 5)].map((m) => [m.id, m])).values()]
     // Rough budget: three characters per token, half the window for history.
     let room = s.ai.contextTokens * 1.5
@@ -127,6 +129,7 @@ export class Assistant {
     this.d.emit({ type: 'tool', id, name, say, status: 'running' })
     try {
       const question = await tool.confirm?.(args)
+      signal.throwIfAborted()
       if (question && !(await this.d.confirm(question))) result = 'Cancelado: no se ha confirmado la acción.'
       else {
         signal.throwIfAborted()

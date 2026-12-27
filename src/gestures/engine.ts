@@ -58,6 +58,8 @@ interface HandState {
 /** Detection, validation (dwell and hysteresis), confirmation, execution and release, with no DOM or camera. */
 export class GestureEngine {
   current: Gesture | null = null
+  /** The hand in command, which the cursor follows. */
+  lead: Hand | null = null
   private hands = new Map<Hand['side'], HandState>()
   private cooldown = new Map<string, number>()
   private span: { base: number; at: number } | null = null
@@ -66,27 +68,30 @@ export class GestureEngine {
 
   update(hands: Hand[], now: number): GestureEvent[] {
     const out: GestureEvent[] = []
-    this.current = null
-    for (const h of hands) if (h.score >= this.config.confidence) this.track(h, now)
+    this.current = this.lead = null
+    // Before looking at the new frame: a hand that comes back after too long is a new hand.
     for (const [side, s] of this.hands) {
       if (now - s.seen <= LOST_MS) continue
       if (s.pinchAt) out.push({ type: 'gesture:cancel' })
       this.hands.delete(side)
       this.span = null
     }
+    for (const h of hands) if (h.score >= this.config.confidence) this.track(h, now)
     const visible = [...this.hands.values()].filter((s) => s.seen === now)
     if (visible.length === 2 && this.twoHands(visible[0], visible[1], now, out)) return out
     if (this.hands.size < 2) this.span = null
-    // One hand commands at a time: the one already pinching, or the most certain.
-    const lead = visible.sort((a, b) => +!!b.pinchAt - +!!a.pinchAt || b.hand.score - a.hand.score)[0]
-    if (lead) this.oneHand(lead, now, out)
+    // One hand commands at a time: the one already pinching, even while out of sight for a moment, or the most certain.
+    const lead = [...this.hands.values()].find((s) => s.pinchAt) ?? visible.sort((a, b) => b.hand.score - a.hand.score)[0]
+    if (lead?.seen !== now) return out
+    this.lead = lead.hand
+    this.oneHand(lead, now, out)
     return out
   }
 
   reset(): GestureEvent[] {
     const busy = [...this.hands.values()].some((s) => s.pinchAt)
     this.hands.clear()
-    this.span = this.current = null
+    this.span = this.current = this.lead = null
     return busy ? [{ type: 'gesture:cancel' }] : []
   }
 
@@ -161,7 +166,9 @@ export class GestureEngine {
       return
     }
     if (s.pinchAt) {
-      out.push({ type: 'gesture:pinch-end', ...tip, tap: now - s.pinchAt < TAP_MS && s.travelled < 0.04 })
+      // Still pinching means the gesture was turned off halfway.
+      if (s.pose === 'pinch') out.push({ type: 'gesture:cancel' })
+      else out.push({ type: 'gesture:pinch-end', ...tip, tap: now - s.pinchAt < TAP_MS && s.travelled < 0.04 })
       s.pinchAt = 0
       s.fired = true
       s.trail = []

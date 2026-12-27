@@ -14,6 +14,10 @@ describe('palabra de activación', () => {
   ])('%s', (heard, rest) => expect(afterWake(heard, 'jarvis')).toBe(rest))
   it.each(['Hoy he comido lentejas', 'El jardín está seco', 'Ya, vives bien', 'Los servicios no van', 'Hoy vino a verme Jarvis', ''])('ignora «%s»', (t) => expect(afterWake(t, 'jarvis')).toBeNull())
   it('admite otra palabra', () => expect(afterWake('Viernes, apaga la cámara', 'viernes')).toBe('apaga la cámara'))
+  it('admite una palabra muy corta', () => {
+    expect(afterWake('IA, abre ajustes', 'IA')).toBe('abre ajustes')
+    expect(afterWake('La mesa', 'IA')).toBeNull()
+  })
   it('distingue el eco de una orden', () => {
     expect(isEcho('la cámara está activada', 'Cámara activada. La cámara está operativa.')).toBe(true)
     expect(isEcho('para, abre la calculadora', 'Cámara activada.')).toBe(false)
@@ -45,6 +49,8 @@ describe('órdenes directas', () => {
     ['activa el modo holográfico', 'set_mode', { mode: 'holografico' }],
     ['abre el panel de memoria', 'open_panel', { panel: 'memoria' }],
     ['cierra el panel', 'close_panel', {}],
+    ['cierra el panel de memoria', 'close_panel', { panel: 'memoria' }],
+    ['abre la carpeta personal', 'open_folder', { name: 'inicio' }],
     ['recuerda que el dentista es el martes', 'remember', { text: 'el dentista es el martes', category: 'personal' }],
     ['llámame Íñigo', 'set_name', { name: 'Íñigo' }],
     ['pregúntale a Claude Code cómo va el proyecto', 'delegate_to_agent', { agent: 'claude', task: 'cómo va el proyecto' }],
@@ -65,14 +71,14 @@ describe('órdenes directas', () => {
   ])('%s', (text, tool, args) => expect(parseCommand(text)).toEqual({ tool, args }))
   it('pregunta lo que falta', () => expect(parseCommand('busca un archivo')).toMatchObject({ prefix: 'busca un archivo llamado ' }))
   it('conoce las aplicaciones del usuario', () => expect(parseCommand('abre Spotify', ['spotify'])).toEqual({ tool: 'open_app', args: { name: 'spotify' } }))
-  it.each(['¿Quién fue Ada Lovelace?', 'abre la mente', 'cuéntame un chiste', 'la cámara de los lores'])('deja «%s» para la IA', (t) => expect(parseCommand(t)).toBeNull())
+  it.each(['¿Quién fue Ada Lovelace?', 'abre la mente', 'cuéntame un chiste', 'la cámara de los lores', 'cierra el panel de los sueños'])('deja «%s» para la IA', (t) => expect(parseCommand(t)).toBeNull())
 })
 
 describe('órdenes mal oídas', () => {
   it.each([
     ['mi ni misa la ventana.', 'minimiza la ventana'], ['abre justes', 'abre ajustes'], ['¿Avare a el panel de memoria?', 'abre el panel de memoria'], ['Acti va cámara', 'Acti va cámara'], ['desactiba la camera', 'desactiva la camara'],
   ])('%s', (heard, order) => expect(parseCommand(repair(heard))).toEqual(parseCommand(order.replace('Acti va', 'activa'))))
-  it.each(['¿Quién fue Ada Lovelace?', 'activa', 'la cámara', 'cuéntame algo de ventanas'])('no toca «%s»', (t) => expect(repair(t)).toBe(t))
+  it.each(['¿Quién fue Ada Lovelace?', 'activa', 'la cámara', 'cuéntame algo de ventanas', 'no minimiza la ventana'])('no toca «%s»', (t) => expect(repair(t)).toBe(t))
 })
 
 it('fold conserva la longitud', () => {
@@ -81,4 +87,8 @@ it('fold conserva la longitud', () => {
 })
 it('prepara el texto para leerlo en voz alta', () => {
   expect(sentences('**Hola.** Mira [esto](https://a.b).\n- Uno\n```js\nx\n```')).toEqual(['Hola.', 'Mira esto.', 'Uno'])
+  expect(sentences('-5 grados')).toEqual(['-5 grados'])
+  const long = sentences('palabra '.repeat(400))
+  expect(long.every((s) => s.length <= 1000 && /^palabra.*palabra$/.test(s))).toBe(true)
+  expect(long.join(' ')).toBe('palabra '.repeat(400).trim())
 })

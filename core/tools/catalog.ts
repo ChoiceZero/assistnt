@@ -1,5 +1,5 @@
 import { FOLDER_ALIASES } from '../../shared/commands'
-import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Mode, type PanelId, type Settings, type PhoneScreen, type SystemInfo, type UiCommand } from '../../shared/types'
+import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PhoneScreen, type SystemInfo, type UiCommand } from '../../shared/types'
 import { AGENTS, APPS, INFO } from '../../shared/host'
 import type { Store } from '../memory/store'
 import { drawImage, IMAGE_MODELS, readMail, searchWeb, type Mailbox } from './outside'
@@ -45,6 +45,8 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
     if (!found.length) throw new Error(`No encuentro nada sobre «${text}» en la memoria.`)
     return found[0]
   }
+  /** The memory shown in each confirmation, so that is the one deleted. */
+  const chosen = new WeakMap<object, Memory>()
 
   return [
     {
@@ -137,9 +139,14 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
       name: 'forget', description: 'Borra un recuerdo. Siempre pide confirmación', group: 'memoria',
       params: { query: query('Qué olvidar') },
       say: () => 'Buscando el recuerdo que quieres borrar',
-      confirm: (a) => `¿Borro este recuerdo? «${find(a.query).text}»`,
-      run: (a) => {
+      confirm: (a) => {
         const m = find(a.query)
+        chosen.set(a, m)
+        return `¿Borro este recuerdo? «${m.text}»`
+      },
+      run: (a) => {
+        const m = chosen.get(a)
+        if (!m || !store.list(m.category).some((x) => x.id === m.id && x.text === m.text)) throw new Error('Ese recuerdo ha cambiado mientras tanto. No he borrado nada.')
         store.remove(m.id)
         memoryChanged()
         return `Olvidado: ${m.text}`

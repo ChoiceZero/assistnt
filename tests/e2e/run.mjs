@@ -13,4 +13,4 @@ const codes = []
 // The real application is single instance and has one fixed port.
 if (process.env.JARVIS_EXE) for (const part of parts) codes.push(await run(part))
 else codes.push(...(await Promise.all(parts.map(run))))
-process.exit(codes.some(Boolean) ? 1 : 0)
+process.exit(codes.some((code) => code !== 0) ? 1 : 0)

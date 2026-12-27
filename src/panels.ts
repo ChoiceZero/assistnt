@@ -22,7 +22,8 @@ export function restorePanels(): void {
   const saved = get().settings.ui.panels
   const panels = { ...PANEL_DEFAULTS }
   for (const id of Object.keys(panels) as PanelId[]) if (saved[id] && valid(saved[id])) panels[id] = { ...panels[id], ...saved[id] }
-  set({ panels, order: (Object.keys(panels) as PanelId[]).filter((id) => panels[id].open).reverse() })
+  set({ panels })
+  restoreOrder()
 }
 export function resetPanels(): void {
   for (const id of Object.keys(PANEL_DEFAULTS) as PanelId[]) update(id, PANEL_DEFAULTS[id])
@@ -33,7 +34,7 @@ export function closePanels(): void {
   for (const id of get().order) update(id, { open: false })
   set({ order: [], menu: false })
 }
-const restoreOrder = () => set({ order: get().order.filter((id) => get().panels[id].open) })
+const restoreOrder = () => set({ order: (Object.keys(get().panels) as PanelId[]).filter((id) => get().panels[id].open).reverse() })
 
 export const activePanel = (): PanelId | undefined => get().order.at(-1)
 

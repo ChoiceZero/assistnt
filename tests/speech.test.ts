@@ -60,6 +60,11 @@ describe.skipIf(!existsSync(join(dir, 'piper')))('motores de voz reales', () => 
     expect(command).not.toBeNull()
     expect(parseCommand(repair(command!))).toMatchObject({ tool })
   })
+  it('varias frases a la vez comparten un solo arranque', async () => {
+    speech.stop()
+    const wav = toWav(new Float32Array(16000))
+    expect(await Promise.all([speech.transcribe(wav), speech.transcribe(wav)])).toHaveLength(2)
+  })
   it('no se activa con una frase cualquiera', async () => expect(afterWake(await hear('Hoy he comido lentejas con mi hermana.'), 'jarvis')).toBeNull())
   it('cambia de voz y de velocidad', async () => {
     const phrase = 'Buenas tardes, señor. Todos los sistemas funcionan con normalidad y no hay tareas pendientes.'

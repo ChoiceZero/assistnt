@@ -48,7 +48,7 @@ const rules: Rule[] = [
 
   [/^(?:abre|muestra|ensena)(?:me)? (?:el )?panel (?:de )?(?:la )?(.+)$/, (m) => (panelOf(fold(m[1])) ? cmd('open_panel', { panel: panelOf(fold(m[1])) }) : null)],
   [/^(?:cierra|oculta|quita) (?:todos )?(?:los )?paneles$/, () => cmd('close_panels')],
-  [/^cierra (?:el )?panel(?: (?:de )?(?:la )?(.+))?$/, (m) => cmd('close_panel', m[1] && panelOf(fold(m[1])) ? { panel: panelOf(fold(m[1])) } : {})],
+  [/^cierra (?:el )?panel(?: (?:de )?(?:la )?(.+))?$/, (m) => (!m[1] ? cmd('close_panel') : panelOf(fold(m[1])) ? cmd('close_panel', { panel: panelOf(fold(m[1])) }) : null)],
 
   [/^(?:como esta|estado de|informacion de|informacion sobre) (?:mi |el |la )?(?:ordenador|sistema|pc|equipo)$/, () => cmd('system_info')],
   [/^que (?:tiempo|temperatura) hace (?:dentro de|en) (?:mi |el )?(?:ordenador|pc|equipo)$/, () => cmd('system_info')],
@@ -72,9 +72,9 @@ const rules: Rule[] = [
   [/^(?:crea|genera|dibuja|haz)(?:me)? (?:una )?(?:imagen|foto|ilustracion)$/, () => ({ ask: '¿Qué quieres que aparezca en la imagen?', prefix: 'crea una imagen de ' })],
   [/^(?:crea|genera|dibuja|haz)(?:me)? una (?:imagen|foto|ilustracion) (?:de |con |que muestre )?(.+)$/, (m) => cmd('create_image', { prompt: m[1] })],
 
+  [new RegExp(`^abre (?:el |la |los |las |mis? )?(${longestFirst(FOLDER_ALIASES)})$`), (m) => cmd('open_folder', { name: FOLDER_ALIASES[fold(m[1])] })],
   [/^abre (?:la |mi )?carpeta (?:de |llamada )?(.+)$/, (m) => cmd('open_folder', { name: m[1] })],
   [/^abre (?:el |mi )?(?:archivo|fichero|documento) (?:llamado )?(.+)$/, (m) => cmd('open_file', { name: m[1] })],
-  [new RegExp(`^abre (?:el |la |los |las |mis? )?(${longestFirst(FOLDER_ALIASES)})$`), (m) => cmd('open_folder', { name: FOLDER_ALIASES[fold(m[1])] })],
   [new RegExp(`^abre (?:el |la |los |las )?(${longestFirst(APP_ALIASES)})$`), (m) => cmd('open_app', { name: APP_ALIASES[fold(m[1])] })],
 
   [/^crea (?:una |la )?(?:nueva )?carpeta$/, () => ({ ask: '¿Qué nombre le pongo a la carpeta?', prefix: 'crea una carpeta llamada ' })],
@@ -137,7 +137,8 @@ const SPOKEN = [
  * fixed order and clearly unlike any order with another meaning, returns that order; otherwise the text as is.
  */
 export function repair(heard: string): string {
-  if (parseCommand(heard)) return heard
+  // «no minimices la ventana» sounds almost like its opposite.
+  if (parseCommand(heard) || /\b(?:no|nunca|jamas)\b/.test(fold(heard))) return heard
   const bare = (t: string) => fold(t).replace(/[^a-z]/g, '').replace(/v/g, 'b')
   const text = bare(heard)
   const ranked = SPOKEN.map((order) => ({ order, off: distance(text, bare(order)) })).sort((a, b) => a.off - b.off)

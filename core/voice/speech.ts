@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import type { Settings, SpeechStatus } from '../../shared/types'
 
 const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
+interface Whisper { model: string; url: Promise<string>; child?: ChildProcess }
+const dead = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null
 const freePort = () => new Promise<number>((resolve, reject) => {
   const s = createServer().on('error', reject).listen(0, '127.0.0.1', () => {
     const { port } = s.address() as { port: number }
@@ -18,7 +20,7 @@ const freePort = () => new Promise<number>((resolve, reject) => {
  * accents in absolute paths on Windows (C:\Users\José).
  */
 export class Speech {
-  private server?: { child: ChildProcess; url: string; model: string; ready: Promise<void> }
+  private server?: Whisper
 
   /** Replaced only by the tests. */
   eleven = 'https://api.elevenlabs.io'
@@ -37,37 +39,39 @@ export class Speech {
   }
 
   /** Keeps the model loaded in a loopback-only server; restarts it if it died or the model changed. */
-  private async whisper(): Promise<string> {
+  private whisper(): Promise<string> {
     const { models, stt } = this.status()
     if (!stt) throw new Error('Falta el motor de reconocimiento de voz. Reconstruye la infraestructura.')
     const model = models.includes(this.settings().sttModel) ? this.settings().sttModel : models[0]
-    if (this.server && (this.server.model !== model || this.server.child.exitCode !== null)) this.stop()
+    if (this.server && (this.server.model !== model || (this.server.child && dead(this.server.child)))) this.stop()
     if (!this.server) {
-      const port = await freePort()
-      const threads = Math.max(2, Math.min(8, Math.floor(cpus().length / 2)))
-      const child = spawn(join(this.dir, 'whisper', exe('whisper-server')), ['-m', `models/${model}`, '--host', '127.0.0.1', '--port', String(port), '-t', String(threads), '-sns'], { cwd: this.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-      let tail = ''
-      child.stderr!.setEncoding('utf8').on('data', (d) => (tail = (tail + d).slice(-500)))
-      child.on('error', (e) => this.log(`Whisper: ${e.message}`))
-      const url = `http://127.0.0.1:${port}`
-      const ready = (async () => {
-        for (let i = 0; i < 120; i++) {
-          if (child.exitCode !== null || !child.pid) throw new Error(`Whisper no ha arrancado. ${tail}`)
-          if (await fetch(url).then(() => true, () => false)) return
-          await new Promise((r) => setTimeout(r, 250))
-        }
-        throw new Error('Whisper tarda demasiado en arrancar.')
-      })()
-      this.server = { child, url, model, ready }
+      // Stored before anything is awaited, so whoever asks meanwhile waits for this same start.
+      const server: Whisper = { model, url: Promise.resolve('') }
+      this.server = server
+      server.url = this.launch(server).catch((e) => {
+        server.child?.kill()
+        if (this.server === server) this.server = undefined
+        throw e
+      })
     }
-    const { url, ready } = this.server
-    try {
-      await ready
-    } catch (e) {
-      this.stop()
-      throw e
+    return this.server.url
+  }
+
+  private async launch(server: Whisper): Promise<string> {
+    const port = await freePort()
+    const threads = Math.max(2, Math.min(8, Math.floor(cpus().length / 2)))
+    if (this.server !== server) throw new Error('Whisper se ha detenido.')
+    const child = (server.child = spawn(join(this.dir, 'whisper', exe('whisper-server')), ['-m', `models/${server.model}`, '--host', '127.0.0.1', '--port', String(port), '-t', String(threads), '-sns'], { cwd: this.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }))
+    let tail = ''
+    child.stderr!.setEncoding('utf8').on('data', (d) => (tail = (tail + d).slice(-500)))
+    child.on('error', (e) => this.log(`Whisper: ${e.message}`))
+    const url = `http://127.0.0.1:${port}`
+    for (let i = 0; i < 120; i++) {
+      if (dead(child) || !child.pid) throw new Error(`Whisper no ha arrancado. ${tail}`)
+      if (await fetch(url).then(() => true, () => false)) return url
+      await new Promise((r) => setTimeout(r, 250))
     }
-    return url
+    throw new Error('Whisper tarda demasiado en arrancar.')
   }
 
   async transcribe(wav: ArrayBuffer): Promise<string> {
@@ -144,7 +148,7 @@ export class Speech {
   }
 
   stop(): void {
-    this.server?.child.kill()
+    this.server?.child?.kill()
     this.server = undefined
   }
 }

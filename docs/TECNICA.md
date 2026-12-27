@@ -77,7 +77,7 @@ Dentro del contenedor, `localhost` se traduce a tu ordenador (`core/net.ts`), as
 
 ### Protocolos de IA
 
-Hay 17 motores y cuatro formas de hablar con ellos: el protocolo de Ollama, el compatible con OpenAI, el SDK oficial de Anthropic y, para Claude Code y Codex, el propio programa. A estos dos no se les ofrecen las herramientas de JARVIS. Hermes y OpenClaw usan además las suyas.
+Hay 17 motores y cuatro formas de hablar con ellos: el protocolo de Ollama, el compatible con OpenAI, el SDK oficial de Anthropic y, para Claude Code y Codex, el propio programa. A los cuatro agentes (Claude Code, Codex, Hermes y OpenClaw) no se les ofrecen las herramientas de JARVIS: usan las suyas, con sus propios permisos.
 
 En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa a otro modelo de Claude (`fallbacks: "default"`).
 

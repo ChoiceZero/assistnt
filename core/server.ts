@@ -69,7 +69,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     const saved = Object.hasOwn(host.secrets, id) ? host.secrets[id] : undefined
     return saved?.host === server ? saved?.value : undefined
   }
-  const providerKey = (id: ProviderId) => (URL.canParse(baseUrl(id)) ? secret(id, new URL(baseUrl(id)).host) : undefined)
+  const providerKey = (id: ProviderId) => (URL.canParse(baseUrl(id)) ? secret(id, new URL(baseUrl(id)).origin) : undefined)
   function brain(): Brain {
     const id = settings.ai.provider
     const p = PROVIDERS[id]

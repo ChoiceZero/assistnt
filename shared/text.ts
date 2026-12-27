@@ -2,7 +2,7 @@
 export const fold = (text: string): string =>
   Array.from(text.normalize('NFC'), (c) => (c.length === 1 ? c.normalize('NFD')[0].toLowerCase() : c)).join('')
 
-/** Splits a reply into speakable sentences, without Markdown, links or code. */
+/** Splits a reply into speakable sentences of 1000 characters at most, without Markdown, links or code. */
 export function sentences(text: string): string[] {
   const clean = text
     .replace(/```[\s\S]*?```/g, ' ')
@@ -12,7 +12,9 @@ export function sentences(text: string): string[] {
     .replace(/\p{Extended_Pictographic}/gu, '')
   return clean
     .split(/(?<=[.!?…:])\s+|\n+/)
-    .map((s) => s.replace(/^[-•\s]+/, '').trim())
+    .map((s) => s.replace(/^(?:\s+|-\s+|•)+/, '').trim())
+    .flatMap((s) => s.match(/.{1,1000}(?=\s|$)|.{1,1000}/g) ?? [])
+    .map((s) => s.trim())
     .filter((s) => /[\p{L}\p{N}]/u.test(s))
 }
 

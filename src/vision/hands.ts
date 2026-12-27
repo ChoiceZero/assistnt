@@ -11,13 +11,16 @@ export class HandTrackingService {
   private busy = false
   private frame = 0
   private last = 0
+  private settle = () => {}
 
-  async start(video: HTMLVideoElement, options: { confidence: number; fps: number }, onHands: (h: RawHand[], now: number) => void, onError: (m: string) => void): Promise<void> {
+  /** False when it was stopped before it was ready. */
+  async start(video: HTMLVideoElement, options: { confidence: number; fps: number }, onHands: (h: RawHand[], now: number) => void, onError: (m: string) => void): Promise<boolean> {
     this.stop()
     const worker = (this.worker = new HandWorker())
     const send = (m: ToWorker, transfer: Transferable[] = []) => worker.postMessage(m, transfer)
     this.stats = { fps: 0, ms: 0, dropped: 0, delegate: '' }
     await new Promise<void>((resolve, reject) => {
+      this.settle = resolve
       worker.onerror = (e) => reject(new Error(e.message || 'No se ha podido cargar MediaPipe.'))
       worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
         if (data.type === 'error') return reject(new Error(data.message))
@@ -27,8 +30,11 @@ export class HandTrackingService {
         }
       }
       send({ type: 'init', confidence: options.confidence })
+    }).catch((e) => {
+      if (this.worker === worker) this.stop()
+      throw e
     })
-    if (this.worker !== worker) return
+    if (this.worker !== worker) return false
 
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (this.worker !== worker) return
@@ -59,6 +65,7 @@ export class HandTrackingService {
     }
     this.frame = video.requestVideoFrameCallback(tick)
     this.video = video
+    return true
   }
   private video?: HTMLVideoElement
 
@@ -69,6 +76,7 @@ export class HandTrackingService {
     this.worker = this.video = undefined
     this.busy = false
     this.last = 0
+    this.settle() // a terminated worker never answers
   }
 
   get running(): boolean {

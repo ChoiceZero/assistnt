@@ -45,7 +45,7 @@ fn kill(child: &mut Child) {
     let _ = if cfg!(windows) {
         command(&PathBuf::from("taskkill")).args(["/pid", &id.to_string(), "/T", "/F"]).output()
     } else {
-        Command::new("kill").args(["--", &format!("-{id}")]).output()
+        Command::new("kill").args(["-KILL", "--", &format!("-{id}")]).output()
     };
     let _ = child.kill();
 }

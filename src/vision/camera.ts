@@ -6,6 +6,8 @@ export class CameraManager {
   error = ''
   readonly video = Object.assign(document.createElement('video'), { muted: true, playsInline: true })
   private stream?: MediaStream
+  /** Changes when the camera is stopped, so a start still waiting for permission knows it is no longer wanted. */
+  private turn = 0
 
   constructor(private onChange: (s: CameraState, error: string) => void) {
     // Browsers pause a video that leaves the page. Hand tracking needs it running with its panel closed too.
@@ -23,22 +25,32 @@ export class CameraManager {
   async start(o: { deviceId: string; width: number; fps: number }): Promise<void> {
     if (this.state === 'ACTIVE') return
     if (this.state !== 'DISABLED' && this.state !== 'ERROR') throw new Error('La cámara está ocupada. Prueba en un momento.')
+    const turn = ++this.turn
+    const wanted = () => {
+      if (turn !== this.turn) throw new Error('La cámara se ha apagado antes de arrancar.')
+    }
     try {
       this.set('REQUESTING_PERMISSION')
       const devices = await navigator.mediaDevices.enumerateDevices()
       if (!devices.some((d) => d.kind === 'videoinput')) throw new Error('No hay ninguna cámara conectada.')
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      wanted()
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { ...(o.deviceId ? { deviceId: { ideal: o.deviceId } } : {}), width: { ideal: o.width }, frameRate: { ideal: o.fps } },
       })
+      if (turn !== this.turn) stream.getTracks().forEach((t) => t.stop())
+      wanted()
+      this.stream = stream
       this.set('INITIALIZING')
-      this.stream.getVideoTracks()[0].onended = () => {
+      stream.getVideoTracks()[0].onended = () => {
         this.release()
         this.set('ERROR', 'La cámara se ha desconectado.')
       }
-      this.video.srcObject = this.stream
+      this.video.srcObject = stream
       await this.video.play()
+      wanted()
       this.set('ACTIVE')
     } catch (e) {
+      wanted() // what is there now belongs to a later start
       this.release()
       const { name, message } = e as Error
       const text = name === 'NotAllowedError' ? 'Windows no permite usar la cámara. Revisa Configuración > Privacidad > Cámara.'
@@ -50,6 +62,7 @@ export class CameraManager {
   }
 
   stop(): void {
+    this.turn++
     if (this.state === 'DISABLED') return
     this.set('STOPPING')
     this.release()

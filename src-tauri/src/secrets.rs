@@ -3,7 +3,11 @@ use crate::desktop::Res;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
-pub struct Secret { pub host: String, pub value: String }
+pub struct Secret {
+    /// A server name, or for AI providers the whole origin: the same machine without encryption is another place.
+    pub host: String,
+    pub value: String,
+}
 
 #[cfg(windows)]
 fn entry(id: &str) -> Res<keyring::Entry> {

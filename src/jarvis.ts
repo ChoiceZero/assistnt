@@ -57,8 +57,11 @@ export async function refreshHost(): Promise<void> {
   if (get().infra.state === 'online') await host.sync()
 }
 
+let aiAsked = 0
 export async function refreshAi(): Promise<void> {
-  set({ ai: await call('ai:status') })
+  const mine = ++aiAsked
+  const ai = await call('ai:status')
+  if (mine === aiAsked) set({ ai })
 }
 
 const sameAudio = (a: Settings, b: Settings) => a.voice.micEnabled === b.voice.micEnabled && a.voice.micId === b.voice.micId && (a.mode === 'privacidad') === (b.mode === 'privacidad')
@@ -110,12 +113,15 @@ async function syncMic(): Promise<void> {
 }
 
 let paused = false
+/** The question on screen when the current phrase began: a phrase only answers a question it could have heard. */
+let asked: number | undefined
 function onFrame(frame: Float32Array): void {
   const s = get()
   const event = vad.push(frame, s.speaking)
   live.level = Math.max(0, Math.min(1, (vad.level + 60) / 45))
   if (!event) return
   if (event.type === 'start') {
+    asked = s.confirm?.id
     // Go quiet at once; if it turns out to be noise or our own echo, carry on from the same point.
     if (s.speaking) {
       paused = true
@@ -128,10 +134,10 @@ function onFrame(frame: Float32Array): void {
   paused = false
   // Without the wake word enabled, nothing is even transcribed unless the user pressed the button.
   if (!interrupted && !s.settings.voice.wakeEnabled && !s.awaiting && !s.confirm) return
-  void understand(event.audio, interrupted)
+  void understand(event.audio, interrupted, asked)
 }
 
-async function understand(audio: Float32Array, interrupted: boolean): Promise<void> {
+async function understand(audio: Float32Array, interrupted: boolean, question: number | undefined): Promise<void> {
   set({ transcribing: true })
   let text = ''
   try {
@@ -150,7 +156,7 @@ async function understand(audio: Float32Array, interrupted: boolean): Promise<vo
   }
   if (s.confirm) {
     const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|no|cancela|dejalo)\b/.exec(fold(command ?? text))?.[1]
-    if (answer) return answerConfirm(!/^(no|cancela|dejalo)$/.test(answer))
+    if (answer) return s.confirm.id === question ? answerConfirm(!/^(no|cancela|dejalo)$/.test(answer)) : undefined
   }
   if (!interrupted && !s.awaiting && command === null) return // not for us: forgotten
   set({ heard: text })
@@ -216,7 +222,7 @@ function onHands(raw: RawHand[], now: number): void {
   const events = engine.update(live.hands, now)
   if (live.hands.length !== handCount || engine.current !== get().gesture) set({ handCount: live.hands.length, gesture: engine.current })
   if (s.mode === 'vision') return // recognise only, do not control
-  const lead = live.hands[0]
+  const { lead } = engine
   if (lead) live.cursor = { x: toScreen(lead.tip.x), y: toScreen(lead.tip.y), seen: now, pinched: engine.current === 'PINCH' }
   events.forEach(applyGesture)
 }
@@ -233,12 +239,14 @@ function stopHands(): void {
 async function startHands(): Promise<void> {
   const { gestures, camera: c } = get().settings
   stopHands()
-  await tracker.start(camera.video, { confidence: gestures.confidence, fps: c.fps }, onHands, (m) => {
+  const started = await tracker.start(camera.video, { confidence: gestures.confidence, fps: c.fps }, onHands, (m) => {
     stopHands()
     fail(`El reconocimiento de manos se ha detenido: ${m}`)
   })
-  set({ hands: true })
+  if (started) set({ hands: true })
 }
+
+const HANDS_STOPPED = 'El reconocimiento de manos se ha detenido antes de arrancar.'
 
 export async function cameraOn(): Promise<string> {
   const s = get().settings
@@ -249,7 +257,7 @@ export async function cameraOn(): Promise<string> {
   if (!s.gestures.enabled) return 'Cámara activada. El reconocimiento de manos está desactivado.'
   try {
     await startHands()
-    return 'Cámara activada. Reconocimiento de manos operativo.'
+    return get().hands ? 'Cámara activada. Reconocimiento de manos operativo.' : HANDS_STOPPED
   } catch (e) {
     report('MediaPipe', e)
     return `Cámara activada, pero el reconocimiento de manos no ha arrancado: ${errorText(e)}`
@@ -267,7 +275,7 @@ export async function handsOn(): Promise<string> {
   if (get().camera !== 'ACTIVE') throw new Error('La cámara está apagada. Di primero «activa cámara».')
   await patch({ gestures: { enabled: true } })
   if (!tracker.running) await startHands()
-  return 'Reconocimiento de manos operativo.'
+  return get().hands ? 'Reconocimiento de manos operativo.' : HANDS_STOPPED
 }
 export async function handsOff(): Promise<string> {
   await patch({ gestures: { enabled: false } })

@@ -14,7 +14,7 @@ export function afterWake(text: string, wakeWord: string): string | null {
   const target = sound(wakeWord)
   if (!target) return null
   const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)].slice(0, 3)
-  const matches = (heard: string) => heard.length > 2 && distance(heard, target) <= (target.length > 4 ? 1 : 0)
+  const matches = (heard: string) => heard === target || (heard.length > 2 && target.length > 4 && distance(heard, target) <= 1)
   for (const [i, w] of words.entries()) {
     // Whisper sometimes splits the name: "Ya, Rubis".
     const next = words[i + 1]

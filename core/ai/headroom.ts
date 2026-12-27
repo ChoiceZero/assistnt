@@ -3,10 +3,18 @@ import { reach } from '../net'
 import type { Msg } from './providers'
 
 const LIMIT = 6000
+const ALERT = /.{0,120}(?:error|fatal|exception|traceback|failed|fall[oóa]|denegad).{0,200}/gi
+
+/** Drops the middle, except the first lines in it that look like a problem. */
+function cut(text: string, limit: number): string {
+  const middle = text.slice(limit / 2, -limit / 2)
+  const alerts = Array.from(middle.matchAll(ALERT), (m) => m[0].trim()).slice(0, 10)
+  return [text.slice(0, limit / 2), '[... recortado ...]', ...(alerts.length ? [...alerts, '[... recortado ...]'] : []), text.slice(-limit / 2)].join('\n')
+}
 
 /**
  * Shrinks large tool results before the model reads them. With a Headroom proxy configured it does the work and
- * keeps errors and outliers; without one, or if it is down, long results are cut in the middle.
+ * keeps errors and outliers; without one, or if it is down, long results lose their middle.
  */
 export async function shrink(messages: Msg[], model: string, proxy: string, log: (m: string) => void): Promise<Msg[]> {
   const big = (m: Msg) => m.role === 'tool' && m.content.length > 1500
@@ -32,6 +40,6 @@ export async function shrink(messages: Msg[], model: string, proxy: string, log:
     }
   }
   return out.map((m) => (m.role === 'tool' && m.content.length > limit
-    ? { ...m, content: `${m.content.slice(0, limit / 2)}\n[... recortado ...]\n${m.content.slice(-limit / 2)}` }
+    ? { ...m, content: cut(m.content, limit) }
     : m))
 }

@@ -93,6 +93,12 @@ describe('compresión', () => {
     expect(out[2].content.length).toBeLessThan(6100)
     expect(long[2].content.length).toBe(20_000)
   })
+  it('al recortar conserva los errores del medio', async () => {
+    const content = `${'x'.repeat(9000)}\nFATAL disco lleno\n${'y'.repeat(9000)}`
+    const out = (await shrink([{ ...long[2], content } as Msg], 'm', '', () => {}))[0].content
+    expect(out).toContain('FATAL disco lleno')
+    expect(out.length).toBeLessThan(7000)
+  })
   it('no recorta por el medio lo que Headroom ha conservado', async () => {
     const kept = `${'a'.repeat(4000)} ERROR disco lleno ${'b'.repeat(4000)}`
     const s = await serve({ messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: null }, { role: 'tool', tool_call_id: 'c', content: kept }], tokens_before: 9, tokens_after: 3, tokens_saved: 6, compression_ratio: 0.3, transforms_applied: [], ccr_hashes: [] })
@@ -108,14 +114,14 @@ describe('compresión', () => {
 })
 
 describe('asistente', () => {
-  const setup = (url: string, confirm = true) => {
+  const setup = (url: string, confirm = true, settings = defaults) => {
     const ran: string[] = []
     const events: MainEvent[] = []
     const store = new Store(':memory:')
     const tool = (name: string, extra: Partial<Tool> = {}): Tool => ({ name, description: name, group: 'escritorio', params: { name: { description: '' } }, say: () => name, run: (a) => (ran.push(`${name}:${a.name}`), `hecho ${a.name}`), ...extra })
     const tools = new Toolbox([tool('open_app'), tool('borrar', { confirm: () => '¿Seguro?' }), tool('falla', { run: () => { throw new Error('acceso denegado') } })])
     const brain: Brain = { kind: 'ollama', baseUrl: url, model: 'm', local: true }
-    const assistant = new Assistant({ store, tools, settings: () => defaults, apps: () => [], brain: () => brain, emit: (e) => events.push(e), confirm: async () => confirm, log: () => {} })
+    const assistant = new Assistant({ store, tools, settings: () => settings, apps: () => [], brain: () => brain, emit: (e) => events.push(e), confirm: async () => confirm, log: () => {} })
     return { assistant, ran, store, events }
   }
   const use = (name: string, args: unknown = { name: 'x' }) => ({ message: { content: '', tool_calls: [{ function: { name, arguments: args } }] } })
@@ -156,6 +162,12 @@ describe('asistente', () => {
     await t.assistant.handle('repite')
     expect(t.ran).toHaveLength(6)
     expect(s.seen.at(-1)!.body).not.toHaveProperty('tools')
+  })
+  it('no ofrece herramientas a un agente, que ya tiene las suyas', async () => {
+    const s = await serve(say('Hola.'))
+    const t = setup(s.url, true, { ...defaults, ai: { ...defaults.ai, provider: 'hermes' } })
+    await t.assistant.handle('cuéntame algo')
+    expect(s.seen[0].body).not.toHaveProperty('tools')
   })
   it('un mensaje nuevo interrumpe al anterior', async () => {
     const s = await serve('hang', say('Segunda.'))

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defaults } from '../shared/settings'
 import { GestureEngine, type GestureEvent } from '../src/gestures/engine'
+import { CameraManager } from '../src/vision/camera'
 import { LandmarkProcessor, type RawHand } from '../src/vision/landmarks'
 import { RATE, toWav, Vad } from '../src/voice/vad'
 import { hand, type Shape } from './hands'
@@ -12,6 +13,7 @@ function rig(change: Partial<typeof defaults.gestures> = {}) {
   const engine = new GestureEngine(config)
   let now = 1000
   const events: GestureEvent[] = []
+  const skip = (ms: number) => void (now += ms)
   /** Plays frames at 30 fps; `t` goes from 0 to 1. */
   const play = (ms: number, frame: (t: number) => RawHand[]) => {
     const steps = Math.round(ms / 33)
@@ -19,7 +21,7 @@ function rig(change: Partial<typeof defaults.gestures> = {}) {
     for (let i = 0; i < steps; i++) events.push(...engine.update(processor.process(frame(i / steps), ASPECT, (now += 33)), now))
     return events.slice(from).map((e) => e.type)
   }
-  return { play, events, engine }
+  return { play, skip, events, engine, config }
 }
 const still = (s: Shape) => () => [hand(s)]
 
@@ -93,6 +95,27 @@ describe('GestureEngine', () => {
     r.play(400, still('pinch'))
     expect(r.play(600, () => [])).toEqual(['gesture:cancel'])
   })
+  it('una mano que vuelve tarde es otra mano', () => {
+    const r = rig()
+    r.play(400, still('pinch'))
+    r.skip(400)
+    expect(r.play(33, still('pinch'))).toEqual(['gesture:cancel'])
+  })
+  it('desactivar la pinza a medias cancela, no pulsa', () => {
+    const r = rig()
+    r.play(200, still('pinch'))
+    r.config.active.PINCH = false
+    expect(r.play(100, still('pinch'))).toEqual(['gesture:cancel'])
+  })
+  it('una mano oculta un instante no cede su arrastre a la otra', () => {
+    const r = rig()
+    const [left, right] = [hand('pinch', 0.3, 0.6, 'Left'), hand('pinch', 0.7, 0.6, 'Right')]
+    r.play(300, () => [left])
+    expect(r.engine.lead?.side).toBe('left')
+    expect(r.play(200, () => [right])).toEqual([])
+    expect(r.play(300, () => [right])[0]).toBe('gesture:cancel')
+    expect(r.engine.lead?.side).toBe('right')
+  })
   it('una pose de un solo fotograma no cuenta', () => {
     const r = rig()
     r.play(1000, (t) => [hand(Math.round(t * 30) % 6 === 0 ? 'fist' : 'open', 0.5)])
@@ -105,6 +128,23 @@ describe('GestureEngine', () => {
   it('no depende del tamaño de la mano ni de su posición', () => {
     for (const [x, size] of [[0.25, 0.1], [0.7, 0.32]]) expect(rig().play(800, () => [hand('open', x, 0.7, 'Right', size)])).toEqual(['gesture:open-palm'])
   })
+})
+
+it('apagar la cámara anula un encendido a medias', async () => {
+  const track = { stop: vi.fn(), onended: null }
+  let grant = (_: unknown) => {}
+  vi.stubGlobal('document', { createElement: () => ({ play: async () => {} }) })
+  vi.stubGlobal('navigator', { mediaDevices: { enumerateDevices: async () => [{ kind: 'videoinput' }], getUserMedia: () => new Promise((ok) => (grant = ok)) } })
+  const camera = new CameraManager(() => {})
+  const starting = camera.start({ deviceId: '', width: 640, fps: 30 })
+  await Promise.resolve()
+  await Promise.resolve()
+  camera.stop()
+  grant({ getTracks: () => [track], getVideoTracks: () => [track] })
+  await expect(starting).rejects.toThrow('apagado')
+  expect(track.stop).toHaveBeenCalled()
+  expect(camera.state).toBe('DISABLED')
+  vi.unstubAllGlobals()
 })
 
 describe('Vad', () => {

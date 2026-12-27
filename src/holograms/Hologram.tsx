@@ -128,6 +128,7 @@ function build(canvas: HTMLCanvasElement): () => void {
   observer.observe(canvas)
   resize()
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)')
   let frame = 0
   let then = performance.now()
   let phase = 0
@@ -139,7 +140,8 @@ function build(canvas: HTMLCanvasElement): () => void {
     then = now
     const s = get()
     const look = LOOK[coreState(s)]
-    const { motion, brightness, theme } = s.settings.ui
+    const { brightness, theme } = s.settings.ui
+    const motion = calm.matches ? 0 : s.settings.ui.motion
     spin += (look.spin - spin) * Math.min(1, dt * 4)
     phase += dt * look.pulse * motion
     color.lerp(goal.set(look.color ?? THEMES[theme]), Math.min(1, dt * 5))

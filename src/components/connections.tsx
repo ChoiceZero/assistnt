@@ -30,7 +30,7 @@ export function Connections() {
   const [user, setUser] = useState(email.user)
   const hasEleven = !!secrets?.includes('elevenlabs')
   const [voices] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [hasEleven])
-  const base = (id: keyof typeof PROVIDERS) => new URL(PROVIDERS[id].baseUrl).host
+  const base = (id: keyof typeof PROVIDERS) => new URL(PROVIDERS[id].baseUrl).origin
   return (
     <div className="stack">
       <h3>Búsqueda en Internet</h3>

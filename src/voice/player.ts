@@ -31,6 +31,7 @@ export class Player {
   speak(text: string): Promise<void> {
     const run = this.run
     return (this.tail = this.tail.then(() => this.play(text, run)).catch((e: Error) => {
+      if (run !== this.run) return // nobody is waiting for it any more
       this.onChange(false)
       this.onError(e)
     }))
@@ -82,6 +83,7 @@ export class Player {
   /** Stops at once and drops everything queued. */
   stop(): void {
     this.run++
+    this.tail = Promise.resolve() // what comes next does not wait for a voice still being prepared
     void this.ctx.resume()
     this.source?.stop()
     this.source = undefined

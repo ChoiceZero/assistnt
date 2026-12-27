@@ -57,7 +57,7 @@ async function client(act: (fn: string, args: Record<string, string>) => string 
       void call('ui:result', id, false, (e as Error).message)
     }
   })
-  return { ws, call, events }
+  return { ws, call, events, waiting }
 }
 const tell = (host: object, key = token) => fetch(`http://127.0.0.1:${core.port}/host`, {
   method: 'POST', headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ apps: [], agents: [], phone: false, secrets: {}, ...host }),
@@ -124,6 +124,25 @@ describe('el ordenador se maneja a través de la aplicación', () => {
   })
 })
 
+it('olvidar borra el recuerdo que se confirmó, o ninguno', async () => {
+  const c = await client()
+  await c.call('memory:save', 'personal', 'Mi gato se llama Lino')
+  const [m] = await c.call('memory:list', 'gato')
+  let during = () => c.call('memory:update', m.id, 'Mi gato se llama Nilo', false)
+  c.ws.removeAllListeners('message')
+  c.ws.on('message', async (raw) => {
+    const { event, id, ok, value, error } = JSON.parse(String(raw))
+    if (!event) return c.waiting.get(id)?.({ ok, value, error })
+    if (event.name !== 'confirm') return
+    await during()
+    void c.call('ui:result', event.id, true, 'yes')
+  })
+  expect((await c.call('assistant:send', 'olvida gato')).text).toContain('No he borrado nada')
+  during = async () => {}
+  expect((await c.call('assistant:send', 'olvida gato')).text).toBe('Olvidado: Mi gato se llama Nilo')
+  expect(await c.call('memory:list', 'gato')).toEqual([])
+})
+
 describe('servicios', () => {
   it('busca en Internet', async () => {
     const c = await client()
@@ -135,9 +154,11 @@ describe('servicios', () => {
     const c = await client(act)
     expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('Conexiones')
     await c.call('settings:patch', { images: { provider: 'xai' }, ai: { baseUrl: { xai: base } } })
-    await tell({ secrets: { xai: { host: 'api.x.ai', value: 'k' } } })
+    await tell({ secrets: { xai: { host: 'https://api.x.ai', value: 'k' } } })
     expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('Conexiones')
-    await tell({ secrets: { xai: { host: new URL(base).host, value: 'k' } } })
+    await tell({ secrets: { xai: { host: base.replace('http:', 'https:'), value: 'k' } } })
+    expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('Conexiones')
+    await tell({ secrets: { xai: { host: base, value: 'k' } } })
     expect((await c.call('assistant:send', 'crea una imagen de un faro')).text).toContain('C:\\imagen.png')
     expect(seen.at(-1)).toMatchObject({ url: '/images/generations', key: 'Bearer k' })
     expect(JSON.parse(seen.at(-1)!.body)).toMatchObject({ prompt: 'un faro', response_format: 'b64_json' })

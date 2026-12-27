@@ -31,11 +31,12 @@ const AGENTS: &[Agent] = &[
     Agent { id: "gemini", label: "Gemini CLI", bin: "gemini", url: "https://github.com/google-gemini/gemini-cli",
         read: &["--skip-trust", "--approval-mode", "plan"], edit: &["--skip-trust", "--approval-mode", "auto_edit"], ..NONE },
     Agent { id: "copilot", label: "GitHub Copilot CLI", bin: "copilot", url: "https://github.com/github/copilot-cli",
-        read: &["-s", "--no-ask-user"], edit: &["-s", "--no-ask-user", "--allow-tool=write"], ..NONE },
+        // Denials win over whatever the user has allowed for good.
+        read: &["-s", "--no-ask-user", "--deny-tool=write", "--deny-tool=shell"], edit: &["-s", "--no-ask-user", "--allow-tool=write"], ..NONE },
     Agent { id: "aider", label: "Aider", bin: "aider", url: "https://aider.chat", as_arg: true,
         read: &["--yes", "--no-git", "--no-pretty", "--dry-run", "--message"], edit: &["--yes", "--no-git", "--no-pretty", "--message"], ..NONE },
     Agent { id: "grok", label: "Grok CLI", bin: "grok", url: "https://docs.grok.com/build", as_arg: true,
-        read: &["-p"], edit: &["--always-approve", "-p"], ..NONE },
+        read: &["--deny", "Edit", "--deny", "Bash", "--deny", "MCPTool", "-p"], edit: &["--always-approve", "-p"], ..NONE },
     Agent { id: "hermes", label: "Hermes Agent", bin: "hermes", url: "https://github.com/NousResearch/hermes-agent", as_arg: true,
         read: &["-z"], edit: &["-z"], own_permissions: true,
         info: &[("estado", &["status"]), ("habilidades", &["skills", "list"]), ("programadas", &["cron", "list"]), ("destinos", &["send", "--list"])] },
@@ -108,11 +109,12 @@ pub fn send(id: &str, channel: &str, target: Option<&str>, message: &str, folder
         }
         ("openclaw", Some(target)) => {
             // `--name=value` keeps each text inside its own option.
-            let (target, message) = (format!("--target={target}"), format!("--message={message}"));
             let file = which(a.bin).ok_or_else(|| format!("{} no está instalado. Más información en {}", a.label, a.url))?;
-            let batch = cfg!(windows) && file.extension().is_some_and(|e| e != "exe");
-            let clean = |t: String| if batch { t.replace(['\r', '\n'], " ") } else { t };
-            exec(a, &["message", "send", "--channel", channel, &clean(target), &clean(message)], &[], "", folder, limit, stop)?
+            // A .cmd launcher cannot take line breaks, and the text the user approved must not change on the way.
+            if cfg!(windows) && file.extension().is_some_and(|e| e != "exe") && format!("{target}{message}").contains(['\r', '\n']) {
+                return Err("OpenClaw no admite mensajes de varias líneas en Windows. Escríbelo en una sola.".into());
+            }
+            exec(a, &["message", "send", "--channel", channel, &format!("--target={target}"), &format!("--message={message}")], &[], "", folder, limit, stop)?
         }
         ("openclaw", None) => return Err("OpenClaw necesita un destinatario.".into()),
         _ => return Err(format!("{} no envía mensajes.", a.label)),
@@ -164,6 +166,12 @@ pub mod tests {
         assert!(r["args"].to_string().contains("read-only"));
         assert!(json(task("codex", "x", true, dir, &stop))["args"].to_string().contains("workspace-write"));
 
+        for (id, denial) in [("copilot", "--deny-tool=write"), ("grok", "Edit")] {
+            fake(id, ECHO);
+            assert!(json(task(id, "x", false, dir, &stop))["args"].to_string().contains(denial));
+            assert!(!json(task(id, "x", true, dir, &stop))["args"].to_string().contains(denial));
+        }
+
         fake("hermes", ECHO);
         let r = json(task("hermes", evil, false, dir, &stop));
         assert_eq!(r["args"].as_array().unwrap().len(), 2);
@@ -175,6 +183,7 @@ pub mod tests {
         assert_eq!(json(info("openclaw", "estado", dir, &stop))["args"][0], "health");
         assert!(info("openclaw", "destinos", dir, &stop).unwrap_err().contains("no ofrece"));
         assert_eq!(send("openclaw", "telegram", Some("@ana"), "--hola", dir, &stop).unwrap(), "Mensaje enviado por telegram.");
+        assert_eq!(send("openclaw", "telegram", Some("@ana"), "dos\nlíneas", dir, &stop).is_err(), cfg!(windows));
         assert!(send("hermes", "telegram", None, "hola", dir, &stop).is_ok());
         for bad in ["a b;", "", "--x"] {
             assert!(send("hermes", bad, None, "x", dir, &stop).unwrap_err().contains("canal"));
