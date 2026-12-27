@@ -7,6 +7,9 @@ on:
       channel:
         type: string
         required: true
+    secrets:
+      SIGNPATH_API_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -40,7 +43,11 @@ jobs:
   build:
     needs: [plan, ci]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # A signature waits until somebody approves it.
+    timeout-minutes: ${{ inputs.channel == 'stable' && 350 || 60 }}
+    permissions:
+      actions: read # SignPath checks which run made the file
+      contents: read
     strategy:
       matrix:
         include:
@@ -55,7 +62,10 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       PLATFORM: ${{ matrix.name }}
+      SIGN: ${{ inputs.channel == 'stable' && startsWith(matrix.name, 'windows') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
+      - if: inputs.channel == 'stable' && runner.os == 'Windows' && env.SIGN != 'true'
+        run: echo "::warning::The installer is not signed, SIGNPATH_ORGANIZATION_ID has no value. See docs/TECNICA.md."
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -70,6 +80,28 @@ jobs:
       - name: Stamp the version
         run: npm version "$VERSION" --no-git-tag-version --allow-same-version
       - run: npx tauri build --no-bundle
+      # First the program and then the installer that carries it.
+      - id: program
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-program-${{ matrix.name }}
+          path: src-tauri/target/release/jarvis.exe
+          if-no-files-found: error
+      - if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.program.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          wait-for-completion-timeout-in-seconds: 9000
+          output-artifact-directory: signed
+      - if: env.SIGN == 'true'
+        run: mv -f signed/jarvis.exe src-tauri/target/release/jarvis.exe
       # Without the patch, which would break the signature of a program that is already signed.
       - run: npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }}
       - name: Name the files after their platform
@@ -79,6 +111,33 @@ jobs:
             if [ -f "$file" ]; then mv "$file" "dist/JARVIS-$VERSION-$PLATFORM.${file##*.}"; fi
           done
           ls -l dist
+      - id: installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer-${{ matrix.name }}
+          path: dist/*.exe
+          if-no-files-found: error
+      - if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          wait-for-completion-timeout-in-seconds: 9000
+          output-artifact-directory: signed
+      - if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          Move-Item -Force signed/*.exe dist/
+          foreach ($file in @(Get-Item dist/*.exe) + @(Get-Item src-tauri/target/release/jarvis.exe)) {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid') { throw "$($file.Name): $($signature.StatusMessage)" }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.name }}

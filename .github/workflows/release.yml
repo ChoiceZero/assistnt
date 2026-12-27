@@ -17,3 +17,5 @@ jobs:
     uses: ./.github/workflows/build-release.yml
     with:
       channel: stable
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
