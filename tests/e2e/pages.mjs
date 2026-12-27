@@ -49,6 +49,17 @@ if (native) await step('acerca de: versión, enlaces e informe de un fallo', asy
   await page.screenshot({ path: join(shots, 'acerca.png') })
   await p.locator('.close').click()
 })
+await step('ayuda y tutoriales, traducidos', async () => {
+  await ask('ayuda')
+  const p = page.locator('[data-panel=ayuda]')
+  await p.getByText('Crea tu primera rutina').click()
+  check(await p.getByText('Nueva rutina').isVisible(), 'no abre el tutorial')
+  await page.screenshot({ path: join(shots, 'ayuda.png') })
+  await core.call('settings:patch', { ui: { language: 'eu' } })
+  await p.getByText('Sortu zure lehen errutina').click()
+  await core.call('settings:patch', { ui: { language: 'es' } })
+  await p.locator('.close').click()
+})
 await step('sin errores en la consola', async () => {
   const real = errors.filter((e) => !/Failed to load resource/.test(e))
   check(!real.length, real.join('\n'))

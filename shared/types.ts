@@ -52,6 +52,7 @@ export const PANELS = texts({
   supervision: 'Supervisión',
   configuracion: 'Configuración',
   ajustes: 'Todos los ajustes',
+  ayuda: 'Ayuda',
   acerca: 'Acerca de',
 })
 export type PanelId = keyof typeof PANELS

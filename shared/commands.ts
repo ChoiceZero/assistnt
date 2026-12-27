@@ -55,6 +55,7 @@ const rules: Rule[] = [
   [new RegExp(`^(?:pon(?:te)?|activa|cambia|entra|pasa)? ?(?:al?|en|el)? ?modo (${Object.keys(MODES).join('|')})$`), (m) => cmd('set_mode', { mode: fold(m[1]) })],
 
   [/^(?:abre|muestra|ensena)(?:me)? (?:el )?panel (?:de )?(?:la )?(.+)$/, (m) => (panelOf(fold(m[1])) ? cmd('open_panel', { panel: panelOf(fold(m[1])) }) : null)],
+  [/^(?:abre |muestra |necesito )?(?:la )?ayuda$/, () => cmd('open_panel', { panel: 'ayuda' })],
   [/^(?:cierra|oculta|quita) (?:todos )?(?:los )?paneles$/, () => cmd('close_panels')],
   [/^cierra (?:el )?panel(?: (?:de )?(?:la )?(.+))?$/, (m) => (!m[1] ? cmd('close_panel') : panelOf(fold(m[1])) ? cmd('close_panel', { panel: panelOf(fold(m[1])) }) : null)],
 

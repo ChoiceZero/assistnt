@@ -66,6 +66,7 @@ describe('órdenes directas', () => {
     ['desliza hacia arriba en el móvil', 'phone_act', { action: 'deslizar arriba' }],
     ['mira la pantalla del móvil', 'phone_look', {}],
     ['cierra todos los paneles', 'close_panels', {}],
+    ['ayuda', 'open_panel', { panel: 'ayuda' }],
     ['abre el panel de seguridad', 'open_panel', { panel: 'seguridad' }],
     ['estado de Hermes', 'agent_info', { agent: 'hermes', what: 'estado' }],
   ])('%s', (text, tool, args) => expect(parseCommand(text)).toEqual({ tool, args }))

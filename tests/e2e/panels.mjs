@@ -3,7 +3,7 @@ import { check, finish, launch, profile, shots, step } from './app.mjs'
 
 const PANELS = {
   ia: 'Inteligencia artificial', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
-  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', acerca: 'Acerca de',
+  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', ayuda: 'Ayuda', acerca: 'Acerca de',
 }
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'])
 await core.call('settings:patch', { voice: { wakeEnabled: false } })

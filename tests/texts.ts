@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { parseSync } from 'vite'
 import { catalog } from '../core/tools/catalog'
 import { APP } from '../shared/app'
+import { blocks } from '../shared/doc'
 import { FIELDS } from '../shared/fields'
 import { APPS } from '../shared/host'
 import { LANGUAGES } from '../shared/i18n'
@@ -11,6 +12,8 @@ import { NATIVE } from '../src/native'
 
 const sources = ['src', 'core', 'shared'].flatMap((dir) => (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${dir}/${f}`))
 
+/** Those shown inside the application. */
+const DOCS = ['docs/AYUDA.md', 'docs/TUTORIALES.md']
 /** Not translated, in any language. */
 const NAMES = new Set<string>(['ElevenLabs', 'paint', ...Object.values(LANGUAGES), ...Object.values(PROVIDERS).map((p) => p.label).filter((name) => !/[(]tu|Otro/.test(name))])
 
@@ -47,6 +50,7 @@ export function allTexts(): Set<string> {
       if (Array.isArray(f.options)) f.options.forEach(([, text]) => found.add(text))
     }
   }
+  for (const file of DOCS) for (const b of blocks(readFileSync(file, 'utf8'))) if (b.kind !== 'title') found.add(b.text)
   for (const p of Object.values(PROVIDERS)) found.add(p.help)
   for (const text of [...APP.developers.map((d) => d.role), ...APPS, ...DAYS, ...NATIVE]) found.add(text)
   return new Set([...found].filter((text) => !NAMES.has(text) && !/^(\d+( × \d+)?|\d+K tokens|https?:.*|imap\..*)$/.test(text)))
