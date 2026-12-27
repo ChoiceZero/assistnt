@@ -1,0 +1,54 @@
+[package]
+name = "jarvis"
+version = "0.1.0"
+description = "Asistente personal para Windows con voz, memoria, gestos e interfaz holográfica"
+authors = ["ChoiceZero"]
+license = "GPL-3.0-or-later"
+edition = "2024"
+publish = false
+default-run = "jarvis"
+
+[[bin]]
+name = "jarvis"
+path = "src/main.rs"
+
+[[bin]]
+name = "jarvis-cli"
+path = "cli/main.rs"
+
+[build-dependencies]
+serde_json = "1"
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+dunce = "1"
+getrandom = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+strip-ansi-escapes = "0.2"
+sysinfo = "0.40"
+tauri = { version = "2", features = [] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+trash = "5"
+unicode-normalization = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+windows = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_Threading",
+  "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

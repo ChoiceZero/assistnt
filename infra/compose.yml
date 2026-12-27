@@ -1,0 +1,56 @@
+# The part of JARVIS that needs nothing from Windows: the assistant, speech, memory and the AI engine.
+# The desktop application starts it. By hand: JARVIS_TOKEN=... docker compose -f infra/compose.yml up -d
+name: jarvis
+
+services:
+  core:
+    build: .
+    image: jarvis-core:${JARVIS_VERSION:-dev}
+    # Whisper and Piper are only published for this architecture.
+    platform: linux/amd64
+    environment:
+      JARVIS_TOKEN: ${JARVIS_TOKEN:?}
+      SEARCH_URL: http://searxng:8080
+    # Loopback only: nothing else on the network can reach it.
+    ports: ['127.0.0.1:48765:48765']
+    extra_hosts: ['host.docker.internal:host-gateway']
+    volumes: ['data:/data']
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    init: true
+    restart: unless-stopped
+    logging: &logs
+      options: { max-size: 5m, max-file: '2' }
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes: ['models:/root/.ollama']
+    restart: unless-stopped
+    logging: *logs
+
+  # Web search without an account or key. Only the core reaches it.
+  searxng:
+    image: searxng/searxng:latest
+    configs:
+      - source: searxng
+        target: /etc/searxng/settings.yml
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    logging: *logs
+
+configs:
+  searxng:
+    content: |
+      use_default_settings: true
+      server:
+        # Signs links of its own web page, which nobody can open: it is not published.
+        secret_key: jarvis-red-interna
+        limiter: false
+      search:
+        formats: [html, json]
+
+volumes:
+  data:
+  models:

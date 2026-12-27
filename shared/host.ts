@@ -1,0 +1,31 @@
+import { t } from './i18n'
+import type { T3Thread } from './types'
+
+/** Names the model may use. What each one runs is decided by the desktop application (src-tauri), never here. */
+export const APPS = ['calculadora', 'explorador', 'ajustes', 'navegador', 'correo', 'gmail', 'outlook', 'bloc de notas', 'paint', 'administrador de tareas', 'recortes']
+
+export const AGENTS: Record<string, { label: string }> = {
+  claude: { label: 'Claude Code' },
+  codex: { label: 'Codex' },
+  opencode: { label: 'OpenCode' },
+  gemini: { label: 'Gemini CLI' },
+  copilot: { label: 'GitHub Copilot CLI' },
+  aider: { label: 'Aider' },
+  grok: { label: 'Grok CLI' },
+  hermes: { label: 'Hermes Agent' },
+  openclaw: { label: 'OpenClaw (Moltbot)' },
+  t3: { label: 'T3 Code' },
+}
+
+/** Read-only questions each one answers. */
+export const INFO: Record<string, string[]> = {
+  hermes: ['estado', 'habilidades', 'programadas', 'destinos'],
+  openclaw: ['estado', 'habilidades', 'programadas'],
+}
+
+/** T3 Code's own states, in words. */
+export const t3Status = ({ waiting, status }: T3Thread): string =>
+  waiting ? t`Espera tu respuesta`
+  : ['queued', 'starting', 'running', 'waiting'].includes(status) ? t`Trabajando`
+  : status === 'failed' ? t`Ha fallado`
+  : ['interrupted', 'cancelled'].includes(status) ? t`Detenido` : t`Terminado`
