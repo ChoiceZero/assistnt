@@ -48,6 +48,7 @@ function nativeSide(port) {
   const secrets = {}
   const acts = []
   const links = []
+  const exports = []
   let phone = false
   const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude'], phone, secrets }) }).then(() => null)
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -62,7 +63,7 @@ function nativeSide(port) {
     }
   }
   return {
-    acts, links, setPhone: (on) => (phone = on, sync()),
+    acts, links, exports, setPhone: (on) => (phone = on, sync()),
     invoke: async (cmd, a) => {
       if (cmd === 'act') return act(a)
       if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }] }
@@ -73,6 +74,8 @@ function nativeSide(port) {
       if (cmd === 'set_secret' || cmd === 'sync_core') return sync()
       if (cmd === 'start_infra') return false
       if (cmd === 'cancel_agents') return null
+      if (cmd === 'save_export') return !!exports.push(a.text)
+      if (cmd === 'clear_computer') return void (Object.keys(secrets).forEach((id) => delete secrets[id]), Object.assign(config, { allowEdits: false, autostart: false, apps: [] }))
       if (cmd === 'open_link') return void links.push(a.url)
       throw `no simulado: ${cmd}`
     },
@@ -148,12 +151,16 @@ export async function launch(data, flags = [], setup = false) {
   await app.open()
   await page.waitForSelector('.command input')
   await page.waitForSelector('.infra', { state: 'detached', timeout: 30_000 })
-  if (!setup && await caller(page)('setup:pending')) await page.click('.setup .skip')
+  if (!setup && await caller(page)('setup:pending')) await skipSetup(page)
   if (exe) { // that Windows may be in any language
     await caller(page)('settings:patch', { ui: { language: 'es' } })
     await page.waitForSelector('html[lang=es]', { state: 'attached' })
   }
   return { page, errors, native: app.native, core: { call: caller(page), stop: () => core.kill() }, close: async () => (await app.close(), await stop(core)) }
+}
+export async function skipSetup(page) {
+  await page.click('.setup .skip')
+  await page.waitForSelector('.setup', { state: 'detached' })
 }
 const stop = (child) => new Promise((ok) => (child.exitCode !== null || child.signalCode ? ok() : (child.once('exit', ok), child.kill())))
 

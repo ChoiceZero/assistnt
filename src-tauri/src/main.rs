@@ -235,6 +235,30 @@ async fn open_link(app: tauri::AppHandle, url: String) -> Res<()> {
     }
     work(app, move |h| (h.desktop.open)(OsStr::new(&url))).await
 }
+/// The place is chosen in the system's own dialog; the interface only suggests a name.
+#[tauri::command]
+async fn save_export(app: tauri::AppHandle, name: String, text: String) -> Res<bool> {
+    let dialog = app.dialog().file().set_file_name(name).add_filter("JSON", &["json"]);
+    work(app, move |_| match dialog.blocking_save_file().and_then(|f| f.into_path().ok()) {
+        Some(path) => fs::write(&path, text).map(|_| true).map_err(|e| format!("No he podido guardar {}: {e}", path.display())),
+        None => Ok(false),
+    }).await
+}
+/// Everything this side keeps, except the key shared with the container: without it they could not talk.
+#[tauri::command]
+async fn clear_computer(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Res<()> {
+    if app.autolaunch().is_enabled().unwrap_or(false) {
+        autostart(app.clone(), false)?;
+    }
+    work(app, |h| {
+        for id in h.config().secrets {
+            secrets::set(&id, None)?;
+        }
+        h.change(|c| *c = Config::default())?;
+        h.sync()
+    }).await?;
+    window.clear_all_browsing_data().map_err(|e| e.to_string())
+}
 #[tauri::command]
 fn core_token(host: State<Host>) -> String {
     host.token.clone()
@@ -312,7 +336,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, open_link
+            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, open_link, save_export, clear_computer
         ])
         .run(tauri::generate_context!())
         .expect("JARVIS no ha podido arrancar");

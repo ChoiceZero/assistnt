@@ -52,6 +52,7 @@ export const PANELS = texts({
   supervision: 'Supervisión',
   configuracion: 'Configuración',
   ajustes: 'Todos los ajustes',
+  datos: 'Tus datos',
   ayuda: 'Ayuda',
   acerca: 'Acerca de',
 })
@@ -244,6 +245,12 @@ export interface CoreApi {
   'app:opened': () => void
   /** Nobody has used this JARVIS yet. */
   'setup:pending': () => boolean
+  /** One JSON file, without keys. */
+  'data:export': () => string
+  /** Adds to what there is or replaces it. All of it or nothing. */
+  'data:import': (file: string, replace: boolean) => { memories: number; routines: number }
+  /** Back to the first day. */
+  'data:clear': () => void
   'setup:done': () => void
   'ui:result': (id: number, ok: boolean, value: string) => void
   'log:error': (message: string) => void

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { check, finish, launch, profile, shots, step, talk, until } from './app.mjs'
+import { check, finish, launch, profile, shots, skipSetup, step, talk, until } from './app.mjs'
 
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'], true)
 await step('primera configuración: no toca el micrófono antes de explicarlo', async () => {
@@ -74,6 +74,35 @@ await step('ayuda y tutoriales, traducidos', async () => {
   await core.call('settings:patch', { ui: { language: 'eu' } })
   await p.getByText('Sortu zure lehen errutina').click()
   await core.call('settings:patch', { ui: { language: 'es' } })
+  await p.locator('.close').click()
+})
+if (native) await step('tus datos: exportar, borrar, importar y seguir igual', async () => {
+  await ask('recuerda que mi gato se llama Pixel')
+  await core.call('routines:save', 0, { name: 'Gato', steps: ['di Miau'], trigger: { type: 'manual' }, enabled: true, level: 'aceptar' })
+  await core.call('settings:patch', { userName: 'Prueba' })
+  const p = page.locator('[data-panel=datos]')
+  await ask('abre el panel tus datos')
+  await p.getByRole('button', { name: 'Exportar' }).click()
+  await until(() => native.exports.length, 'no exporta')
+  const before = native.exports[0]
+  await page.screenshot({ path: join(shots, 'datos.png') })
+  await p.getByText('Borrar todos mis datos').click()
+  await p.getByRole('button', { name: 'Borrar todo', exact: true }).click()
+  await page.waitForSelector('.setup')
+  check(!(await core.call('memory:list', '')).length && !(await core.call('routines:list')).length, 'quedan datos')
+  await skipSetup(page)
+  await ask('abre el panel tus datos')
+  await p.locator('input[type=file]').setInputFiles({ name: 'mala.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"jarvis"') })
+  await p.getByText('Sustituir').click()
+  await until(async () => (await page.locator('.chat').innerText()).includes('dañado'), 'no avisa del archivo dañado')
+  await p.locator('input[type=file]').setInputFiles({ name: 'copia.json', mimeType: 'application/json', buffer: Buffer.from(before) })
+  await page.screenshot({ path: join(shots, 'datos-importar.png') })
+  await p.getByText('Sustituir').click()
+  await p.getByText('Importados 1 recuerdos').waitFor()
+  const after = JSON.parse(await core.call('data:export'))
+  const was = JSON.parse(before)
+  check(JSON.stringify(after.memories) === JSON.stringify(was.memories) && after.settings.userName === 'Prueba', 'no vuelve igual')
+  check(after.routines[0].name === 'Gato' && after.routines[0].level === '', 'la rutina vuelve con permiso para todo')
   await p.locator('.close').click()
 })
 await step('sin errores en la consola', async () => {

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Store } from '../core/memory/store'
+import { exportData, readBackup } from '../core/data'
 import { Toolbox } from '../core/tools/toolbox'
 import { APP } from '../shared/app'
 import { at, FIELDS, kindOf } from '../shared/fields'
@@ -94,4 +95,27 @@ describe('validación de herramientas', () => {
 it('cada enlace del proyecto está entre los que abre la parte nativa', () => {
   const native = readFileSync('src-tauri/src/main.rs', 'utf8')
   for (const url of [APP.repo, ...APP.developers.map((d) => d.url), ...APP.support.map((s) => s.url)]) expect(native).toContain(`"${url}"`)
+})
+
+describe('copia de los datos', () => {
+  const routine = { id: 1, name: 'Día', steps: ['qué hora es'], trigger: { type: 'manual' as const }, enabled: true, level: 'aceptar' as const }
+  const memory = { category: 'personal' as const, text: 'Ana', done: false, updatedAt: 5 }
+  const file = (change: object) => JSON.stringify({ ...JSON.parse(exportData({ settings: merge(defaults, { userName: 'Yo', supervision: { level: 'aceptar' } }), memories: [memory], routines: [routine] })), ...change })
+  it('vuelve igual, salvo los permisos', () => {
+    const back = readBackup(file({}), defaults)
+    expect(back.memories).toEqual([memory])
+    expect(back.settings).toEqual({ ...defaults, userName: 'Yo' })
+    expect(back.routines).toEqual([{ ...routine, level: '' }])
+  })
+  it('una más antigua, sin algún apartado, vale', () => expect(readBackup('{"app":"jarvis","formatVersion":1}', defaults)).toEqual({ settings: defaults, memories: [], routines: [] }))
+  it.each([['{"app":', 'dañado'], ['{}', 'no es una copia'], ['null', 'no es una copia'], [file({ formatVersion: 2 }), 'más nueva'], [file({ memories: [{ ...memory, category: 'x' }] }), 'dañado'], [file({ memories: [null] }), 'dañado'], [file({ memories: {} }), 'dañado'], [file({ routines: [{ name: 'x' }] }), 'tres letras']])(
+    'rechaza %.40s', (text, why) => expect(() => readBackup(text, defaults)).toThrow(why))
+  it('si algo falla a medias, no cambia nada', () => {
+    const s = new Store(':memory:')
+    s.save('personal', 'Ana')
+    expect(() => s.transaction(() => (s.clearMemories(), s.restore({ ...memory, category: 'nada' as never })))).toThrow()
+    expect(s.list()).toHaveLength(1)
+    s.wipe()
+    expect([s.list(), s.search('Ana')]).toEqual([[], []])
+  })
 })

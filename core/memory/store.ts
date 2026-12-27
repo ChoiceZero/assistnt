@@ -91,6 +91,30 @@ export class Store {
     this.db.exec('DELETE FROM memories')
   }
 
+  /** All of it or nothing. */
+  transaction(work: () => void): void {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      work()
+      this.db.exec('COMMIT')
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+  }
+
+  /** From a backup. What is already here stays as it is. Returns whether it was new. */
+  restore(m: Pick<Memory, 'category' | 'text' | 'done' | 'updatedAt'>): boolean {
+    return this.db.prepare('INSERT INTO memories (category, text, norm, done, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(m.category, m.text.trim(), norm(m.text), m.done ? 1 : 0, m.updatedAt).changes > 0
+  }
+
+  /** Leaves nothing, not even in the free space of the file. */
+  wipe(): void {
+    this.transaction(() => this.db.exec('DELETE FROM memories; DELETE FROM actions; DELETE FROM kv'))
+    this.db.exec("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild'); VACUUM; PRAGMA wal_checkpoint(TRUNCATE)")
+  }
+
   logAction(tool: string, args: unknown, ok: boolean, result: string): void {
     this.db.prepare('INSERT INTO actions (at, tool, args, ok, result) VALUES (?, ?, ?, ?, ?)').run(Date.now(), tool, JSON.stringify(args), ok ? 1 : 0, result.slice(0, 500))
     this.db.exec('DELETE FROM actions WHERE id <= (SELECT max(id) FROM actions) - 1000')

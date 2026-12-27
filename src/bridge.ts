@@ -30,6 +30,10 @@ export const host = {
   removeApp: (name: string) => invoke<void>('remove_app', { name }),
   /** Write only: a stored key never comes back to the interface. */
   setSecret: (provider: string, server: string, value: string) => invoke<void>('set_secret', { provider, host: server, value }),
+  /** The user chooses where. False if they change their mind. */
+  saveExport: (name: string, text: string) => invoke<boolean>('save_export', { name, text }),
+  /** Forgets the keys, the programs, the folder and what the window itself keeps. */
+  clear: () => invoke<void>('clear_computer'),
   /** A web page of the project, in the system's browser. The other side has the list of the allowed ones. */
   openLink: (url: string) => invoke<void>('open_link', { url }),
   token: () => invoke<string>('core_token'),

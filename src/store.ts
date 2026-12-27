@@ -66,6 +66,7 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   rutinas: panel(0.74, 0.5, 480, 600),
   supervision: panel(0.74, 0.5, 500, 620),
   ajustes: panel(0.7, 0.5, 560, 660),
+  datos: panel(0.75, 0.5, 460, 640),
   ayuda: panel(0.74, 0.5, 480, 640),
   acerca: panel(0.76, 0.5, 440, 620),
 }

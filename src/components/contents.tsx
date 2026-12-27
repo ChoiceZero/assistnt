@@ -8,6 +8,7 @@ import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi,
 import { errorText, live, set, useApp } from '../store'
 import { About } from './about'
 import { Connections, Phone } from './connections'
+import { Data } from './data'
 import { Desk, Security } from './desk'
 import { Help } from './help'
 import { RoutinesPanel } from './routines'
@@ -378,5 +379,5 @@ function Status() {
 export const CONTENT: Record<PanelId, ComponentType> = {
   conversacion: Conversation, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
   herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
-  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, ayuda: Help, acerca: About,
+  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, datos: Data, ayuda: Help, acerca: About,
 }

@@ -6,8 +6,10 @@ import { setLanguage, t } from '../shared/i18n'
 import { isLocal, PROVIDERS, type ProviderId } from '../shared/providers'
 import { defaults, merge } from '../shared/settings'
 import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type OpenWindow, type Settings, type UiCommand } from '../shared/types'
+import { fold } from '../shared/text'
 import { Assistant } from './ai/assistant'
 import { listModels, pullModel, type Brain } from './ai/providers'
+import { exportData, readBackup } from './data'
 import { Store } from './memory/store'
 import { reachHost } from './net'
 import { Routines } from './routines'
@@ -226,6 +228,36 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     },
     'app:opened': () => routines.opened(),
     'setup:pending': () => store.get('setup') === 'pending',
+    'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all() }),
+    'data:import': (file, replace) => {
+      const backup = readBackup(text(file, 6_000_000), settings)
+      const kept = replace === true ? [] : routines.all().map(({ running: _, ...r }) => r)
+      const next = Math.max(0, ...kept.map((r) => r.id))
+      const added = backup.routines.filter((r) => !kept.some((k) => fold(k.name) === fold(r.name))).map((r) => ({ ...r, id: next + r.id }))
+      if (kept.length + added.length > 100) throw new Error(t`Ya hay cien rutinas.`)
+      let memories = 0
+      routines.cancel()
+      store.transaction(() => {
+        if (replace === true) store.clearMemories()
+        for (const m of backup.memories) memories += Number(store.restore(m))
+        store.set('routines', JSON.stringify([...kept, ...added]))
+        if (replace === true) store.set('settings', JSON.stringify(backup.settings))
+      })
+      if (replace === true) save(backup.settings)
+      routines.load()
+      memoryChanged()
+      return { memories, routines: added.length }
+    },
+    'data:clear': () => {
+      assistant.cancel()
+      assistant.clear()
+      routines.cancel()
+      store.wipe()
+      store.set('setup', 'pending')
+      save(defaults)
+      routines.load()
+      memoryChanged()
+    },
     'setup:done': () => store.set('setup', 'done'),
     'ui:result': (id, ok, value) => {
       const w = waiting.get(int(id))

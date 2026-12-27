@@ -43,12 +43,20 @@ export class Routines {
   private ticking = false
 
   constructor(private d: Deps) {
+    this.load()
+  }
+  /** Again after an import, too: it writes them directly. */
+  load(): void {
+    this.list = []
+    this.since.clear()
+    this.mail.clear()
     try {
-      const saved = JSON.parse(d.store.get('routines') ?? '[]') as Routine[]
+      const saved = JSON.parse(this.d.store.get('routines') ?? '[]') as Routine[]
       this.list = saved.map((r) => ({ ...cleanRoutine(r), id: r.id, last: r.last }))
     } catch (e) {
-      d.log(`Las rutinas guardadas estaban dañadas: ${(e as Error).message}`)
+      this.d.log(`Las rutinas guardadas estaban dañadas: ${(e as Error).message}`)
     }
+    this.d.emit({ type: 'routines' })
   }
 
   all = (): (Routine & { running: boolean })[] => this.list.map((r) => ({ ...r, running: r.id === this.current }))
