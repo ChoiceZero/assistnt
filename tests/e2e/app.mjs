@@ -2,13 +2,13 @@
 //   JARVIS_EXE=path   the real application on Windows, through WebView2's debugging port.
 //   otherwise         the same interface in the installed Chrome, with a stand-in for the native side.
 // In both cases the core is the real one, running here instead of in its container.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 export const root = join(import.meta.dirname, '../..')
@@ -162,9 +162,22 @@ async function inChrome(data, port, flags, server) {
   return { page, native, open: () => page.goto(address), close: () => context.close() }
 }
 
+/**
+ * WebView2 ignores its environment variables when the application runs as administrator, as everything does on GitHub's
+ * machines, and only listens to this. Without being administrator it fails, and the variables are enough.
+ */
+const POLICY = 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\'
+const policy = (values) => {
+  for (const [key, value] of Object.entries(values)) spawnSync('reg', [...(value ? ['add', POLICY + key, '/t', 'REG_SZ', '/d', value] : ['delete', POLICY + key]), '/v', basename(exe), '/f'])
+}
+if (exe) process.on('exit', () => policy({ AdditionalBrowserArguments: '', UserDataFolder: '' }))
+
 async function inTauri(data, flags) {
   const debug = await freePort()
-  const child = start(exe, [], { env: { ...process.env, JARVIS_DATA: data, JARVIS_CORE_TOKEN: token, WEBVIEW2_USER_DATA_FOLDER: join(data, 'webview'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [`--remote-debugging-port=${debug}`, '--mute-audio', '--use-fake-ui-for-media-stream', ...flags.map((f) => (f.includes(' ') ? `${f.replace('=', '="')}"` : f))].join(' ') }, stdio: 'ignore' })
+  const folder = join(data, 'webview')
+  const args = [`--remote-debugging-port=${debug}`, '--mute-audio', '--use-fake-ui-for-media-stream', ...flags.map((f) => (f.includes(' ') ? `${f.replace('=', '="')}"` : f))].join(' ')
+  policy({ AdditionalBrowserArguments: args, UserDataFolder: folder })
+  const child = start(exe, [], { env: { ...process.env, JARVIS_DATA: data, JARVIS_CORE_TOKEN: token, WEBVIEW2_USER_DATA_FOLDER: folder, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: args }, stdio: 'ignore' })
   const browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${debug}`).catch(() => null), 'la ventana no aparece', 60_000)
   const page = await until(() => browser.contexts()[0]?.pages()[0], 'la ventana está vacía')
   return { page, open: async () => {}, close: async () => {
@@ -181,7 +194,7 @@ export async function launch(data, flags = [], setup = false) {
   const server = { starts: 0, stop: () => stop(core), start: async () => void (core = await startCore(data, port), server.starts++) }
   const app = await (exe ? inTauri(data, flags) : inChrome(data, port, flags, server))
   const { page } = app
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(exe ? 15_000 : 5000) // GitHub's Windows machines draw without a graphics card
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
