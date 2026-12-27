@@ -17,17 +17,32 @@ import { Supervision } from './supervision'
 
 export const attempt = (work: Promise<unknown>) => void work.catch((e) => fail(errorText(e)))
 
-/** Loads something now, when `deps` or the connection change and, optionally, every few seconds. */
-export function useLoad<T>(work: () => Promise<T>, deps: unknown[], every = 0): [T | null, () => void] {
+/** What a list says while it has nothing to show: that it is coming, once it takes a moment, or what went wrong. */
+function Waiting({ problem, retry }: { problem: string; retry: () => void }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), 300)
+    return () => clearTimeout(timer)
+  }, [])
+  if (problem) return <div className="row" role="alert"><p className="grow bad">{problem}</p><button onClick={retry}>{t`Reintentar`}</button></div>
+  return late ? <p className="empty" role="status">{t`Cargando...`}</p> : null
+}
+
+/**
+ * Loads something now, when `deps` or the connection change and, optionally, every few seconds.
+ * The third value goes where the data would: nothing if there is data, or why there is none.
+ */
+export function useLoad<T>(work: () => Promise<T>, deps: unknown[], every = 0): [T | null, () => void, ReactNode] {
   const [data, setData] = useState<T | null>(null)
+  const [problem, setProblem] = useState('')
   const online = useApp((s) => s.infra.state === 'online')
-  const load = useCallback(() => void work().then(setData, () => {}), deps)
+  const load = useCallback(() => void work().then((d) => (setData(d), setProblem('')), (e) => setProblem(errorText(e))), deps)
   useEffect(() => {
     load()
     const timer = every ? setInterval(load, every) : 0
     return () => clearInterval(timer)
   }, [load, online, every])
-  return [data, load]
+  return [data, load, data !== null && !problem ? null : <Waiting problem={problem} retry={load} />]
 }
 const systemInfo = () => host.act('system_info').then((r) => JSON.parse(r) as SystemInfo)
 
@@ -151,7 +166,7 @@ function MemoryPanel() {
   const [query, setQuery] = useState('')
   const [text, setText] = useState('')
   const [category, setCategory] = useState<Category>('personal')
-  const [memories] = useLoad(() => call('memory:list', query), [query, version])
+  const [memories, , waiting] = useLoad(() => call('memory:list', query), [query, version])
   const [sure, setSure] = useState(false)
   return (
     <div className="stack">
@@ -161,6 +176,7 @@ function MemoryPanel() {
         <button disabled={!text.trim()}>{t`Guardar`}</button>
       </form>
       <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t`Buscar en la memoria`} aria-label={t`Buscar en la memoria`} maxLength={200} />
+      {waiting}
       {memories?.length === 0 && <p className="empty">{query ? t`Nada coincide con la búsqueda.` : t`Todavía no guardo nada. Las conversaciones no se graban: solo recuerdo lo que me pidas.`}</p>}
       {(Object.keys(CATEGORIES) as Category[]).map((c) => {
         const list = memories?.filter((m) => m.category === c) ?? []
@@ -174,8 +190,7 @@ function MemoryPanel() {
 }
 
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(n > 1024 ** 4 / 10 ? 0 : 1)} GB`
-function SystemMeters({ info }: { info: SystemInfo | null }) {
-  if (!info) return <p className="empty">{t`Midiendo...`}</p>
+function SystemMeters({ info }: { info: SystemInfo }) {
   return (
     <>
       <Meter label={t`Procesador`} value={info.cpuLoad / 100} text={`${info.cpuLoad} %`} />
@@ -185,10 +200,11 @@ function SystemMeters({ info }: { info: SystemInfo | null }) {
   )
 }
 function System() {
-  const [info] = useLoad(systemInfo, [], 3000)
+  const [info, , waiting] = useLoad(systemInfo, [], 3000)
   return (
     <div className="stack">
-      <SystemMeters info={info} />
+      {waiting}
+      {info && <SystemMeters info={info} />}
       {info && <Facts rows={[[t`Sistema`, info.os], [t`Equipo`, info.host], [t`Procesador`, t`${info.cpu}, ${info.cores} hilos`], [t`Gráfica`, info.gpu], [t`Encendido`, `${Math.floor(info.uptime / 3600)} h ${Math.floor((info.uptime % 3600) / 60)} min`]]} />}
     </div>
   )
@@ -288,10 +304,11 @@ function Gestures() {
 /** What JARVIS has done, newest first. */
 export function ActionLog() {
   const executing = useApp((s) => s.executing)
-  const [actions, reload] = useLoad(() => call('actions:list'), [executing])
+  const [actions, reload, waiting] = useLoad(() => call('actions:list'), [executing])
   return (
     <>
       <h3>{t`Últimas acciones`}</h3>
+      {waiting}
       {actions?.length === 0 && <p className="empty">{t`Aún no he ejecutado ninguna acción.`}</p>}
       <ul className="log">{actions?.slice(0, 20).map((a) => <li key={a.id} className={a.ok ? 'ok' : 'error'}><time>{new Date(a.at).toLocaleTimeString(locale())}</time> <b>{a.tool}</b> {a.result.split('\n')[0]}</li>)}</ul>
       {!!actions?.length && <button className="quiet" onClick={() => attempt(call('actions:clear').then(reload))}>{t`Borrar el historial de acciones`}</button>}
@@ -300,11 +317,12 @@ export function ActionLog() {
 }
 function Tools() {
   const supervision = useApp((s) => s.settings.supervision)
-  const [tools] = useLoad(() => call('tools:list'), [])
+  const [tools, , waiting] = useLoad(() => call('tools:list'), [])
   return (
     <div className="stack">
       <ActionLog />
       <h3>{t`Lo que puedo hacer`}</h3>
+      {waiting}
       <ul className="tools">{tools?.map((tool) => <li key={tool.name}>{tr(tool.description)}{mayAsk(supervision, tool) && <em>{t`pide permiso`}</em>}</li>)}</ul>
     </div>
   )
@@ -360,10 +378,11 @@ function AgentsPanel() {
 
 function Status() {
   const s = useApp((s) => s)
-  const [info] = useLoad(systemInfo, [], 5000)
+  const [info, , waiting] = useLoad(systemInfo, [], 5000)
   return (
     <div className="stack">
-      <SystemMeters info={info} />
+      {waiting}
+      {info && <SystemMeters info={info} />}
       {s.infra.state !== 'online' && <button onClick={() => void start()} disabled={s.infra.state === 'starting'}>{t`Reintentar`}</button>}
       <Facts rows={[
         [t`Infraestructura`, s.infra.state === 'online' ? t`En marcha` : s.infra.detail],

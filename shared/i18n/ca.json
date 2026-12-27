@@ -209,7 +209,6 @@
   "¿Borrar todos los recuerdos? No se puede deshacer.": "Vols esborrar tots els records? No es pot desfer.",
   "Borrar todo": "Esborra-ho tot",
   "Borrar toda la memoria": "Esborra tota la memòria",
-  "Midiendo...": "Mesurant...",
   "Procesador": "Processador",
   "{0} de {1}": "{0} de {1}",
   "Disco": "Disc",
@@ -952,5 +951,10 @@
   "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "Es pregunta a GitHub, que veu l'adreça IP de la teva connexió. No es baixa res sol.",
   "Sin notas.": "Sense notes.",
   "Todas las versiones": "Totes les versions",
-  "Buscando...": "Cercant..."
+  "Buscando...": "Cercant...",
+  "Cargando...": "Carregant...",
+  "JARVIS se ha parado": "JARVIS s'ha aturat",
+  "Ha fallado la pantalla. Tus recuerdos, rutinas y ajustes siguen guardados.": "Ha fallat la pantalla. Els teus records, rutines i ajustos continuen desats.",
+  "Volver a empezar": "Torna a començar",
+  "Detalles": "Detalls"
 }

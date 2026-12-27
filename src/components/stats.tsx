@@ -30,8 +30,8 @@ function Bars({ orders }: { orders: Data['orders'] }) {
 /** About the user's own use, counted from what is stored on this computer. */
 export function Stats() {
   const changes = useApp((s) => `${s.memoryVersion} ${s.routinesVersion} ${s.messages.length}`)
-  const [stats] = useLoad(() => call('stats:get'), [changes])
-  if (!stats) return null
+  const [stats, , waiting] = useLoad(() => call('stats:get'), [changes])
+  if (!stats) return waiting
   const { memories, tasks, tasksDone, routines, orders, actions, actionsOk } = stats
   return (
     <>

@@ -16,7 +16,7 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 export function Desk() {
   const own = useApp((s) => s.host?.config.apps) ?? []
   // An error is the answer where there are no windows to manage.
-  const [windows, reload] = useLoad(() => host.act('window_list').then((r) => JSON.parse(r) as OpenWindow[]).catch((e) => String(e)), [], 3000)
+  const [windows, reload, waiting] = useLoad(() => host.act('window_list').then((r) => JSON.parse(r) as OpenWindow[]).catch((e) => String(e)), [], 3000)
   const act = (action: string, title: string) => attempt(host.act('window', { action, title }).finally(reload))
   return (
     <div className="stack">
@@ -28,6 +28,7 @@ export function Desk() {
       <h3>{t`Carpetas`}</h3>
       <div className="row">{Object.entries(FOLDERS).map(([name, label]) => <button key={name} onClick={() => attempt(host.act('open_folder', { name }))}>{label}</button>)}</div>
       <h3>{t`Ventanas abiertas`}</h3>
+      {waiting}
       {typeof windows === 'string' ? <p className="empty">{windows}</p> : windows?.length === 0 && <p className="empty">{t`No hay ninguna ventana abierta.`}</p>}
       <ul className="windows">
         {Array.isArray(windows) && windows.map((w) => (
@@ -52,7 +53,7 @@ const SECRETS: Record<string, string> = texts({ email: 'Contraseña del correo',
 /** Everything that listens, watches or leaves the computer, in one place and with its switch. */
 export function Security() {
   const s = useApp((s) => s)
-  const [tools] = useLoad(() => call('tools:list'), [])
+  const [tools, , waiting] = useLoad(() => call('tools:list'), [])
   const { settings } = s
   const has = (id: string) => !!s.host?.secrets.includes(id)
   const out = [
@@ -74,6 +75,7 @@ export function Security() {
       <h3>{t`Qué puede salir de tu ordenador`}</h3>
       {out.length ? <ul className="plain">{out.map((line) => <li key={line}>{line}</li>)}</ul> : <p className="empty">{t`Nada. Todo se procesa aquí.`}</p>}
       <h3>{t`Pido permiso antes de`}</h3>
+      {waiting}
       {settings.supervision.level === 'elegir'
         ? <ul className="plain">{tools?.filter((tool) => mayAsk(settings.supervision, tool)).map((tool) => <li key={tool.name}>{ASKS[tool.name] ?? tr(tool.description)}</li>)}</ul>
         : settings.supervision.level === 'aceptar' ? <p className="warning">{t`Nada: está en «${LEVELS.aceptar}».`}</p> : <p>{t`Todo lo que hago.`}</p>}

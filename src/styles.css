@@ -234,5 +234,8 @@ progress::-webkit-progress-value { background: rgb(var(--c)); }
 @media (max-height: 760px) { .menu button { min-height: 40px; } .rail button { min-height: 46px; padding: 4px 2px; } }
 @media (prefers-reduced-motion: reduce) { .app { --motion: 0 !important; } }
 
+.crash { --accent: 47 141 255; --dim: 1; display: grid; place-items: center; }
+.crash > div { width: min(560px, 90vw); }
+
 .infra { position: absolute; left: 50%; top: 50%; z-index: 20; translate: -50% -50%; width: min(480px, 90vw); padding: 22px; border: 1px solid rgb(var(--c) / 0.5); border-radius: 4px; background: rgb(var(--solid) / 0.96); }
 .infra p { margin: 10px 0; overflow-wrap: anywhere; }

@@ -83,13 +83,14 @@ function Row({ r, edit }: { r: Routine & { running: boolean }; edit: () => void 
 export function RoutinesPanel() {
   const version = useApp((s) => s.routinesVersion)
   const enabled = useApp((s) => s.settings.routines.enabled)
-  const [list] = useLoad(() => call('routines:list'), [version])
+  const [list, , waiting] = useLoad(() => call('routines:list'), [version])
   const [editing, setEditing] = useState<number | null>(null)
   if (editing !== null) return <Editor id={editing} routine={list?.find((r) => r.id === editing) ?? EMPTY} done={() => setEditing(null)} />
   return (
     <div className="stack">
       <button onClick={() => setEditing(0)}>{t`Nueva rutina`}</button>
       {!enabled && <p className="warning">{t`Las automatizaciones están en pausa. Las rutinas solo se ejecutan si las pides.`}</p>}
+      {waiting}
       {list?.length === 0 && <p className="empty">{t`Todavía no hay ninguna. También puedes decir «todos los días a las 8 lee mi correo» o «recuérdame llamar a Ana a las 5».`}</p>}
       <ul className="routines">{list?.map((r) => <Row key={r.id} r={r} edit={() => setEditing(r.id)} />)}</ul>
       <label className="check"><input type="checkbox" checked={enabled} onChange={(e) => void patch({ routines: { enabled: e.target.checked } })} />{t`Automatizaciones en marcha`}</label>

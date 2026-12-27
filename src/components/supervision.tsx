@@ -36,12 +36,13 @@ export function LevelPicker() {
 
 export function Supervision() {
   const s = useApp((s) => s.settings.supervision)
-  const [tools] = useLoad(() => call('tools:list'), [])
+  const [tools, , waiting] = useLoad(() => call('tools:list'), [])
   return (
     <div className="stack">
       <LevelPicker />
       {s.level === 'elegir' && <>
         <h3>{t`Función por función`}</h3>
+        {waiting}
         <ul className="tools asks">
           {tools?.map((tool) => (
             <li key={tool.name}><label>{tr(tool.description)}

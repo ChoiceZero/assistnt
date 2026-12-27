@@ -209,7 +209,6 @@
   "¿Borrar todos los recuerdos? No se puede deshacer.": "Borrar todos os recordos? Non se pode desfacer.",
   "Borrar todo": "Borrar todo",
   "Borrar toda la memoria": "Borrar toda a memoria",
-  "Midiendo...": "Medindo...",
   "Procesador": "Procesador",
   "{0} de {1}": "{0} de {1}",
   "Disco": "Disco",
@@ -952,5 +951,10 @@
   "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "Pregúntase a GitHub, que ve o enderezo IP da túa conexión. Non se descarga nada só.",
   "Sin notas.": "Sen notas.",
   "Todas las versiones": "Todas as versións",
-  "Buscando...": "Buscando..."
+  "Buscando...": "Buscando...",
+  "Cargando...": "Cargando...",
+  "JARVIS se ha parado": "JARVIS parou",
+  "Ha fallado la pantalla. Tus recuerdos, rutinas y ajustes siguen guardados.": "Fallou a pantalla. Os teus recordos, rutinas e axustes seguen gardados.",
+  "Volver a empezar": "Volver comezar",
+  "Detalles": "Detalles"
 }

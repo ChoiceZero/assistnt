@@ -2,6 +2,7 @@ import { Component, useRef, type CSSProperties, type KeyboardEvent, type Pointer
 import { t } from '../../shared/i18n'
 import { PANELS, type PanelId } from '../../shared/types'
 import { activePanel, closePanel, focusPanel, movePanel, resizePanel, stageWidth } from '../panels'
+import { ReportBug } from './about'
 import { report } from '../jarvis'
 import { get, useApp } from '../store'
 
@@ -14,7 +15,7 @@ class Guard extends Component<{ children: ReactNode }, { error?: Error }> {
   }
   render() {
     if (!this.state.error) return this.props.children
-    return <div className="stack"><p className="bad">{t`Este panel ha fallado. El detalle está en el registro.`}</p><button onClick={() => this.setState({ error: undefined })}>{t`Volver a cargarlo`}</button></div>
+    return <div className="stack"><p className="bad">{t`Este panel ha fallado. El detalle está en el registro.`}</p><button onClick={() => this.setState({ error: undefined })}>{t`Volver a cargarlo`}</button><ReportBug /></div>
   }
 }
 

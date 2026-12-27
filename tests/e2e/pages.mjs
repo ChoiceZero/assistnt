@@ -120,5 +120,22 @@ await step('sin errores en la consola', async () => {
   const real = errors.filter((e) => !/Failed to load resource/.test(e))
   check(!real.length, real.join('\n'))
 })
+await step('sin conexión, cada panel dice por qué no hay nada', async () => {
+  core.stop()
+  await page.waitForSelector('.infra')
+  await page.click('.rail button:has-text("Memoria")')
+  await page.locator('[data-panel=memoria] [role=alert]', { hasText: 'todavía no está lista' }).waitFor()
+  await page.screenshot({ path: join(shots, 'sin-conexion.png') })
+})
+await step('si falla la pantalla entera, queda una salida', async () => {
+  await page.evaluate(() => { Date.prototype.toLocaleTimeString = () => { throw new TypeError('prueba') } })
+  await page.waitForSelector('.crash')
+  await page.getByText('Detalles').click()
+  await page.screenshot({ path: join(shots, 'parado.png') })
+  if (native) {
+    await page.getByText('Informar de un fallo').click()
+    await until(() => /TypeError/.test(native.links.at(-1)) && !/prueba/.test(native.links.at(-1)), () => native.links.at(-1))
+  }
+})
 await close()
 finish()

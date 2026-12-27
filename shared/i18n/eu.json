@@ -209,7 +209,6 @@
   "¿Borrar todos los recuerdos? No se puede deshacer.": "Oroitzapen guztiak ezabatu? Ezin da desegin.",
   "Borrar todo": "Ezabatu dena",
   "Borrar toda la memoria": "Ezabatu memoria osoa",
-  "Midiendo...": "Neurtzen...",
   "Procesador": "Prozesadorea",
   "{0} de {1}": "{0} / {1}",
   "Disco": "Diskoa",
@@ -952,5 +951,10 @@
   "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "GitHuberi galdetzen zaio, eta zure konexioaren IP helbidea ikusten du. Ezer ez da bere kabuz deskargatzen.",
   "Sin notas.": "Oharrik gabe.",
   "Todas las versiones": "Bertsio guztiak",
-  "Buscando...": "Bilatzen..."
+  "Buscando...": "Bilatzen...",
+  "Cargando...": "Kargatzen...",
+  "JARVIS se ha parado": "JARVIS gelditu egin da",
+  "Ha fallado la pantalla. Tus recuerdos, rutinas y ajustes siguen guardados.": "Pantailak huts egin du. Zure oroitzapenak, errutinak eta ezarpenak gordeta daude oraindik.",
+  "Volver a empezar": "Hasi berriro",
+  "Detalles": "Xehetasunak"
 }

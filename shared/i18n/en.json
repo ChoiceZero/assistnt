@@ -209,7 +209,6 @@
   "¿Borrar todos los recuerdos? No se puede deshacer.": "Delete all memories? This cannot be undone.",
   "Borrar todo": "Delete everything",
   "Borrar toda la memoria": "Delete the whole memory",
-  "Midiendo...": "Measuring...",
   "Procesador": "Processor",
   "{0} de {1}": "{0} of {1}",
   "Disco": "Disk",
@@ -952,5 +951,10 @@
   "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "GitHub is asked, and it sees the IP address of your connection. Nothing is downloaded by itself.",
   "Sin notas.": "No notes.",
   "Todas las versiones": "All versions",
-  "Buscando...": "Looking..."
+  "Buscando...": "Looking...",
+  "Cargando...": "Loading...",
+  "JARVIS se ha parado": "JARVIS has stopped",
+  "Ha fallado la pantalla. Tus recuerdos, rutinas y ajustes siguen guardados.": "The screen has failed. Your memories, routines and settings are still saved.",
+  "Volver a empezar": "Start again",
+  "Detalles": "Details"
 }
