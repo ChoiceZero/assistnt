@@ -136,7 +136,7 @@ async function inTauri(data, flags) {
   } }
 }
 
-export async function launch(data, flags = []) {
+export async function launch(data, flags = [], setup = false) {
   const port = exe ? 48765 : await freePort()
   const core = await startCore(data, port)
   const app = await (exe ? inTauri(data, flags) : inChrome(data, port, flags))
@@ -148,6 +148,7 @@ export async function launch(data, flags = []) {
   await app.open()
   await page.waitForSelector('.command input')
   await page.waitForSelector('.infra', { state: 'detached', timeout: 30_000 })
+  if (!setup && await caller(page)('setup:pending')) await page.click('.setup .skip')
   if (exe) { // that Windows may be in any language
     await caller(page)('settings:patch', { ui: { language: 'es' } })
     await page.waitForSelector('html[lang=es]', { state: 'attached' })

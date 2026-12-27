@@ -211,6 +211,10 @@ progress::-webkit-progress-value { background: rgb(var(--c)); }
 .confirm p { margin: 12px 0 20px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .confirm div { display: flex; justify-content: end; gap: 10px; }
 
+.setup p { margin: 0; }
+.setup { border-color: rgb(var(--c) / 0.6); }
+.setup .check + .note { margin-top: -6px; padding-left: 27px; }
+
 .cursor { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; margin: 0; padding: 0; border: 0; overflow: visible; opacity: 0; pointer-events: none; }
 .cursor::before { content: ''; position: absolute; width: 34px; height: 34px; margin: -17px; border: 2px solid rgb(var(--c)); border-radius: 50%; transition: scale 0.1s; }
 .cursor::after { content: ''; position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgb(var(--ink)); }

@@ -242,6 +242,9 @@ export interface CoreApi {
   'app:hello': (zone: string, language: string) => void
   /** Once per start of the application. */
   'app:opened': () => void
+  /** Nobody has used this JARVIS yet. */
+  'setup:pending': () => boolean
+  'setup:done': () => void
   'ui:result': (id: number, ok: boolean, value: string) => void
   'log:error': (message: string) => void
 }

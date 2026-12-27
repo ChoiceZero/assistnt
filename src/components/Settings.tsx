@@ -8,7 +8,7 @@ import type { DeepPartial, Settings as Values } from '../../shared/types'
 import { call, host } from '../bridge'
 import { patch, refreshHost } from '../jarvis'
 import { openPanel, resetPanels } from '../panels'
-import { errorText, live, useApp } from '../store'
+import { errorText, live, set, useApp } from '../store'
 import { AgentPermissions, attempt, useLoad } from './contents'
 import { LevelPicker } from './supervision'
 
@@ -122,6 +122,7 @@ export function Settings() {
       <button onClick={resetPanels}>{t`Recolocar los paneles`}</button>
       <h3>{t`Aplicaciones autorizadas`}</h3>
       <Programs />
+      <button onClick={() => set({ setup: true })}>{t`Repetir la primera configuración`}</button>
       <button onClick={() => openPanel('acerca')}>{t`Acerca de JARVIS`}</button>
     </div>
   )

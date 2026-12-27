@@ -106,7 +106,8 @@ async function syncMic(): Promise<void> {
   const { voice, mode } = get().settings
   vad.reset()
   set({ hearing: false })
-  if (!voice.micEnabled || mode === 'privacidad') {
+  // Before the first screen has said why, nobody is asked for a microphone.
+  if (!voice.micEnabled || mode === 'privacidad' || get().setup) {
     mic.stop()
     awaitCommand(false)
     live.level = 0
@@ -182,6 +183,12 @@ async function understand(audio: Float32Array, interrupted: boolean, question: n
   if (!/[\p{L}\p{N}]/u.test(order)) return
   awaitCommand(false)
   await submit(order)
+}
+
+export async function endSetup(): Promise<void> {
+  await call('setup:done')
+  set({ setup: false })
+  await syncMic()
 }
 
 function chime(): void {
@@ -436,6 +443,7 @@ export async function start(): Promise<void> {
     }
     await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language)
     set({ infra: { state: 'online', detail: '' }, speech: await call('speech:status') })
+    if (first) set({ setup: await call('setup:pending') })
     applySettings(await call('settings:get'), true)
     if (first) restorePanels()
     if (first) await call('app:opened')

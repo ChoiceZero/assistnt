@@ -59,6 +59,8 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
   } catch {
     log('Los ajustes guardados estaban dañados; se usan los de fábrica.')
   }
+  // Whoever comes from a version without the first screen has already set it up.
+  if (!store.get('setup')) store.set('setup', store.get('settings') ? 'done' : 'pending')
   /** The computer's language, for whoever has not chosen one. */
   let system = 'es-ES'
   function save(next: Settings): Settings {
@@ -223,6 +225,8 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
       setLanguage(settings.ui.language, system)
     },
     'app:opened': () => routines.opened(),
+    'setup:pending': () => store.get('setup') === 'pending',
+    'setup:done': () => store.set('setup', 'done'),
     'ui:result': (id, ok, value) => {
       const w = waiting.get(int(id))
       if (!w) return

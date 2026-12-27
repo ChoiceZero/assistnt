@@ -8,6 +8,7 @@ import { coreState, live, set, useApp } from '../store'
 import { accent, useLight } from '../theme'
 import { CONTENT } from './contents'
 import { Panel } from './Panel'
+import { Setup } from './setup'
 
 const STATE_TEXT: Record<CoreState, string> = texts({
   idle: 'En espera', listening: 'Escuchando', processing: 'Transcribiendo', thinking: 'Pensando',
@@ -184,6 +185,7 @@ export function App() {
   const order = useApp((s) => s.order)
   const menu = useApp((s) => s.menu)
   const confirm = useApp((s) => s.confirm)
+  const setup = useApp((s) => s.setup && s.infra.state === 'online')
   const cameraOn = useApp((s) => s.camera === 'ACTIVE')
   return (
     <div className={`app mode-${mode} state-${state}`} style={{ '--accent': accent(ui, light).join(' '), '--dim': ui.brightness, '--glass': ui.opacity, '--motion': ui.motion, '--scale': ui.scale } as CSSProperties}>
@@ -214,6 +216,7 @@ export function App() {
         {ui.clock ? <Clock /> : <span />}
       </footer>
       {confirm && <Confirm key={confirm.id} question={confirm.question} />}
+      {setup && <Setup />}
       <Cursor />
     </div>
   )

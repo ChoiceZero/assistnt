@@ -1,7 +1,23 @@
 import { join } from 'node:path'
 import { check, finish, launch, profile, shots, step, talk, until } from './app.mjs'
 
-const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'])
+const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'], true)
+await step('primera configuración: no toca el micrófono antes de explicarlo', async () => {
+  const p = page.locator('.setup')
+  await p.waitFor()
+  check((await page.locator('.indicator', { hasText: 'Micrófono' }).innerText()).includes('Apagado'), 'ya escucha')
+  await page.screenshot({ path: join(shots, 'primera-vez.png') })
+  await p.getByLabel('Idioma').selectOption('ca')
+  await p.getByLabel("Com vols que et digui").fill('Prova')
+  await p.getByRole('button').last().click()
+  await p.waitFor({ state: 'detached' })
+  await until(async () => (await page.locator('.indicator', { hasText: 'Micròfon' }).innerText()).includes('Actiu'), 'no enciende el micrófono')
+  const s = await core.call('settings:get')
+  check([s.userName, s.voice.language, s.search.language].join() === 'Prova,ca,ca', JSON.stringify(s.voice))
+  check(!(await core.call('setup:pending')), 'volverá a salir')
+  await page.click('[data-panel=ayuda] .close')
+  await core.call('settings:patch', { ui: { language: 'es' }, voice: { language: 'es' } })
+})
 await core.call('settings:patch', { voice: { wakeEnabled: false }, mode: 'silencioso' })
 const { ask } = talk(() => page)
 
@@ -24,11 +40,11 @@ await step('tema claro y color propio', async () => {
   await page.waitForSelector('html.light', { state: 'attached' })
   await page.click('.rail button:has-text("Ajustes")')
   await page.click('.rail button:has-text("Seguridad")')
-  await page.waitForTimeout(4500) // an error on screen has its own colour
+  await page.waitForSelector('.app:not(.state-error)') // it has its own colour
   await page.screenshot({ path: join(shots, 'claro.png') })
   await page.locator('[data-panel=configuracion] input[type=color]').fill('#cc2288')
   await until(async () => (await at()).endsWith('204 34 136'), at)
-  await page.waitForTimeout(2500) // the hologram changes slowly
+  await page.waitForTimeout(1500) // the hologram changes slowly
   await page.screenshot({ path: join(shots, 'claro-propio.png') })
   await core.call('settings:patch', { ui: { look: 'oscuro', theme: 'electrico' } })
   await until(async () => (await at()) === dark, at)

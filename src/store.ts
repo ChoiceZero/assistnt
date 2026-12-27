@@ -39,6 +39,8 @@ export interface State {
   /** Back to front; the last one is active. */
   order: PanelId[]
   menu: boolean
+  /** The first screen, with the first choices. */
+  setup: boolean
   confirm: { id: number; question: string } | null
   pull: { model: string; status: string; percent: number } | null
   memoryVersion: number
@@ -80,7 +82,7 @@ function remembered(): Settings {
 let state: State = {
   language: language(), settings: remembered(), host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
   thinking: false, speaking: false, executing: 0, failed: false, heard: '', camera: 'DISABLED', cameraError: '', hands: false,
-  handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, confirm: null, pull: null, memoryVersion: 0, routinesVersion: 0,
+  handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, setup: false, confirm: null, pull: null, memoryVersion: 0, routinesVersion: 0,
 }
 const listeners = new Set<() => void>()
 export const get = () => state

@@ -889,5 +889,13 @@
   "Dónde están mis datos": "On són les meves dades",
   "Los recuerdos, las rutinas y los ajustes están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows. Desinstalar JARVIS no los borra.": "Els records, les rutines i els ajustos són en un volum de Docker anomenat `jarvis_data`, al teu ordinador. Les claus, a l'Administrador de credencials del Windows. Desinstal·lar JARVIS no els esborra.",
   "Parar JARVIS del todo": "Aturar JARVIS del tot",
-  "Al cerrar la ventana, los contenedores siguen en marcha para que la próxima vez abra antes. Puedes pararlos en Docker Desktop: el grupo se llama `jarvis`.": "En tancar la finestra, els contenidors continuen en marxa perquè la propera vegada obri abans. Els pots aturar al Docker Desktop: el grup es diu `jarvis`."
+  "Al cerrar la ventana, los contenedores siguen en marcha para que la próxima vez abra antes. Puedes pararlos en Docker Desktop: el grupo se llama `jarvis`.": "En tancar la finestra, els contenidors continuen en marxa perquè la propera vegada obri abans. Els pots aturar al Docker Desktop: el grup es diu `jarvis`.",
+  "Vamos a prepararlo": "Preparem-ho",
+  "Usar el micrófono": "Fes servir el micròfon",
+  "Windows puede pedirte permiso al terminar. Lo que oye se convierte en texto en tu ordenador, y lo que no va dirigido a «Jarvis» se olvida.": "El Windows et pot demanar permís en acabar. El que sent es converteix en text al teu ordinador, i el que no va adreçat a «Jarvis» s'oblida.",
+  "Descargar ahora el modelo de IA ({0}, 1,9 GB)": "Baixa ara el model d'IA ({0}, 1,9 GB)",
+  "El motor de IA todavía no responde. Podrás elegirlo en el panel Inteligencia artificial.": "El motor d'IA encara no respon. El podràs triar al tauler Intel·ligència artificial.",
+  "Omitir": "Omet",
+  "Empezar": "Comença",
+  "Repetir la primera configuración": "Repeteix la primera configuració"
 }
