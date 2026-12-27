@@ -1,0 +1,49 @@
+import type { PanelId, PanelLayout } from '../shared/types'
+import { call, get, PANEL_DEFAULTS, set } from './store'
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+const valid = (l: PanelLayout) => [l.x, l.y, l.w, l.h].every(Number.isFinite)
+
+let timer = 0
+/** Positions are saved shortly after the last change, not on every step of a drag. */
+function update(id: PanelId, change: Partial<PanelLayout>): void {
+  const panels = { ...get().panels, [id]: { ...get().panels[id], ...change } }
+  set({ panels })
+  clearTimeout(timer)
+  timer = window.setTimeout(() => void call('settings:patch', { ui: { panels } }), 400)
+}
+
+export function restorePanels(): void {
+  const saved = get().settings.ui.panels
+  const panels = { ...PANEL_DEFAULTS }
+  for (const id of Object.keys(panels) as PanelId[]) if (saved[id] && valid(saved[id])) panels[id] = { ...panels[id], ...saved[id] }
+  set({ panels, order: (Object.keys(panels) as PanelId[]).filter((id) => panels[id].open).reverse() })
+}
+export function resetPanels(): void {
+  for (const id of Object.keys(PANEL_DEFAULTS) as PanelId[]) update(id, PANEL_DEFAULTS[id])
+  restoreOrder()
+}
+const restoreOrder = () => set({ order: get().order.filter((id) => get().panels[id].open) })
+
+export const activePanel = (): PanelId | undefined => get().order.at(-1)
+
+export function focusPanel(id: PanelId): void {
+  if (activePanel() !== id) set({ order: [...get().order.filter((p) => p !== id), id] })
+}
+export function openPanel(id: PanelId): void {
+  update(id, { open: true })
+  focusPanel(id)
+  set({ menu: false })
+}
+export function closePanel(id: PanelId): void {
+  update(id, { open: false })
+  set({ order: get().order.filter((p) => p !== id) })
+}
+export function movePanel(id: PanelId, dx: number, dy: number): void {
+  const p = get().panels[id]
+  update(id, { x: clamp(p.x + dx, 0.04, 0.96), y: clamp(p.y + dy, 0.08, 0.92) })
+}
+export function resizePanel(id: PanelId, w: number, h: number): void {
+  const scale = get().settings.ui.scale
+  update(id, { w: clamp(w, 280, (innerWidth * 0.95) / scale), h: clamp(h, 200, (innerHeight * 0.86) / scale) })
+}

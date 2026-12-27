@@ -1,0 +1,175 @@
+import Anthropic from '@anthropic-ai/sdk'
+
+export interface ToolSpec { name: string; description: string; schema: { type: 'object'; properties: Record<string, unknown>; required: string[]; additionalProperties: false } }
+export interface ToolCall { id: string; name: string; args: unknown }
+export type Msg =
+  | { role: 'user'; content: string }
+  /** `raw` keeps Claude's own blocks: its thinking must be sent back untouched inside a tool loop. */
+  | { role: 'assistant'; content: string; calls?: ToolCall[]; raw?: Anthropic.Beta.BetaContentBlock[] }
+  | { role: 'tool'; id: string; name: string; content: string; failed: boolean }
+
+export interface Brain { kind: 'ollama' | 'openai' | 'anthropic'; baseUrl: string; model: string; key?: string; local: boolean }
+export interface ChatRequest { system: string; messages: Msg[]; tools: ToolSpec[]; temperature: number; contextTokens: number; signal?: AbortSignal }
+export interface ChatResult { content: string; calls: ToolCall[]; raw?: Anthropic.Beta.BetaContentBlock[] }
+
+export class ProviderError extends Error {}
+
+async function http(url: string, init: RequestInit, key?: string): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) } })
+  } catch (e) {
+    if ((e as Error).name === 'AbortError' || (e as Error).name === 'TimeoutError') throw e
+    throw new ProviderError(`No hay conexión con ${new URL(url).host}.`)
+  }
+  if (res.ok) return res
+  const body = await res.text()
+  let detail = body
+  try {
+    const json = JSON.parse(body)
+    detail = json.error?.message ?? json.error ?? body
+  } catch { /* plain text error */ }
+  if (res.status === 401 || res.status === 403) throw new ProviderError(`La clave no es válida o no tiene permiso (${res.status}).`)
+  if (res.status === 429) throw new ProviderError('El proveedor ha limitado las peticiones. Espera un momento.')
+  throw new ProviderError(`Error ${res.status}: ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 300)}`)
+}
+
+const post = (url: string, body: unknown, key?: string, signal?: AbortSignal) =>
+  http(url, { method: 'POST', body: JSON.stringify(body), signal }, key)
+
+/** Local reasoning models print their thoughts inline. */
+const withoutThoughts = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()
+
+const asFunctions = (tools: ToolSpec[]) =>
+  tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) } : {}
+
+async function ollama(b: Brain, r: ChatRequest): Promise<ChatResult> {
+  const messages = r.messages.map((m) => {
+    if (m.role === 'tool') return { role: 'tool', tool_name: m.name, content: m.content }
+    if (m.role === 'assistant') return { role: 'assistant', content: m.content, ...(m.calls?.length ? { tool_calls: m.calls.map((c) => ({ function: { name: c.name, arguments: c.args } })) } : {}) }
+    return m
+  })
+  const res = await post(`${b.baseUrl}/api/chat`, {
+    model: b.model,
+    stream: false,
+    keep_alive: '10m',
+    messages: [{ role: 'system', content: r.system }, ...messages],
+    options: { temperature: r.temperature, num_ctx: r.contextTokens },
+    ...asFunctions(r.tools),
+  }, b.key, r.signal)
+  const { message } = (await res.json()) as { message: { content?: string; tool_calls?: { function: { name: string; arguments: unknown } }[] } }
+  return {
+    content: withoutThoughts(message.content ?? ''),
+    calls: (message.tool_calls ?? []).map((c, i) => ({ id: `call_${i}`, name: c.function.name, args: c.function.arguments })),
+  }
+}
+
+async function openai(b: Brain, r: ChatRequest): Promise<ChatResult> {
+  const messages = r.messages.map((m) => {
+    if (m.role === 'tool') return { role: 'tool', tool_call_id: m.id, content: m.content }
+    if (m.role === 'assistant') return { role: 'assistant', content: m.content, ...(m.calls?.length ? { tool_calls: m.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } : {}) }
+    return m
+  })
+  const res = await post(`${b.baseUrl}/chat/completions`, {
+    model: b.model,
+    messages: [{ role: 'system', content: r.system }, ...messages],
+    // Hosted reasoning models reject a temperature, so only local servers get one.
+    ...(b.local ? { temperature: r.temperature } : {}),
+    ...asFunctions(r.tools),
+  }, b.key, r.signal)
+  const json = (await res.json()) as { choices?: { message: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] }
+  const message = json.choices?.[0]?.message
+  if (!message) throw new ProviderError('El proveedor ha devuelto una respuesta vacía.')
+  return {
+    content: withoutThoughts(message.content ?? ''),
+    calls: (message.tool_calls ?? []).map((c) => {
+      let args: unknown
+      try {
+        args = JSON.parse(c.function.arguments || '{}')
+      } catch {
+        args = null // rejected by validation, which tells the model
+      }
+      return { id: c.id, name: c.function.name, args }
+    }),
+  }
+}
+
+const claude = (b: Brain) => new Anthropic({ baseURL: b.baseUrl, ...(b.key ? { apiKey: b.key } : {}) })
+
+async function anthropic(b: Brain, r: ChatRequest): Promise<ChatResult> {
+  const messages: Anthropic.Beta.BetaMessageParam[] = []
+  for (const m of r.messages) {
+    if (m.role === 'user') messages.push({ role: 'user', content: m.content })
+    else if (m.role === 'assistant') messages.push({ role: 'assistant', content: m.raw ?? m.content })
+    else {
+      const block: Anthropic.Beta.BetaToolResultBlockParam = { type: 'tool_result', tool_use_id: m.id, content: m.content, is_error: m.failed }
+      const last = messages.at(-1)
+      // All results of one turn travel in a single user message.
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(block)
+      else messages.push({ role: 'user', content: [block] })
+    }
+  }
+  const effort = /^claude-(fable|opus|sonnet|haiku)-5/.test(b.model)
+  const fallback = /^claude-(fable-5|opus-5|sonnet-5-[56])/.test(b.model)
+  let res: Anthropic.Beta.BetaMessage
+  try {
+    res = await claude(b).beta.messages.create({
+      model: b.model,
+      max_tokens: 16000,
+      system: r.system,
+      messages,
+      ...(r.tools.length ? { tools: r.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })) } : {}),
+      ...(effort ? { output_config: { effort: 'low' as const } } : {}),
+      ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+    }, { signal: r.signal })
+  } catch (e) {
+    if (e instanceof Anthropic.APIUserAbortError) throw new DOMException('Cancelado', 'AbortError')
+    if (e instanceof Anthropic.AuthenticationError) throw new ProviderError('La clave de Anthropic no es válida.')
+    if (e instanceof Anthropic.NotFoundError) throw new ProviderError(`El modelo ${b.model} no existe.`)
+    if (e instanceof Anthropic.RateLimitError) throw new ProviderError('Anthropic ha limitado las peticiones. Espera un momento.')
+    if (e instanceof Anthropic.APIConnectionError) throw new ProviderError('No hay conexión con Anthropic.')
+    if (e instanceof Anthropic.APIError) throw new ProviderError(`Error de Anthropic: ${e.message.slice(0, 300)}`)
+    throw e
+  }
+  if (res.stop_reason === 'refusal') return { content: 'No puedo ayudar con esa petición.', calls: [] }
+  return {
+    content: res.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n').trim(),
+    calls: res.stop_reason === 'tool_use' ? res.content.flatMap((c) => (c.type === 'tool_use' ? [{ id: c.id, name: c.name, args: c.input }] : [])) : [],
+    raw: res.content,
+  }
+}
+
+export const chat = (b: Brain, r: ChatRequest): Promise<ChatResult> => ({ ollama, openai, anthropic })[b.kind](b, r)
+
+export async function listModels(b: Brain): Promise<string[]> {
+  const signal = AbortSignal.timeout(5000)
+  if (b.kind === 'anthropic') {
+    try {
+      return (await claude(b).models.list({ limit: 100 }, { signal, maxRetries: 0 })).data.map((m) => m.id)
+    } catch (e) {
+      throw new ProviderError(e instanceof Anthropic.AuthenticationError ? 'La clave de Anthropic no es válida.' : 'No hay conexión con Anthropic o falta la clave.')
+    }
+  }
+  const res = await http(b.kind === 'ollama' ? `${b.baseUrl}/api/tags` : `${b.baseUrl}/models`, { signal }, b.key)
+  const json = (await res.json()) as { models?: { name: string }[]; data?: { id: string }[] }
+  return (json.models?.map((m) => m.name) ?? json.data?.map((m) => m.id) ?? []).sort()
+}
+
+/** Downloads an Ollama model, reporting progress line by line. */
+export async function pullModel(baseUrl: string, model: string, progress: (status: string, percent: number) => void): Promise<void> {
+  const res = await post(`${baseUrl}/api/pull`, { model })
+  let buffer = ''
+  const line = (text: string) => {
+    if (!text.trim()) return
+    const p = JSON.parse(text) as { status?: string; error?: string; total?: number; completed?: number }
+    if (p.error) throw new ProviderError(p.error)
+    progress(p.status ?? '', p.total ? Math.round(((p.completed ?? 0) / p.total) * 100) : 0)
+  }
+  for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) {
+    buffer += chunk
+    const lines = buffer.split('\n')
+    buffer = lines.pop()!
+    lines.forEach(line)
+  }
+  line(buffer)
+}

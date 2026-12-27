@@ -1,0 +1,54 @@
+name: Windows
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            resources/speech
+            resources/public/hand_landmarker.task
+          key: engines-${{ runner.os }}-${{ hashFiles('scripts/setup.mjs') }}
+      - run: npm ci
+      - run: npm run setup
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist
+      # Accents in the path on purpose: the speech engines mishandle them unless the app works around it.
+      - name: Install
+        run: |
+          $setup = Get-Item dist/JARVIS-Setup-*.exe
+          Start-Process -Wait $setup.FullName -ArgumentList '/S', '/D=C:\Prueba José\JARVIS'
+          if (-not (Test-Path 'C:\Prueba José\JARVIS\JARVIS.exe')) { throw 'JARVIS.exe is missing' }
+      - name: Drive the installed application
+        run: node tests/e2e/run.mjs desk voice hands
+        env:
+          JARVIS_EXE: C:\Prueba José\JARVIS\JARVIS.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: capturas
+          path: out/e2e/*.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador
+          path: dist/JARVIS-Setup-*.exe

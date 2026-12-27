@@ -1,0 +1,127 @@
+import { distance, fold } from './text'
+import { MODES, PANELS } from './types'
+
+/** Orders understood without any AI, so the camera, panels and desktop work with Ollama stopped. */
+export type Command =
+  | { tool: string; args: Record<string, string> }
+  /** Something is missing: ask, then prepend `prefix` to the answer. */
+  | { ask: string; prefix: string }
+
+export const APP_ALIASES: Record<string, string> = {
+  calculadora: 'calculadora',
+  'explorador de archivos': 'explorador', explorador: 'explorador',
+  ajustes: 'ajustes', configuracion: 'ajustes', 'configuracion de windows': 'ajustes', 'ajustes de windows': 'ajustes',
+  navegador: 'navegador', 'navegador web': 'navegador', internet: 'navegador',
+  'bloc de notas': 'bloc de notas', notas: 'bloc de notas',
+  paint: 'paint', 'administrador de tareas': 'administrador de tareas', recortes: 'recortes',
+}
+export const FOLDER_ALIASES: Record<string, string> = {
+  descargas: 'descargas', documentos: 'documentos', escritorio: 'escritorio', imagenes: 'imagenes', fotos: 'imagenes',
+  musica: 'musica', videos: 'videos', inicio: 'inicio', 'carpeta personal': 'inicio',
+}
+export const AGENT_ALIASES: Record<string, string> = {
+  claude: 'claude', 'claude code': 'claude', codex: 'codex', opencode: 'opencode', 'open code': 'opencode', gemini: 'gemini',
+  copilot: 'copilot', aider: 'aider', grok: 'grok', hermes: 'hermes',
+  openclaw: 'openclaw', 'open claw': 'openclaw', moltbot: 'openclaw', 'molt bot': 'openclaw', clawdbot: 'openclaw',
+}
+const longestFirst = (o: object) => Object.keys(o).sort((a, b) => b.length - a.length).join('|')
+const panels = Object.fromEntries(Object.entries(PANELS).map(([id, label]) => [fold(label), id]))
+const panelOf = (name: string) => (name in PANELS ? name : panels[name])
+
+type Rule = [RegExp, (m: string[]) => Command | null]
+const cmd = (tool: string, args: Record<string, string> = {}): Command => ({ tool, args })
+const on = '(?:activa|enciende|abre|inicia|conecta)'
+const off = '(?:desactiva|apaga|cierra|deten|desconecta)'
+
+/** Patterns run on folded text; captured groups come from the original, accents included. */
+const rules: Rule[] = [
+  [new RegExp(`^${on} (?:la )?(?:camara|webcam)$`), () => cmd('camera_on')],
+  [new RegExp(`^${off} (?:la )?(?:camara|webcam)$`), () => cmd('camera_off')],
+  [new RegExp(`^${on} (?:el )?(?:reconocimiento de (?:manos|gestos)|los gestos)$`), () => cmd('hands_on')],
+  [new RegExp(`^${off} (?:el )?(?:reconocimiento de (?:manos|gestos)|los gestos)$`), () => cmd('hands_off')],
+  [/^(?:cual es el )?estado de la camara$/, () => cmd('camera_status')],
+  [/^que (?:ves|estas viendo)$/, () => cmd('describe_view')],
+
+  [new RegExp(`^(?:pon(?:te)?|activa|cambia|entra|pasa)? ?(?:al?|en|el)? ?modo (${Object.keys(MODES).join('|')})$`), (m) => cmd('set_mode', { mode: fold(m[1]) })],
+
+  [/^(?:abre|muestra|ensena)(?:me)? (?:el )?panel (?:de )?(?:la )?(.+)$/, (m) => (panelOf(fold(m[1])) ? cmd('open_panel', { panel: panelOf(fold(m[1])) }) : null)],
+  [/^cierra (?:el )?panel(?: (?:de )?(?:la )?(.+))?$/, (m) => cmd('close_panel', m[1] && panelOf(fold(m[1])) ? { panel: panelOf(fold(m[1])) } : {})],
+
+  [/^(?:como esta|estado de|informacion de|informacion sobre) (?:mi |el |la )?(?:ordenador|sistema|pc|equipo)$/, () => cmd('system_info')],
+  [/^que (?:tiempo|temperatura) hace (?:dentro de|en) (?:mi |el )?(?:ordenador|pc|equipo)$/, () => cmd('system_info')],
+  [/^(?:que hora es|que (?:dia|fecha) es(?: hoy)?|dime la hora)$/, () => cmd('datetime')],
+
+  [/^abre (?:la |mi )?carpeta (?:de |llamada )?(.+)$/, (m) => cmd('open_folder', { name: m[1] })],
+  [/^abre (?:el |mi )?(?:archivo|fichero|documento) (?:llamado )?(.+)$/, (m) => cmd('open_file', { name: m[1] })],
+  [new RegExp(`^abre (?:el |la |los |las |mis? )?(${longestFirst(FOLDER_ALIASES)})$`), (m) => cmd('open_folder', { name: FOLDER_ALIASES[fold(m[1])] })],
+  [new RegExp(`^abre (?:el |la |los |las )?(${longestFirst(APP_ALIASES)})$`), (m) => cmd('open_app', { name: APP_ALIASES[fold(m[1])] })],
+
+  [/^crea (?:una |la )?(?:nueva )?carpeta$/, () => ({ ask: '¿Qué nombre le pongo a la carpeta?', prefix: 'crea una carpeta llamada ' })],
+  [/^crea (?:una |la )?(?:nueva )?carpeta (?:llamada |que se llame |con (?:el )?nombre )?(.+?)(?: en (?:el |la |los |las |mis? )?(escritorio|documentos|descargas|imagenes|musica|videos))?$/,
+    (m) => cmd('create_folder', m[2] ? { name: m[1], parent: fold(m[2]) } : { name: m[1] })],
+  [/^busca (?:un |el )?(?:archivo|fichero|documento)$/, () => ({ ask: '¿Cómo se llama el archivo?', prefix: 'busca un archivo llamado ' })],
+  [/^busca(?:me)? (?:un |el |los )?(?:archivos?|ficheros?|documentos?) (?:llamados? |que se llamen? |con (?:el )?nombre |de )?(.+)$/, (m) => cmd('search_files', { query: m[1] })],
+
+  [/^(?:lista|muestra|que) (?:las )?ventanas(?: (?:hay )?abiertas)?$/, () => cmd('window', { action: 'list' })],
+  [/^minimiza (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'minimize', title: m[1] } : { action: 'minimize' })],
+  [/^maximiza (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'maximize', title: m[1] } : { action: 'maximize' })],
+  [/^cierra (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'close', title: m[1] } : { action: 'close' })],
+  [/^cambia de ventana$/, () => cmd('window', { action: 'switch' })],
+  [/^cambia a (?:la ventana (?:de |del )?)?(.+)$/, (m) => cmd('window', { action: 'switch', title: m[1] })],
+
+  [/^llamame (.+)$/, (m) => cmd('set_name', { name: m[1] })],
+  [/^(?:anade|apunta|crea|agrega) (?:una |la )?tarea:? (?:de )?(.+)$/, (m) => cmd('task_add', { text: m[1] })],
+  [/^(?:que tareas tengo|(?:mis |lista de )?tareas pendientes|lista (?:mis )?tareas)(?: pendientes)?$/, () => cmd('task_list')],
+  [/^(?:completa|termina|marca) (?:la )?tarea (?:de )?(.+)$/, (m) => cmd('task_done', { text: m[1] })],
+  [/^(?:recuerda|guarda|memoriza) que (.+)$/, (m) => cmd('remember', { text: m[1], category: 'personal' })],
+  [/^(?:olvida|borra de tu memoria) (?:que |lo de )?(.+)$/, (m) => cmd('forget', { query: m[1] })],
+  [/^que (?:recuerdas|sabes)(?: (?:de|sobre) (.+))?$/, (m) => cmd('recall', m[1] && !/^mi$/i.test(m[1]) ? { query: m[1] } : {})],
+
+  [new RegExp(`^(?:pregunta|pide|di|encarga)(?:le)? a (${longestFirst(AGENT_ALIASES)})(?: que| si|:|,)? (.+)$`),
+    (m) => cmd('delegate_to_agent', { agent: AGENT_ALIASES[fold(m[1])], task: m[2] })],
+  [new RegExp(`^(?:cual es el )?estado de (${longestFirst(AGENT_ALIASES)})$`), (m) => cmd('agent_info', { agent: AGENT_ALIASES[fold(m[1])], what: 'estado' })],
+]
+
+export function parseCommand(input: string, customApps: string[] = []): Command | null {
+  const text = input
+    .normalize('NFC')
+    .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
+    .replace(/^(?:por favor|oye|vale|puedes|quiero que)[, ]+/i, '')
+    .replace(/[, ]+por favor$/i, '')
+  const folded = fold(text)
+  const app = /^abre (?:el |la |los |las )?(.+)$/.exec(folded)?.[1]
+  const custom = app && customApps.find((name) => fold(name) === app)
+  if (custom) return cmd('open_app', { name: custom })
+  for (const [pattern, build] of rules) {
+    const m = new RegExp(pattern.source, 'd').exec(folded)
+    if (!m) continue
+    const groups = m.indices!.map((range) => (range ? text.slice(range[0], range[1]).trim() : ''))
+    const command = build(groups)
+    if (command) return command
+  }
+  return null
+}
+
+const SPOKEN = [
+  'activa camara', 'activa la camara', 'desactiva camara', 'desactiva la camara', 'estado de la camara',
+  'activa el reconocimiento de manos', 'desactiva el reconocimiento de manos',
+  'abre la calculadora', 'abre ajustes', 'abre el explorador de archivos', 'abre el navegador', 'abre el bloc de notas',
+  'que tiempo hace dentro de mi ordenador', 'como esta mi ordenador',
+  'minimiza la ventana', 'maximiza la ventana', 'cambia de ventana', 'cierra el panel', ...Object.keys(MODES).map((m) => `modo ${m}`),
+  ...Object.values(PANELS).map((label) => `abre el panel de ${fold(label)}`),
+]
+
+/**
+ * Whisper sometimes splits or bends a word: "mi ni misa la ventana". When what was heard sounds almost like one
+ * fixed order and clearly unlike any order with another meaning, returns that order; otherwise the text as is.
+ */
+export function repair(heard: string): string {
+  if (parseCommand(heard)) return heard
+  const bare = (t: string) => fold(t).replace(/[^a-z]/g, '').replace(/v/g, 'b')
+  const text = bare(heard)
+  const ranked = SPOKEN.map((order) => ({ order, off: distance(text, bare(order)) })).sort((a, b) => a.off - b.off)
+  const [best] = ranked
+  const meaning = JSON.stringify(parseCommand(best.order))
+  const rival = ranked.find((r) => JSON.stringify(parseCommand(r.order)) !== meaning)!
+  return best.off <= best.order.length * 0.2 && rival.off - best.off >= 2 ? best.order : heard
+}

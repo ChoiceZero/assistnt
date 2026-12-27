@@ -1,0 +1,68 @@
+import { Component, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { PANELS, type PanelId } from '../../shared/types'
+import { activePanel, closePanel, focusPanel, movePanel, resizePanel } from '../panels'
+import { call, get, useApp } from '../store'
+
+/** A broken panel shows its own error instead of taking the whole assistant down. */
+class Guard extends Component<{ children: ReactNode }, { error?: Error }> {
+  state: { error?: Error } = {}
+  static getDerivedStateFromError = (error: Error) => ({ error })
+  componentDidCatch(error: Error) {
+    void call('log:error', `Panel: ${error.stack}`.slice(0, 4000))
+  }
+  render() {
+    if (!this.state.error) return this.props.children
+    return <div className="stack"><p className="bad">Este panel ha fallado. El detalle está en el registro.</p><button onClick={() => this.setState({ error: undefined })}>Volver a cargarlo</button></div>
+  }
+}
+
+/** A floating window. Mouse, keyboard and hands all end up in the same functions of panels.ts. */
+export function Panel({ id, children }: { id: PanelId; children: ReactNode }) {
+  const layout = useApp((s) => s.panels[id])
+  const active = useApp(() => activePanel() === id)
+  const z = useApp((s) => s.order.indexOf(id))
+  const from = useRef<{ x: number; y: number } | null>(null)
+
+  const drag = (step: (dx: number, dy: number) => void) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      if ((e.target as Element).closest('.close')) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      from.current = { x: e.clientX, y: e.clientY }
+    },
+    onPointerMove: (e: PointerEvent) => {
+      if (!from.current) return
+      step(e.clientX - from.current.x, e.clientY - from.current.y)
+      from.current = { x: e.clientX, y: e.clientY }
+    },
+    onPointerUp: () => (from.current = null),
+    onPointerCancel: () => (from.current = null),
+  })
+  const resize = (dw: number, dh: number) => {
+    const { w, h } = get().panels[id]
+    const { scale } = get().settings.ui
+    resizePanel(id, w + dw / scale, h + dh / scale)
+  }
+  const arrows = (step: (x: number, y: number) => void) => (e: KeyboardEvent) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+    if (!d || e.target !== e.currentTarget) return
+    e.preventDefault()
+    step(d[0], d[1])
+  }
+
+  return (
+    <section
+      data-panel={id} className={`panel ${active ? 'active' : ''}`} aria-label={PANELS[id]} onPointerDown={() => focusPanel(id)}
+      style={{ left: `${layout.x * 100}%`, top: `${layout.y * 100}%`, width: layout.w, height: layout.h, zIndex: z + 1, '--turn': `${(0.5 - layout.x) * 14}deg` } as CSSProperties}
+    >
+      <header tabIndex={0} aria-label={`Mover ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => movePanel(id, x * 0.02, y * 0.02))}
+        {...drag((dx, dy) => movePanel(id, dx / innerWidth, dy / innerHeight))}>
+        <h2>{PANELS[id]}</h2>
+        <button className="close" onClick={() => closePanel(id)} aria-label={`Cerrar ${PANELS[id]}`}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+      <div className="content"><Guard>{children}</Guard></div>
+      <span className="grip" role="separator" tabIndex={0} aria-label={`Cambiar el tamaño de ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => resize(x * 20, y * 20))} {...drag((dx, dy) => resize(dx * 2, dy * 2))} />
+    </section>
+  )
+}

@@ -1,0 +1,364 @@
+import { afterWake, isEcho } from '../shared/wake'
+import { repair } from '../shared/commands'
+import { fold } from '../shared/text'
+import { GESTURES, MODES, PANELS, type DeepPartial, type MainEvent, type Mode, type PanelId, type Settings, type UiCommand } from '../shared/types'
+import { applyGesture, toScreen } from './gestures/controller'
+import { GestureEngine } from './gestures/engine'
+import { activePanel, closePanel, openPanel, restorePanels } from './panels'
+import { call, errorText, get, live, set, type Message } from './store'
+import { CameraManager } from './vision/camera'
+import { HandTrackingService } from './vision/hands'
+import { LandmarkProcessor, type RawHand } from './vision/landmarks'
+import { Mic } from './voice/mic'
+import { Player } from './voice/player'
+import { toWav, Vad } from './voice/vad'
+
+const mic = new Mic()
+const vad = new Vad(get().settings.voice)
+export const player = new Player((text) => call('speech:synthesize', text))
+export const camera = new CameraManager((state, error) => {
+  set({ camera: state, cameraError: error })
+  if (state === 'ERROR' || state === 'DISABLED') stopHands()
+})
+export const tracker = new HandTrackingService()
+const landmarks = new LandmarkProcessor(get().settings.gestures)
+const engine = new GestureEngine(get().settings.gestures)
+
+const report = (where: string, e: unknown) => void call('log:error', `${where}: ${(e as Error)?.stack ?? e}`.slice(0, 4000)).catch(() => {})
+window.addEventListener('error', (e) => report('Error', e.error ?? e.message))
+window.addEventListener('unhandledrejection', (e) => report('Promesa', e.reason))
+
+let failTimer = 0
+export function fail(text: string): void {
+  set({ failed: true })
+  add({ from: 'jarvis', text, status: 'error' })
+  clearTimeout(failTimer)
+  failTimer = window.setTimeout(() => set({ failed: false }), 4000)
+}
+
+let messageId = 0
+function add(m: Omit<Message, 'id'>): number {
+  set({ messages: [...get().messages, { id: ++messageId, ...m }].slice(-200) })
+  return messageId
+}
+
+// --- Settings -----------------------------------------------------------------------------------
+
+export const patch = (p: DeepPartial<Settings>) => call('settings:patch', p).catch((e) => fail(errorText(e)))
+export const setMode = (mode: Mode) => patch({ mode }).then(() => applyMode(mode)).catch((e) => fail(errorText(e)))
+
+export async function refreshAi(): Promise<void> {
+  set({ ai: await call('ai:status') })
+}
+
+const sameAudio = (a: Settings, b: Settings) => a.voice.micEnabled === b.voice.micEnabled && a.voice.micId === b.voice.micId && (a.mode === 'privacidad') === (b.mode === 'privacidad')
+
+function applySettings(next: Settings, first = false): void {
+  const old = get().settings
+  set({ settings: next })
+  vad.options = next.voice
+  player.volume = next.voice.volume
+  landmarks.options = next.gestures
+  engine.config = next.gestures
+  if (first || !sameAudio(old, next)) void syncMic()
+  if (next.mode === 'silencioso') player.stop()
+  if (first || JSON.stringify(old.ai) !== JSON.stringify(next.ai)) void refreshAi()
+  if (old.gestures.confidence !== next.gestures.confidence && tracker.running) void startHands().catch((e) => fail(errorText(e)))
+}
+
+// --- Voice --------------------------------------------------------------------------------------
+
+let awaitTimer = 0
+function awaitCommand(on: boolean): void {
+  clearTimeout(awaitTimer)
+  set({ awaiting: on })
+  // The clock only runs in silence: a long phrase is not cut off.
+  if (on) awaitTimer = window.setTimeout(() => (get().hearing || get().transcribing ? awaitCommand(true) : awaitCommand(false)), get().settings.voice.awaitMs)
+}
+
+async function syncMic(): Promise<void> {
+  const { voice, mode } = get().settings
+  vad.reset()
+  set({ hearing: false })
+  if (!voice.micEnabled || mode === 'privacidad') {
+    mic.stop()
+    awaitCommand(false)
+    live.level = 0
+    return set({ mic: 'off', micError: '' })
+  }
+  try {
+    const started = await mic.start(voice.micId, onFrame, () => {
+      mic.stop()
+      set({ mic: 'error', micError: 'El micrófono se ha desconectado.', hearing: false })
+    })
+    if (started) set({ mic: 'on', micError: '' })
+  } catch (e) {
+    mic.stop()
+    const { name, message } = e as Error
+    set({ mic: 'error', micError: name === 'NotAllowedError' ? 'Windows no permite usar el micrófono. Revisa Configuración > Privacidad > Micrófono.' : name === 'NotFoundError' ? 'No hay ningún micrófono conectado.' : message })
+  }
+}
+
+let paused = false
+function onFrame(frame: Float32Array): void {
+  const s = get()
+  const event = vad.push(frame, s.speaking)
+  live.level = Math.max(0, Math.min(1, (vad.level + 60) / 45))
+  if (!event) return
+  if (event.type === 'start') {
+    // Go quiet at once; if it turns out to be noise or our own echo, carry on from the same point.
+    if (s.speaking) {
+      paused = true
+      player.pause()
+    }
+    return set({ hearing: true })
+  }
+  set({ hearing: false })
+  const interrupted = paused
+  paused = false
+  // Without the wake word enabled, nothing is even transcribed unless the user pressed the button.
+  if (!interrupted && !s.settings.voice.wakeEnabled && !s.awaiting && !s.confirm) return
+  void understand(event.audio, interrupted)
+}
+
+async function understand(audio: Float32Array, interrupted: boolean): Promise<void> {
+  set({ transcribing: true })
+  let text = ''
+  try {
+    text = await call('speech:transcribe', toWav(audio))
+  } catch (e) {
+    fail(errorText(e))
+  } finally {
+    set({ transcribing: false })
+  }
+  const s = get()
+  if (s.mic !== 'on') return
+  const command = afterWake(text, s.settings.voice.wakeWord)
+  if (interrupted) {
+    if (!/[\p{L}]{2}/u.test(text) || (command === null && isEcho(text, player.spoken))) return player.resume()
+    player.stop()
+  }
+  if (s.confirm) {
+    const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|no|cancela|dejalo)\b/.exec(fold(command ?? text))?.[1]
+    if (answer) return answerConfirm(!/^(no|cancela|dejalo)$/.test(answer))
+  }
+  if (!interrupted && !s.awaiting && command === null) return // not for us: forgotten
+  set({ heard: text })
+  if (command === '') {
+    chime()
+    return awaitCommand(true)
+  }
+  const order = repair(command ?? text)
+  if (!/[\p{L}\p{N}]/u.test(order)) return
+  awaitCommand(false)
+  await submit(order)
+}
+
+function chime(): void {
+  if (get().settings.mode !== 'silencioso') player.chime()
+}
+
+/** The microphone button: speak without the wake word. */
+export async function listen(): Promise<void> {
+  if (get().settings.mode === 'privacidad') return fail('El modo privacidad tiene el micrófono apagado.')
+  player.stop()
+  if (!get().settings.voice.micEnabled) await patch({ voice: { micEnabled: true } })
+  if (get().mic === 'error') await syncMic()
+  awaitCommand(!get().awaiting)
+}
+
+export function stopTalking(): void {
+  player.stop()
+  void call('assistant:cancel')
+}
+
+let turn = 0
+export async function submit(text: string): Promise<void> {
+  const clean = text.trim()
+  if (!clean) return
+  const mine = ++turn
+  player.stop()
+  add({ from: 'user', text: clean })
+  if (/^(para|parate|silencio|callate|basta|detente)[.!]?$/.test(fold(clean))) return stopTalking()
+  try {
+    const reply = await call('assistant:send', clean)
+    if (mine !== turn || !reply.text) return
+    if (reply.error) fail(reply.text)
+    else add({ from: 'jarvis', text: reply.text })
+    await say(reply.speech ?? reply.text)
+    if (reply.expectReply && mine === turn && get().mic === 'on') awaitCommand(true)
+  } catch (e) {
+    fail(errorText(e))
+  }
+}
+
+async function say(text: string): Promise<void> {
+  if (get().settings.mode !== 'silencioso' && get().speech?.tts) await player.speak(text)
+}
+
+// --- Camera and hands -----------------------------------------------------------------------------
+
+function onHands(raw: RawHand[], now: number): void {
+  const { settings: s, handCount } = get()
+  live.aspect = camera.video.videoWidth / Math.max(1, camera.video.videoHeight)
+  live.hands = landmarks.process(raw, live.aspect, now)
+  const events = engine.update(live.hands, now)
+  if (live.hands.length !== handCount || engine.current !== get().gesture) set({ handCount: live.hands.length, gesture: engine.current })
+  if (s.mode === 'vision') return // recognise only, do not control
+  const lead = live.hands[0]
+  if (lead) live.cursor = { x: toScreen(lead.tip.x), y: toScreen(lead.tip.y), seen: now, pinched: engine.current === 'PINCH' }
+  events.forEach(applyGesture)
+}
+
+function stopHands(): void {
+  tracker.stop()
+  landmarks.reset()
+  engine.reset().forEach(applyGesture)
+  live.hands = []
+  live.cursor = { ...live.cursor, seen: 0, pinched: false }
+  set({ hands: false, handCount: 0, gesture: null })
+}
+
+async function startHands(): Promise<void> {
+  const { gestures, camera: c } = get().settings
+  stopHands()
+  await tracker.start(camera.video, { confidence: gestures.confidence, fps: c.fps }, onHands, (m) => {
+    stopHands()
+    fail(`El reconocimiento de manos se ha detenido: ${m}`)
+  })
+  set({ hands: true })
+}
+
+export async function cameraOn(): Promise<string> {
+  const s = get().settings
+  if (s.mode === 'privacidad') throw new Error('El modo privacidad está activo. Cambia de modo para usar la cámara.')
+  if (get().camera === 'ACTIVE') return 'La cámara ya está activada.'
+  await camera.start(s.camera)
+  openPanel('camara')
+  if (!s.gestures.enabled) return 'Cámara activada. El reconocimiento de manos está desactivado.'
+  try {
+    await startHands()
+    return 'Cámara activada. Reconocimiento de manos operativo.'
+  } catch (e) {
+    report('MediaPipe', e)
+    return `Cámara activada, pero el reconocimiento de manos no ha arrancado: ${errorText(e)}`
+  }
+}
+
+export function cameraOff(): string {
+  if (get().camera === 'DISABLED') return 'La cámara ya estaba desactivada.'
+  stopHands()
+  camera.stop()
+  return 'Cámara desactivada.'
+}
+
+export async function handsOn(): Promise<string> {
+  if (get().camera !== 'ACTIVE') throw new Error('La cámara está apagada. Di primero «activa cámara».')
+  await patch({ gestures: { enabled: true } })
+  if (!tracker.running) await startHands()
+  return 'Reconocimiento de manos operativo.'
+}
+export async function handsOff(): Promise<string> {
+  await patch({ gestures: { enabled: false } })
+  stopHands()
+  return 'Reconocimiento de manos desactivado.'
+}
+
+const CAMERA_TEXT = { DISABLED: 'La cámara está apagada.', REQUESTING_PERMISSION: 'La cámara está pidiendo permiso.', INITIALIZING: 'La cámara se está iniciando.', ACTIVE: 'La cámara está activa.', STOPPING: 'La cámara se está apagando.', ERROR: 'La cámara ha fallado.' }
+function describe(): string {
+  const s = get()
+  if (s.camera !== 'ACTIVE') return 'La cámara está apagada, así que no veo nada.'
+  if (!s.hands) return 'La cámara está activa, pero el reconocimiento de manos no. No puedo decir qué hay en la imagen.'
+  if (!live.hands.length) return 'No detecto ninguna mano. Solo reconozco manos, no objetos ni personas.'
+  const hands = live.hands.map((h) => `la mano ${h.side === 'left' ? 'izquierda' : 'derecha'}, con un ${Math.round(h.score * 100)} por ciento de confianza`)
+  return `Detecto ${hands.join(' y ')}.${s.gesture ? ` Gesto: ${GESTURES[s.gesture].toLowerCase()}.` : ''}`
+}
+
+async function applyMode(mode: Mode): Promise<string> {
+  if (mode === 'privacidad') {
+    cameraOff()
+    return 'Modo privacidad. Cámara y micrófono apagados.'
+  }
+  if (mode === 'vision' || mode === 'holografico') return `Modo ${MODES[mode].toLowerCase()}. ${get().camera === 'ACTIVE' ? 'La cámara ya estaba activa.' : await cameraOn()}`
+  return `Modo ${MODES[mode].toLowerCase()}.`
+}
+
+// --- Requests from the main process ---------------------------------------------------------------
+
+export function answerConfirm(yes: boolean): void {
+  const c = get().confirm
+  if (!c) return
+  set({ confirm: null })
+  void call('ui:result', c.id, true, yes ? 'yes' : 'no')
+}
+
+const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | Promise<string>> = {
+  camera_on: cameraOn,
+  camera_off: cameraOff,
+  camera_status: () => `${CAMERA_TEXT[get().camera]}${get().hands ? ' Reconocimiento de manos operativo.' : ''}${get().cameraError ? ` ${get().cameraError}` : ''}`,
+  hands_on: handsOn,
+  hands_off: handsOff,
+  describe_view: describe,
+  open_panel: (id) => (openPanel(id as PanelId), `Panel ${PANELS[id as PanelId]} abierto.`),
+  close_panel: (arg) => {
+    const id = (arg || activePanel()) as PanelId | undefined
+    if (!id || !get().panels[id].open) throw new Error('No hay ningún panel abierto que cerrar.')
+    closePanel(id)
+    return `Panel ${PANELS[id]} cerrado.`
+  },
+  apply_mode: (mode) => applyMode(mode as Mode),
+}
+
+const actions = new Map<number, number>()
+function onEvent(e: MainEvent): void {
+  switch (e.type) {
+    case 'settings':
+      return applySettings(e.settings)
+    case 'thinking':
+      return set({ thinking: e.on })
+    case 'memory':
+      return set({ memoryVersion: get().memoryVersion + 1 })
+    case 'pull':
+      if (e.error) fail(`No se ha podido descargar ${e.model}: ${e.error}`)
+      if (e.done) void refreshAi()
+      return set({ pull: e.done ? null : e })
+    case 'tool': {
+      if (e.status === 'running') {
+        actions.set(e.id, add({ from: 'action', text: e.say, status: 'running' }))
+        return set({ executing: get().executing + 1 })
+      }
+      const id = actions.get(e.id)
+      actions.delete(e.id)
+      return set({ executing: Math.max(0, get().executing - 1), messages: get().messages.map((m) => (m.id === id ? { ...m, status: e.status as 'ok' | 'error' } : m)) })
+    }
+    case 'command': {
+      if (e.name === 'confirm') {
+        if (get().confirm) answerConfirm(false)
+        set({ confirm: { id: e.id, question: e.arg } })
+        // No answer means no. Shorter than the main process waits.
+        setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), 55_000)
+        void say(e.arg.length > 300 ? `${e.arg.slice(0, 200)}... El texto completo está en pantalla. ¿Lo autorizas?` : e.arg)
+        return
+      }
+      const run = commands[e.name]
+      void (async () => run(e.arg))().then(
+        (value) => call('ui:result', e.id, true, value),
+        (error) => call('ui:result', e.id, false, errorText(error)),
+      )
+    }
+  }
+}
+
+let booted = false
+export async function boot(): Promise<void> {
+  if (booted) return
+  booted = true
+  window.jarvis.onEvent(onEvent)
+  player.onChange = (speaking) => set({ speaking })
+  player.onError = (e) => fail(`No puedo hablar: ${errorText(e)}`)
+  set({ speech: await call('speech:status') })
+  applySettings(await call('settings:get'), true)
+  restorePanels()
+  // Notice Ollama starting or stopping without the user asking.
+  setInterval(() => document.visibilityState === 'visible' && !get().thinking && void refreshAi().catch(() => {}), 15_000)
+}

@@ -1,0 +1,336 @@
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { isLocal, PROVIDERS, type ProviderId } from '../../shared/providers'
+import { CATEGORIES, GESTURES, type Api, type Category, type Channel, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
+import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi, tracker } from '../jarvis'
+import { call, errorText, live, set, useApp } from '../store'
+import { Settings } from './Settings'
+
+export const attempt = (work: Promise<unknown>) => void work.catch((e) => fail(errorText(e)))
+
+/** Loads a channel now, when `version` changes and, optionally, every few seconds. */
+export function useCall<C extends Channel>(channel: C, args: Parameters<Api[C]>, version: unknown = 0, every = 0): [ReturnType<Api[C]> | null, () => void] {
+  const [data, setData] = useState<ReturnType<Api[C]> | null>(null)
+  const key = JSON.stringify(args)
+  const load = useCallback(() => attempt(call(channel, ...(JSON.parse(key) as Parameters<Api[C]>)).then(setData)), [channel, key])
+  useEffect(() => {
+    load()
+    if (!every) return
+    const timer = setInterval(load, every)
+    return () => clearInterval(timer)
+  }, [load, version, every])
+  return [data, load]
+}
+
+const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
+  <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+)
+const Meter = ({ label, value, text }: { label: string; value: number; text: string }) => (
+  <div className="meter"><span>{label}</span><b>{text}</b><progress max={1} value={value} aria-label={label} /></div>
+)
+
+function Conversation() {
+  const messages = useApp((s) => s.messages)
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [messages])
+  if (!messages.length) return <p className="empty">Prueba con «abre la calculadora», «activa cámara», «recuerda que el dentista es el martes» o pregunta lo que quieras.</p>
+  return (
+    <>
+      <div className="chat" role="log">
+        {messages.map((m) => <p key={m.id} className={`${m.from} ${m.status ?? ''}`}>{m.text}{m.from === 'action' && <span className="sr">{m.status === 'ok' ? ' hecho' : m.status === 'error' ? ' ha fallado' : ' en curso'}</span>}</p>)}
+        <div ref={end} />
+      </div>
+      <button className="quiet" onClick={() => attempt(call('assistant:clear').then(() => set({ messages: [], heard: '' })))}>Empezar de nuevo</button>
+    </>
+  )
+}
+
+function Brain() {
+  const ai = useApp((s) => s.ai)
+  const settings = useApp((s) => s.settings.ai)
+  const pull = useApp((s) => s.pull)
+  const [wanted, setWanted] = useState('')
+  const [key, setKey] = useState('')
+  const id = settings.provider
+  const p = PROVIDERS[id]
+  const url = settings.baseUrl[id] || p.baseUrl
+  const [draft, setDraft] = useState(url)
+  useEffect(() => setDraft(url), [url])
+  const model = settings.model[id] || p.model || ''
+  const local = isLocal(url)
+  const groups: [string, ProviderId[]][] = [
+    ['En este ordenador', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
+    ['Agentes', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => PROVIDERS[k].agent)],
+    ['Servicios externos', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => !isLocal(PROVIDERS[k].baseUrl))],
+  ]
+  const download = wanted.trim() || model
+  return (
+    <div className="stack">
+      <label>Motor
+        <select value={id} onChange={(e) => void patch({ ai: { provider: e.target.value as ProviderId } })}>
+          {groups.map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((k) => <option key={k} value={k}>{PROVIDERS[k].label}</option>)}</optgroup>)}
+        </select>
+      </label>
+      {!local && <p className="warning">Con este motor, lo que digas, los recuerdos relacionados y los resultados de las herramientas salen de tu ordenador hacia {p.label}. Puede tener coste.</p>}
+      {p.agent && <p className="note">{p.label} usa sus propias herramientas y permisos. Las órdenes directas de JARVIS siguen funcionando.</p>}
+      <p className={ai?.modelReady ? 'good' : 'bad'} role="status">{ai ? ai.detail : 'Comprobando...'}</p>
+      {id === 'ollama' && ai && !ai.online && ai.installed && <button onClick={() => attempt(call('ai:start').then(() => new Promise((r) => setTimeout(r, 2500))).then(refreshAi))}>Iniciar Ollama</button>}
+      <p className="note">{p.help}</p>
+
+      <label>Modelo
+        {ai?.models.length
+          ? <select value={model} onChange={(e) => void patch({ ai: { model: { [id]: e.target.value } } })}>
+              {!ai.models.includes(model) && <option value={model}>{model || 'Elige uno'}</option>}
+              {ai.models.map((m) => <option key={m}>{m}</option>)}
+            </select>
+          : <input defaultValue={model} key={id + model} onBlur={(e) => e.target.value !== model && void patch({ ai: { model: { [id]: e.target.value.trim() } } })} />}
+      </label>
+      {id === 'ollama' && ai?.online && (
+        <div className="row">
+          <label className="grow">Descargar otro<input value={wanted} onChange={(e) => setWanted(e.target.value)} placeholder={model} /></label>
+          <button disabled={!!pull} onClick={() => (set({ pull: { model: download, status: '', percent: 0 } }), void call('ai:pull', download).catch((e) => (set({ pull: null }), fail(errorText(e)))))}>Descargar</button>
+        </div>
+      )}
+      {pull && <Meter label={`${pull.model}: ${pull.status || 'conectando'}`} value={pull.percent / 100} text={`${pull.percent} %`} />}
+
+      <form className="row" onSubmit={(e) => (e.preventDefault(), void patch({ ai: { baseUrl: { [id]: draft.trim() === p.baseUrl ? '' : draft.trim() } } }))}>
+        <label className="grow">Dirección<input value={draft} onChange={(e) => setDraft(e.target.value)} type="url" /></label>
+        <button disabled={draft === url}>Guardar</button>
+      </form>
+      {id !== 'ollama' && (
+        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(call('ai:secret', id, key).then(() => setKey('')).then(refreshAi)))}>
+          <label className="grow">Clave {ai?.hasKey ? '(guardada y cifrada)' : p.needsKey ? '(necesaria)' : '(opcional)'}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
+          <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? 'Guardar' : 'Borrar'}</button>
+        </form>
+      )}
+      <button className="quiet" onClick={() => attempt(refreshAi())}>Comprobar conexión</button>
+    </div>
+  )
+}
+
+function MemoryRow({ m }: { m: Memory }) {
+  const [text, setText] = useState(m.text)
+  useEffect(() => setText(m.text), [m.text])
+  const save = (done = m.done) => attempt(call('memory:update', m.id, text, done))
+  return (
+    <li className={m.done ? 'done' : ''}>
+      {m.category === 'tarea' && <input type="checkbox" checked={m.done} onChange={(e) => save(e.target.checked)} aria-label={`Completar: ${m.text}`} />}
+      <input value={text} onChange={(e) => setText(e.target.value)} onBlur={() => (text.trim() ? text !== m.text && save() : setText(m.text))} aria-label={CATEGORIES[m.category]} maxLength={1000} />
+      <button className="quiet" onClick={() => attempt(call('memory:remove', m.id))}>Olvidar</button>
+    </li>
+  )
+}
+function MemoryPanel() {
+  const version = useApp((s) => s.memoryVersion)
+  const [query, setQuery] = useState('')
+  const [text, setText] = useState('')
+  const [category, setCategory] = useState<Category>('personal')
+  const [memories] = useCall('memory:list', [query], version)
+  const [sure, setSure] = useState(false)
+  return (
+    <div className="stack">
+      <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(call('memory:save', category, text).then(() => setText(''))))}>
+        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Algo que deba recordar" aria-label="Nuevo recuerdo" maxLength={1000} />
+        <select value={category} onChange={(e) => setCategory(e.target.value as Category)} aria-label="Categoría">{Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <button disabled={!text.trim()}>Guardar</button>
+      </form>
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar en la memoria" aria-label="Buscar en la memoria" maxLength={200} />
+      {memories?.length === 0 && <p className="empty">{query ? 'Nada coincide con la búsqueda.' : 'Todavía no guardo nada. Las conversaciones no se graban: solo recuerdo lo que me pidas.'}</p>}
+      {(Object.keys(CATEGORIES) as Category[]).map((c) => {
+        const list = memories?.filter((m) => m.category === c) ?? []
+        return list.length > 0 && <section key={c}><h3>{CATEGORIES[c]}</h3><ul className="memories">{list.map((m) => <MemoryRow key={m.id} m={m} />)}</ul></section>
+      })}
+      {!!memories?.length && !query && (sure
+        ? <div className="row"><span className="grow">¿Borrar todos los recuerdos? No se puede deshacer.</span><button onClick={() => setSure(false)}>No</button><button className="danger" onClick={() => (setSure(false), attempt(call('memory:clear')))}>Borrar todo</button></div>
+        : <button className="quiet" onClick={() => setSure(true)}>Borrar toda la memoria</button>)}
+    </div>
+  )
+}
+
+const gb = (n: number) => `${(n / 1024 ** 3).toFixed(n > 1024 ** 4 / 10 ? 0 : 1)} GB`
+function SystemMeters({ info }: { info: SystemInfo | null }) {
+  if (!info) return <p className="empty">Midiendo...</p>
+  return (
+    <>
+      <Meter label="Procesador" value={info.cpuLoad / 100} text={`${info.cpuLoad} %`} />
+      <Meter label="Memoria" value={1 - info.memFree / info.memTotal} text={`${gb(info.memTotal - info.memFree)} de ${gb(info.memTotal)}`} />
+      <Meter label="Disco" value={1 - info.diskFree / info.diskTotal} text={`${gb(info.diskFree)} libres`} />
+    </>
+  )
+}
+function System() {
+  const [info] = useCall('system:info', [], 0, 3000)
+  return (
+    <div className="stack">
+      <SystemMeters info={info} />
+      {info && <Facts rows={[['Sistema', info.os], ['Equipo', info.host], ['Procesador', `${info.cpu}, ${info.cores} hilos`], ['Gráfica', info.gpu], ['Encendido', `${Math.floor(info.uptime / 3600)} h ${Math.floor((info.uptime % 3600) / 60)} min`]]} />}
+    </div>
+  )
+}
+
+function CameraPanel() {
+  const state = useApp((s) => s.camera)
+  const error = useApp((s) => s.cameraError)
+  const hands = useApp((s) => s.hands)
+  const holder = useRef<HTMLDivElement>(null)
+  const overlay = useRef<HTMLCanvasElement>(null)
+  const [stats, setStats] = useState(tracker.stats)
+  useEffect(() => {
+    holder.current?.prepend(camera.video)
+    return () => camera.video.remove()
+  }, [])
+  useEffect(() => {
+    if (state !== 'ACTIVE') return
+    let frame = 0
+    let then = 0
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw)
+      const canvas = overlay.current!
+      canvas.width = camera.video.videoWidth
+      canvas.height = camera.video.videoHeight
+      const g = canvas.getContext('2d')!
+      g.fillStyle = '#8fe9ff'
+      for (const h of live.hands) for (const p of h.points) g.fillRect((p.x / live.aspect) * canvas.width - 3, p.y * canvas.height - 3, 6, 6)
+      if (now - then > 500) {
+        then = now
+        setStats({ ...tracker.stats })
+      }
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [state])
+  const active = state === 'ACTIVE'
+  return (
+    <div className="stack">
+      <div ref={holder} className={`video ${active ? '' : 'off'}`}><canvas ref={overlay} />{!active && <p>{error || (state === 'DISABLED' ? 'La cámara está apagada' : 'Preparando la cámara...')}</p>}</div>
+      <div className="row">
+        <button onClick={() => (active ? cameraOff() : attempt(cameraOn()))} disabled={!active && state !== 'DISABLED' && state !== 'ERROR'}>{active ? 'Apagar cámara' : 'Activar cámara'}</button>
+        <button disabled={!active} onClick={() => attempt(hands ? handsOff() : handsOn())}>{hands ? 'Desactivar manos' : 'Activar manos'}</button>
+      </div>
+      {hands && <Facts rows={[['Análisis', `${stats.fps.toFixed(0)} por segundo`], ['Latencia', `${stats.ms.toFixed(0)} ms (${stats.delegate})`], ['Fotogramas descartados', stats.dropped]]} />}
+      <p className="note">La imagen se analiza en tu ordenador. No se guarda ni se envía.</p>
+    </div>
+  )
+}
+
+const USE: Record<Gesture, string> = {
+  OPEN_PALM: 'Abre el menú de paneles', CLOSED_FIST: 'Cierra el menú o el panel activo', PINCH: 'Pulsa; si la mantienes, arrastra',
+  HORIZONTAL_MOVE: 'Con la palma abierta, desplaza el panel', VERTICAL_MOVE: 'Con la palma abierta, desplaza el panel',
+  TWO_HANDS_SPREAD: 'Amplía el panel activo', TWO_HANDS_CONTRACT: 'Reduce el panel activo',
+}
+function Gestures() {
+  const current = useApp((s) => s.gesture)
+  const hands = useApp((s) => s.hands)
+  const active = useApp((s) => s.settings.gestures.active)
+  const [message, setMessage] = useState('')
+  const calibrate = async () => {
+    // Midway between this person's closed pinch and relaxed hand.
+    const sample = async (seconds: number) => {
+      const seen: number[] = []
+      for (let i = 0; i < seconds * 10; i++) {
+        await new Promise((r) => setTimeout(r, 100))
+        const h = live.hands[0]
+        if (h) seen.push(Math.hypot(h.points[4].x - h.points[8].x, h.points[4].y - h.points[8].y, h.points[4].z - h.points[8].z) / h.size)
+      }
+      if (seen.length < 8) throw new Error('No he visto bien la mano. Acércala a la cámara y repite.')
+      return seen.sort((a, b) => a - b)[Math.floor(seen.length / 2)]
+    }
+    setMessage('Junta el pulgar y el índice y mantén la pinza...')
+    const closed = await sample(3)
+    setMessage('Ahora abre la mano, relajada...')
+    const open = await sample(3)
+    if (open - closed < 0.25) throw new Error('La pinza y la mano abierta se parecen demasiado. Repite exagerando el gesto.')
+    await patch({ gestures: { pinchOn: closed + (open - closed) * 0.25 } })
+    setMessage('Calibrado para tu mano.')
+  }
+  return (
+    <div className="stack">
+      {!hands && <p className="empty">Activa la cámara para usar gestos.</p>}
+      <ul className="gestures">
+        {(Object.keys(GESTURES) as Gesture[]).map((g) => (
+          <li key={g} className={current === g ? 'now' : ''}>
+            <label><input type="checkbox" checked={active[g]} onChange={(e) => void patch({ gestures: { active: { [g]: e.target.checked } } })} /><span><b>{GESTURES[g]}</b>{USE[g]}</span></label>
+          </li>
+        ))}
+      </ul>
+      <button disabled={!hands} onClick={() => void calibrate().catch((e) => setMessage(errorText(e)))}>Calibrar la pinza</button>
+      <p className="note" role="status">{message || 'La sensibilidad y los tiempos están en Configuración.'}</p>
+    </div>
+  )
+}
+
+function Tools() {
+  const executing = useApp((s) => s.executing)
+  const [tools] = useCall('tools:list', [])
+  const [actions, reload] = useCall('actions:list', [], executing)
+  return (
+    <div className="stack">
+      <h3>Últimas acciones</h3>
+      {actions?.length === 0 && <p className="empty">Aún no he ejecutado ninguna acción.</p>}
+      <ul className="log">{actions?.slice(0, 20).map((a) => <li key={a.id} className={a.ok ? 'ok' : 'error'}><time>{new Date(a.at).toLocaleTimeString('es-ES')}</time> <b>{a.tool}</b> {a.result.split('\n')[0]}</li>)}</ul>
+      {!!actions?.length && <button className="quiet" onClick={() => attempt(call('actions:clear').then(reload))}>Borrar el historial de acciones</button>}
+      <h3>Lo que puedo hacer</h3>
+      <ul className="tools">{tools?.map((t) => <li key={t.name}>{t.description}{t.confirms && <em>pide permiso</em>}</li>)}</ul>
+    </div>
+  )
+}
+
+function AgentsPanel() {
+  const [agents, reload] = useCall('agents:list', [])
+  const config = useApp((s) => s.settings.agents)
+  const [chosen, choose] = useState('')
+  const [task, setTask] = useState('')
+  const [output, setOutput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const installed = agents?.filter((a) => a.installed) ?? []
+  const agent = installed.find((a) => a.id === chosen) ?? installed[0]
+  const run = (work: Promise<string>) => {
+    setBusy(true)
+    setOutput('')
+    work.then(setOutput, (e) => setOutput(errorText(e))).finally(() => setBusy(false))
+  }
+  return (
+    <div className="stack">
+      {agents && !installed.length && <p className="empty">No encuentro ningún agente instalado. Instala uno de la lista e inicia sesión en él desde una terminal.</p>}
+      {agent && (
+        <form className="stack" onSubmit={(e) => (e.preventDefault(), run(call('agents:run', agent.id, task)))}>
+          <label>Agente<select value={agent.id} onChange={(e) => choose(e.target.value)}>{installed.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
+          <label>Tarea<textarea rows={4} value={task} onChange={(e) => setTask(e.target.value)} maxLength={8000} /></label>
+          <div className="row">
+            <button disabled={busy || !task.trim()}>Encargar</button>
+            {busy && <button type="button" onClick={() => attempt(call('agents:cancel'))}>Cancelar</button>}
+            {agent.info.map((what) => <button type="button" key={what} disabled={busy} onClick={() => run(call('agents:info', agent.id, what))}>{what[0].toUpperCase() + what.slice(1)}</button>)}
+          </div>
+        </form>
+      )}
+      {(busy || output) && <pre className="output" role="status">{busy ? 'Trabajando...' : output}</pre>}
+      <h3>Permisos</h3>
+      <label className="check"><input type="checkbox" checked={config.allowEdits} onChange={(e) => void patch({ agents: { allowEdits: e.target.checked } })} />Permitir que modifiquen archivos en su carpeta de trabajo</label>
+      {agent?.ownPermissions && <p className="warning">{agent.label} ignora este ajuste: aplica los permisos de su propia configuración.</p>}
+      <div className="row"><span className="grow path">{config.workspace || 'Carpeta JARVIS de tu usuario'}</span><button onClick={() => attempt(call('agents:workspace'))}>Cambiar carpeta</button></div>
+      <h3>Compatibles</h3>
+      <ul className="tools">{agents?.map((a) => <li key={a.id}>{a.label}<em>{a.installed ? 'instalado' : a.url.replace('https://', '')}</em></li>)}</ul>
+      <button className="quiet" onClick={reload}>Buscar de nuevo</button>
+    </div>
+  )
+}
+
+function Status() {
+  const s = useApp((s) => s)
+  const [info] = useCall('system:info', [], 0, 5000)
+  return (
+    <div className="stack">
+      <SystemMeters info={info} />
+      <Facts rows={[
+        ['Inteligencia', s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : 'Comprobando...'],
+        ['Oído', s.mic === 'error' ? s.micError : !s.speech?.stt ? 'Falta Whisper' : s.mic === 'on' ? 'Escuchando la palabra de activación' : 'Micrófono apagado'],
+        ['Voz', !s.speech?.tts ? 'Falta Piper' : s.settings.mode === 'silencioso' ? 'En silencio' : 'Lista'],
+        ['Cámara', s.cameraError || (s.camera === 'ACTIVE' ? 'Activa' : 'Apagada')],
+      ]} />
+    </div>
+  )
+}
+
+export const CONTENT: Record<PanelId, ComponentType> = {
+  conversacion: Conversation, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
+  herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
+}

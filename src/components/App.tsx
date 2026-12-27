@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { MODES, PANELS, type CoreState, type Mode, type PanelId } from '../../shared/types'
+import { Hologram } from '../holograms/Hologram'
+import { answerConfirm, listen, setMode, stopTalking, submit } from '../jarvis'
+import { closePanel, openPanel } from '../panels'
+import { coreState, live, set, useApp } from '../store'
+import { CONTENT } from './contents'
+import { Panel } from './Panel'
+
+const STATE_TEXT: Record<CoreState, string> = {
+  idle: 'En espera', listening: 'Escuchando', processing: 'Transcribiendo', thinking: 'Pensando',
+  speaking: 'Hablando', executing: 'Ejecutando', error: 'Error',
+}
+const IDS = Object.keys(PANELS) as PanelId[]
+
+function Indicators() {
+  const s = useApp((s) => s)
+  const items: { id: PanelId; label: string; value: string; tone: 'on' | 'off' | 'bad' | 'live' }[] = [
+    { id: 'ia', label: 'IA', value: s.ai?.online ? (s.ai.modelReady ? s.ai.model : 'Sin modelo') : 'Sin conexión', tone: s.ai?.modelReady ? 'on' : 'bad' },
+    { id: 'configuracion', label: 'Micrófono', value: s.mic === 'on' ? (s.awaiting ? 'Te escucho' : 'Activo') : s.mic === 'error' ? 'Error' : 'Apagado', tone: s.mic === 'on' ? 'live' : s.mic === 'error' ? 'bad' : 'off' },
+    { id: 'camara', label: 'Cámara', value: s.camera === 'ACTIVE' ? 'Activa' : s.camera === 'ERROR' ? 'Error' : s.camera === 'DISABLED' ? 'Apagada' : 'Preparando', tone: s.camera === 'ACTIVE' ? 'live' : s.camera === 'ERROR' ? 'bad' : 'off' },
+    { id: 'gestos', label: 'Gestos', value: s.hands ? `${s.handCount} ${s.handCount === 1 ? 'mano' : 'manos'}` : 'Apagados', tone: s.hands ? 'on' : 'off' },
+    { id: 'memoria', label: 'Memoria', value: 'Local', tone: 'on' },
+  ]
+  return (
+    <ul className="indicators">
+      {items.map((i) => (
+        <li key={i.id}>
+          <button className={`indicator ${i.tone}`} onClick={() => openPanel(i.id)} title={`Abrir ${PANELS[i.id]}`}>
+            <span className="dot" />{i.label}<b>{i.value}</b>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function CommandBar() {
+  const [text, setText] = useState('')
+  const state = useApp(coreState)
+  const { heard, awaiting, micOff, wake } = useStatus()
+  const busy = state === 'speaking' || state === 'thinking' || state === 'executing'
+  const hint = awaiting ? 'Dime' : heard || (micOff ? 'Escribe una orden' : `Di «${wake}» o escribe una orden`)
+  return (
+    <form className="command" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
+      <button type="button" className={`mic ${awaiting ? 'active' : ''}`} onClick={() => void listen()} aria-pressed={awaiting} aria-label="Hablar sin decir la palabra de activación">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4" /></svg>
+      </button>
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={hint} aria-label="Orden" maxLength={8000} />
+      {busy ? <button type="button" onClick={stopTalking}>Detener</button> : <button disabled={!text.trim()}>Enviar</button>}
+    </form>
+  )
+}
+function useStatus() {
+  const heard = useApp((s) => s.heard)
+  const awaiting = useApp((s) => s.awaiting)
+  const micOff = useApp((s) => s.mic !== 'on' || !s.settings.voice.wakeEnabled)
+  const wake = useApp((s) => s.settings.voice.wakeWord)
+  return { heard, awaiting, micOff, wake: wake.toUpperCase() }
+}
+
+/** Opened with an open palm or from the button; every entry is a plain button, so a pinch presses it. */
+function Menu() {
+  const panels = useApp((s) => s.panels)
+  return (
+    <div className="menu" role="menu" onClick={(e) => e.target === e.currentTarget && set({ menu: false })}>
+      {IDS.map((id, i) => {
+        const a = (i / IDS.length) * Math.PI * 2 - Math.PI / 2
+        return (
+          <button key={id} role="menuitem" className={panels[id].open ? 'open' : ''} style={{ '--x': Math.cos(a), '--y': Math.sin(a) } as CSSProperties}
+            onClick={() => (panels[id].open ? closePanel(id) : openPanel(id))}>
+            {PANELS[id]}
+          </button>
+        )
+      })}
+      <button className="menu-close" onClick={() => set({ menu: false })}>Cerrar</button>
+    </div>
+  )
+}
+
+function Confirm({ question }: { question: string }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => void dialog.current?.showModal(), [])
+  return (
+    <dialog ref={dialog} className="confirm" onCancel={(e) => (e.preventDefault(), answerConfirm(false))}>
+      <h2>Necesito tu permiso</h2>
+      <p>{question}</p>
+      <div>
+        <button onClick={() => answerConfirm(false)} autoFocus>No</button>
+        <button className="danger" onClick={() => answerConfirm(true)}>Sí, adelante</button>
+      </div>
+    </dialog>
+  )
+}
+
+function Cursor() {
+  const el = useRef<HTMLDivElement>(null)
+  const asking = useApp((s) => s.confirm?.id)
+  // Re-shown so it stays above the confirmation dialog, which opens in the top layer.
+  useEffect(() => {
+    el.current?.showPopover()
+    return () => el.current?.hidePopover()
+  }, [asking])
+  useEffect(() => {
+    let frame = 0
+    const move = () => {
+      const { x, y, seen, pinched } = live.cursor
+      const node = el.current!
+      node.style.transform = `translate(${x * innerWidth}px, ${y * innerHeight}px)`
+      node.style.opacity = performance.now() - seen < 300 ? '1' : '0'
+      node.classList.toggle('pinched', pinched)
+      frame = requestAnimationFrame(move)
+    }
+    move()
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return <div ref={el} popover="manual" className="cursor" aria-hidden="true" />
+}
+
+export function App() {
+  const state = useApp(coreState)
+  const ui = useApp((s) => s.settings.ui)
+  const mode = useApp((s) => s.settings.mode)
+  const order = useApp((s) => s.order)
+  const menu = useApp((s) => s.menu)
+  const confirm = useApp((s) => s.confirm)
+  const cameraOn = useApp((s) => s.camera === 'ACTIVE')
+  return (
+    <div className={`app theme-${ui.theme} mode-${mode} state-${state}`} style={{ '--dim': ui.brightness, '--glass': ui.opacity, '--motion': ui.motion, '--scale': ui.scale } as CSSProperties}>
+      <Hologram />
+      <header>
+        <h1>J.A.R.V.I.S.</h1>
+        <Indicators />
+        <label className="mode">Modo
+          <select value={mode} onChange={(e) => void setMode(e.target.value as Mode)}>
+            {Object.entries(MODES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+      </header>
+      <p className="core-state" role="status">{STATE_TEXT[state]}</p>
+      <main className="stage">
+        {/* Fixed DOM order: moving a node while it is being dragged would drop the pointer. Depth comes from z-index. */}
+        {IDS.filter((id) => order.includes(id)).map((id) => {
+          const Content = CONTENT[id]
+          return <Panel key={id} id={id}><Content /></Panel>
+        })}
+      </main>
+      {menu && <Menu />}
+      <footer>
+        <button className="menu-button" onClick={() => set({ menu: !menu })} aria-expanded={menu}>Paneles</button>
+        <CommandBar />
+        <p className={`on-air ${cameraOn ? '' : 'hidden'}`} role="status">{cameraOn && 'Cámara encendida'}</p>
+      </footer>
+      {confirm && <Confirm key={confirm.id} question={confirm.question} />}
+      <Cursor />
+    </div>
+  )
+}

@@ -1,0 +1,7 @@
+node_modules/
+out/
+dist/
+resources/speech/
+resources/public/wasm/
+resources/public/hand_landmarker.task
+*.log
