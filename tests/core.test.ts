@@ -192,6 +192,44 @@ it('al volver a abrir la aplicación, la IA no recuerda la conversación anterio
   await c.call('settings:reset')
 })
 
+describe('línea de órdenes', () => {
+  const post = async (channel: string, args: unknown[] = [], key = token) => {
+    const res = await fetch(`http://127.0.0.1:${core.port}/call`, { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ id: 1, channel, args }) })
+    return res.ok ? res.json() as Promise<{ ok: boolean; value: any; error: string }> : res.status
+  }
+  const put = async (path: string, value: string | null) => {
+    const r = await post('options:set', [path, value]) as { ok: boolean; value: any; error: string }
+    return r.ok ? r.value.value : r.error
+  }
+
+  it('cambia los ajustes sin desconectar la ventana abierta, y solo con la clave', async () => {
+    const c = await client()
+    expect(await post('options:list', [], 'otra')).toBe(401)
+    expect(await put('userName', 'Ana María')).toBe('Ana María')
+    expect(await put('voice.rate', '1,2')).toBe('1.2')
+    expect(await put('voice.micEnabled', 'No')).toBe('false')
+    expect(await put('camera.fps', '60')).toBe('60')
+    expect(await put('ai.model', 'otro')).toBe('otro')
+    const now = await c.call('settings:get')
+    expect([now.userName, now.voice.rate, now.voice.micEnabled, now.ai.model]).toEqual(['Ana María', 1.2, false, { ollama: 'otro' }])
+    expect([await put('voice.rate', null), await put('ai.model', null)]).toEqual(['1', ''])
+    await c.call('settings:reset')
+  })
+
+  it('no acepta en silencio lo que no vale', async () => {
+    for (const [path, value] of [['voice.rate', '9'], ['voice.rate', ''], ['voice.micEnabled', 'quizá'], ['camera.fps', '31'], ['supervision.level', 'todo'], ['ui.accent', 'rojo'], ['mode', 'x']]) {
+      expect(await put(path, value)).toBe(`«${value}» no es un valor válido para ${path}.`)
+    }
+    expect(await put('__proto__', 'x')).toBe('No existe la opción «__proto__».')
+    expect(await put('voice.micId', 'x')).toContain('ventana de JARVIS')
+  })
+
+  it('cada opción acepta el valor que enseña', async () => {
+    const { value } = await post('options:list') as { value: { path: string; value: string; choices: string[][] }[] }
+    for (const o of value.filter((o) => !['voice.micId', 'camera.deviceId'].includes(o.path))) expect(await put(o.path, o.value), o.path).toBe(o.value)
+  })
+})
+
 describe('servicios', () => {
   it('busca en Internet', async () => {
     const c = await client()

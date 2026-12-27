@@ -28,6 +28,7 @@ Con los ajustes de fábrica, solo salen las búsquedas que pides y las descargas
 - Voz de ElevenLabs: recibe todo lo que JARVIS dice en voz alta.
 - Mensajes enviados por Hermes u OpenClaw: van por el canal que tengas conectado.
 - Aviso de versiones nuevas: GitHub ve la dirección IP de tu conexión, una vez al día como mucho.
+- Instalar o actualizar con `jarvis-cli`: la versión se descarga de GitHub, que ve la dirección IP de tu conexión.
 - Informar de un fallo: abre GitHub en tu navegador con la versión, el sistema y el tipo del último error. No se envía hasta que tú lo publicas, y es público.
 - Descargas: los contenedores y los modelos vienen de Docker Hub, Debian, GitHub, Hugging Face y Ollama, que ven tu dirección IP.
 

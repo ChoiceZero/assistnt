@@ -18,7 +18,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     ffi::OsStr,
     fs,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Mutex,
 };
 use tauri::{Manager, State, ipc::Channel};
@@ -287,19 +287,6 @@ async fn start_infra(app: tauri::AppHandle, lines: Channel<String>) -> Res<bool>
     }).await
 }
 
-/// The key the interface and the core recognise each other by. Made once and kept with the user's data.
-fn token(dir: &Path) -> Res {
-    let file = dir.join("core-token");
-    if let Ok(t) = fs::read_to_string(&file) && t.len() == 64 {
-        return Ok(t);
-    }
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    process::write_private(&file, &token)?;
-    Ok(token)
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -328,7 +315,7 @@ fn main() {
                 stop: process::Stop::default(),
                 chat: process::Stop::default(),
                 external: external.is_some(),
-                token: external.map_or_else(|| token(&dir), Ok)?,
+                token: external.map_or_else(|| infra::token(&dir), Ok)?,
                 dir,
             });
             // Links never open inside the application.

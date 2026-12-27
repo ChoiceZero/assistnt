@@ -1,6 +1,7 @@
 //! The containers with everything that does not need the desktop, and the link to them.
-use crate::{desktop::Res, process::{command, which}};
+use crate::{desktop::Res, process::{command, which, write_private}};
 use std::{
+    fs,
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpStream},
     path::Path,
@@ -10,21 +11,43 @@ use std::{
 
 const CORE: SocketAddr = SocketAddr::V4(std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 48765));
 
+/// The key the interface and the core recognise each other by. Made once and kept with the user's data.
+pub fn token(dir: &Path) -> Res {
+    let file = dir.join("core-token");
+    if let Ok(t) = fs::read_to_string(&file) && t.len() == 64 {
+        return Ok(t);
+    }
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    write_private(&file, &token)?;
+    Ok(token)
+}
+
+/// Asks the core something. Returns the HTTP status and the body.
+pub fn post(token: &str, path: &str, body: &str, wait: Duration) -> std::io::Result<(u16, String)> {
+    let mut s = TcpStream::connect_timeout(&CORE, Duration::from_secs(3))?;
+    s.set_read_timeout(Some(wait))?;
+    write!(s, "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
+    let mut answer = String::new();
+    s.read_to_string(&mut answer)?;
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap_or_default();
+    Ok((head.split(' ').nth(1).and_then(|code| code.parse().ok()).unwrap_or(0), body.into()))
+}
+
 /// Tells the core what this computer has. It goes from here, so the interface never handles the keys.
+#[allow(dead_code)] // jarvis-cli shares this file and has nothing to tell
 pub fn tell(token: &str, body: &str) -> Res<()> {
-    let send = || -> std::io::Result<String> {
-        let mut s = TcpStream::connect_timeout(&CORE, Duration::from_secs(3))?;
-        s.set_read_timeout(Some(Duration::from_secs(5)))?;
-        write!(s, "POST /host HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
-        let mut answer = String::new();
-        s.read_to_string(&mut answer)?;
-        Ok(answer)
-    };
-    match send() {
-        Ok(a) if a.starts_with("HTTP/1.1 204") => Ok(()),
-        Ok(a) => Err(format!("La infraestructura ha respondido: {}", a.lines().next().unwrap_or("nada"))),
+    match post(token, "/host", body, Duration::from_secs(5)) {
+        Ok((204, _)) => Ok(()),
+        Ok((code, _)) => Err(format!("La infraestructura ha respondido: {code}")),
         Err(e) => Err(format!("Sin conexión con la infraestructura: {e}")),
     }
+}
+
+#[allow(dead_code)] // only jarvis-cli asks: the application always starts it
+pub fn running() -> bool {
+    TcpStream::connect_timeout(&CORE, Duration::from_secs(3)).is_ok()
 }
 
 /// Builds the image if this version has none, and starts everything. Safe to call when it is already running.

@@ -25,6 +25,7 @@
 | Aplicación en Linux | Sí, sin ventanas ni claves | Los paquetes `.deb` y `.AppImage` se generan; el programa arranca y habla con el núcleo, sin micrófono ni cámara | Pendiente |
 | Windows y Linux en ARM | Solo el flujo que los genera | No | Pendiente |
 | Flujos de publicación y firma | Sí | Solo su sintaxis, los nombres de versión y las órdenes que ejecutan. Nunca han funcionado en GitHub | No aplica |
+| `jarvis-cli` | Sí | En Linux: ajustes y preguntas contra el núcleo real, e instalar y actualizar con el `.deb` y el `.AppImage` desde un servidor simulado. En Windows, con Wine: ajustes, buscar la versión y lanzar el instalador, pero no el instalador mismo. Sin probar: Docker con winget, arrancar los contenedores y descargar el modelo | Pendiente |
 | Contenedor del núcleo | Sí | Sí, con Podman: arranca en solo lectura, habla y busca | Pendiente |
 | Arranque de los contenedores desde la aplicación | Sí | Solo que Docker Compose acepta el archivo. Nadie lo ha ejecutado con Docker Desktop | Pendiente |
 | Instalador de Windows | Sí | Se genera (11,7 MB); nadie lo ha instalado todavía | Pendiente |
@@ -70,6 +71,7 @@ src-tauri/src/  Lo que toca el ordenador (Rust)
   phone.rs      Android con adb
   secrets.rs    Claves
   infra.rs      Arranque de los contenedores
+src-tauri/cli/  jarvis-cli, para el terminal
 core/           Lo que no necesita el ordenador (Node), dentro del contenedor
   server.ts     Conexión con la interfaz
   ai/           Motores, personalidad, bucle de herramientas, Headroom
@@ -102,13 +104,14 @@ En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa 
 - Los programas salen de una lista cerrada; los tuyos solo se añaden desde el diálogo del sistema. Nunca se ejecuta texto de un modelo en una consola.
 - Los archivos se limitan a tus carpetas personales, sin ocultas ni enlaces que salgan de ellas. No se abren ejecutables ni scripts como documentos.
 - Borrar envía a la papelera. Las acciones delicadas piden permiso, salvo que elijas «Aceptar todo» o las marques como «Nunca» en el panel Supervisión. Si no contestas a tiempo (55 segundos de fábrica), la respuesta es no.
+- `jarvis-cli` habla con el núcleo por HTTP (`POST /call`) con la misma clave que la ventana, y no la desconecta. Los ajustes de supervisión exigen un terminal y una confirmación.
 - Ninguna función ni orden de voz puede cambiar el nivel de supervisión, y una rutina no puede crear ni ejecutar otras.
 - La cámara arranca apagada y un aviso la señala mientras está encendida. El modo privacidad apaga cámara y micrófono.
 - El audio se transcribe en el equipo y no se guarda. Los registros del núcleo se ven con `docker logs jarvis-core-1`.
 - Cada clave se ata al servidor para el que se escribió.
 - El correo se abre en solo lectura. Páginas, correos y pantallas del teléfono se entregan a la IA como datos; aun así, un texto malicioso podría influir en lo que responde, y por eso las acciones delicadas piden permiso de fábrica. Con «Aceptar todo» esa protección desaparece.
 
-Límite conocido: un agente con permiso para modificar archivos actúa con tu usuario. JARVIS le da una carpeta de trabajo, pero quien impone los límites es el propio agente.
+Límite conocido: un agente con permiso para modificar archivos actúa con tu usuario, así que puede leer la clave del núcleo y simular un terminal. JARVIS le da una carpeta de trabajo, pero quien impone los límites es el propio agente.
 
 ## Cambios respecto a la especificación
 

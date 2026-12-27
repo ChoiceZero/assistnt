@@ -117,5 +117,10 @@ pub fn tail(text: &str, max: usize) -> &str {
 
 pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
     let part = path.with_extension("tmp");
-    fs::write(&part, text).and_then(|_| fs::rename(&part, path)).map_err(|e| format!("No he podido guardar {}: {e}", path.display()))
+    let mut open = fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    // On Windows the user's own folder is already closed to others.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    open.open(&part).and_then(|mut f| f.write_all(text.as_bytes())).and_then(|_| fs::rename(&part, path)).map_err(|e| format!("No he podido guardar {}: {e}", path.display()))
 }

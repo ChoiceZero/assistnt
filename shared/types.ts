@@ -225,10 +225,15 @@ export type MainEvent =
   | { type: 'pull'; model: string; status: string; percent: number; done: boolean; error?: string }
 
 /** Every request the core accepts. Audio travels as base64. */
+export interface Option { group: string; path: string; label: string; value: string; choices: [string, string][]; range: [number, number] | null }
 export interface CoreApi {
   'settings:get': () => Settings
   'settings:patch': (patch: DeepPartial<Settings>) => Settings
   'settings:reset': () => Settings
+  /** For the command line, which has no table of settings of its own. */
+  'options:list': () => Option[]
+  /** With null, back to its original value. */
+  'options:set': (path: string, value: string | null) => Option
   'assistant:send': (text: string) => Reply
   'assistant:cancel': () => void
   'assistant:clear': () => void

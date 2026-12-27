@@ -26,6 +26,22 @@ Ollama dentro de Docker usa el procesador. Si tienes una tarjeta gráfica y pref
 
 Al cerrar la ventana los contenedores siguen en marcha. Para pararlos usa Docker Desktop: el grupo se llama `jarvis`. Ahí están también tus recuerdos, en el volumen `jarvis_data`; desinstalar JARVIS no los borra.
 
+### Desde un terminal
+
+`jarvis-cli` hace lo mismo sin ventanas. Viene con la aplicación, y también suelto en [Releases](https://github.com/ChoiceZero/assistnt/releases) para instalarla con él:
+
+| Orden | Qué hace |
+|---|---|
+| `jarvis-cli install` | Comprueba si tienes Docker, descarga JARVIS y lo instala |
+| `jarvis-cli setup` | Pregunta el idioma, tu nombre, el micrófono y el modelo de IA. Arranca los contenedores si hace falta |
+| `jarvis-cli update` | Instala la última versión, si es más nueva. Cierra JARVIS si está abierto |
+| `jarvis-cli options` | Enseña todos los ajustes. `options voz` busca, y `options voice.rate` enseña uno y lo que admite |
+| `jarvis-cli options set voice.rate 1.2` | Cambia un ajuste. `options reset voice.rate` lo devuelve a su valor de fábrica |
+
+`install` y `update` admiten `--pre`, para las versiones de prueba, y `--yes`, para no preguntar. Las claves, el micrófono y la cámara concretos se eligen en la ventana.
+
+En Windows está en `%LOCALAPPDATA%\JARVIS\jarvis-cli.exe`, que no se añade al PATH; en PowerShell, `& "$env:LOCALAPPDATA\JARVIS\jarvis-cli.exe" options`. En Linux, con el `.deb`, basta con `jarvis-cli`. El archivo suelto de Linux necesita antes `chmod +x`. Con el AppImage no viene incluido: usa el suelto.
+
 ### En Linux y en ARM
 
 JARVIS está pensado para Windows. En Linux basta con Docker Engine y su complemento Compose, y tu usuario tiene que poder usar `docker`. Allí no maneja ventanas, no abre los programas de Windows de su lista y no guarda claves, así que no sirven el correo, las imágenes ni los motores de IA con clave. Ollama, los agentes ya instalados, la memoria, las rutinas y los archivos sí funcionan. El micrófono y la cámara no se han probado.
@@ -79,7 +95,7 @@ Tú decides en el panel **Supervisión** cuándo tiene que pedirte permiso. El i
 | Preguntar solo algunas cosas | El de fábrica. Pregunta antes de borrar, cerrar ventanas, olvidar, encargar trabajo a un agente, enviar mensajes o tocar el teléfono. Puedes cambiarlo función por función |
 | Aceptar todo | No pregunta nunca |
 
-Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo o una página puede borrar archivos o enviar mensajes sin que lo veas antes. El nivel solo se cambia desde el panel: ni la voz ni la IA pueden hacerlo. Lo que pulsas tú en un panel se hace sin preguntar.
+Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo o una página puede borrar archivos o enviar mensajes sin que lo veas antes. El nivel se cambia desde el panel o, confirmándolo en un terminal, con `jarvis-cli`: ni la voz ni la IA pueden hacerlo. Lo que pulsas tú en un panel se hace sin preguntar.
 
 ## Ajustes
 

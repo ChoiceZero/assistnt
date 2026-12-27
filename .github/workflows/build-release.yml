@@ -86,7 +86,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-program-${{ matrix.name }}
-          path: src-tauri/target/release/jarvis.exe
+          path: src-tauri/target/release/jarvis*.exe
           if-no-files-found: error
       - if: env.SIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
@@ -101,7 +101,7 @@ jobs:
           wait-for-completion-timeout-in-seconds: 9000
           output-artifact-directory: signed
       - if: env.SIGN == 'true'
-        run: mv -f signed/jarvis.exe src-tauri/target/release/jarvis.exe
+        run: mv -f signed/jarvis*.exe src-tauri/target/release/
       # Without the patch, which would break the signature of a program that is already signed.
       - run: npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }}
       - name: Name the files after their platform
@@ -133,11 +133,16 @@ jobs:
       - if: env.SIGN == 'true'
         shell: pwsh
         run: |
-          Move-Item -Force signed/*.exe dist/
-          foreach ($file in @(Get-Item dist/*.exe) + @(Get-Item src-tauri/target/release/jarvis.exe)) {
+          Move-Item -Force signed/JARVIS-*.exe dist/
+          foreach ($file in Get-Item dist/*.exe, src-tauri/target/release/jarvis*.exe) {
             $signature = Get-AuthenticodeSignature $file
             if ($signature.Status -ne 'Valid') { throw "$($file.Name): $($signature.StatusMessage)" }
           }
+      # On its own too: to install from a terminal, and for whoever uses the AppImage.
+      - name: Add the command line
+        run: |
+          case "$PLATFORM" in windows-*) end=.exe ;; *) end= ;; esac
+          cp "src-tauri/target/release/jarvis-cli$end" "dist/jarvis-cli-$VERSION-$PLATFORM$end"
       - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.name }}

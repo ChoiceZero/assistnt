@@ -12,6 +12,7 @@ import { listModels, pullModel, type Brain } from './ai/providers'
 import { exportData, readBackup } from './data'
 import { Store } from './memory/store'
 import { reachHost } from './net'
+import { listOptions, setOption } from './options'
 import { Routines } from './routines'
 import { catalog } from './tools/catalog'
 import { newestMail } from './tools/outside'
@@ -147,6 +148,11 @@ export async function serve({ token, db, speechDir, search, releases, port, list
     'settings:get': () => settings,
     'settings:patch': (patch) => save(merge(settings, patch)),
     'settings:reset': () => save(defaults),
+    'options:list': () => listOptions(settings, speech.status()),
+    'options:set': (path, value) => {
+      save(setOption(settings, speech.status(), text(path, 100), value === null ? null : text(value, 4000)))
+      return listOptions(settings, speech.status()).find((o) => o.path === path)!
+    },
     'assistant:send': (said) => {
       const order = text(said, 8000)
       store.countOrder()
@@ -296,12 +302,14 @@ export async function serve({ token, db, speechDir, search, releases, port, list
   }
 
   const server = createServer(async (req, res) => {
-    const end = (status: number, data = '') => res.writeHead(status, { 'content-type': 'application/json' }).end(data)
+    const end = (status: number, data = '') => res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }).end(data)
     if (req.method === 'GET' && req.url === '/health') return end(200, '{"name":"jarvis-core"}')
     // The application's native side sends the keys here, so the interface never sees them.
-    if (req.method !== 'POST' || req.url !== '/host') return end(404)
+    if (req.method !== 'POST' || (req.url !== '/host' && req.url !== '/call')) return end(404)
     if (!allowed(req.headers.authorization?.replace(/^Bearer /, ''))) return end(401)
     try {
+      // The command line: one question and its answer, without taking the place of the open window.
+      if (req.url === '/call') return await answer(await body(req), (m) => end(200, JSON.stringify(m)))
       const h = JSON.parse(await body(req)) as HostInfo
       if (!Array.isArray(h.apps) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error(t`Dato no válido`)
       host = h

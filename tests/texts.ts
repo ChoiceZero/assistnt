@@ -50,6 +50,7 @@ export function allTexts(): Set<string> {
       if (Array.isArray(f.options)) f.options.forEach(([, text]) => found.add(text))
     }
   }
+  for (const m of readFileSync('src-tauri/cli/main.rs', 'utf8').matchAll(/\bt\("([^"]+)"/g)) found.add(m[1])
   for (const file of DOCS) for (const b of blocks(readFileSync(file, 'utf8'))) if (b.kind !== 'title') found.add(b.text)
   for (const p of Object.values(PROVIDERS)) found.add(p.help)
   for (const text of [...APP.developers.map((d) => d.role), ...APPS, ...DAYS, ...NATIVE]) found.add(text)
