@@ -1,6 +1,8 @@
 import { FOLDER_ALIASES } from '../../shared/commands'
 import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PhoneScreen, type SystemInfo, type UiCommand } from '../../shared/types'
 import { AGENTS, APPS, INFO } from '../../shared/host'
+import { describe, parseWhen, type RoutineDraft } from '../../shared/routines'
+import type { Routines } from '../routines'
 import type { Store } from '../memory/store'
 import { drawImage, IMAGE_MODELS, readMail, searchWeb, type Mailbox } from './outside'
 import type { Tool } from './toolbox'
@@ -16,6 +18,7 @@ interface Deps {
   search: () => string | undefined
   mailbox: () => Mailbox | undefined
   painter: () => { provider: keyof typeof IMAGE_MODELS; baseUrl: string; key: string; model: string } | undefined
+  routines: () => Routines
   settings: () => Settings
   patch: (p: DeepPartial<Settings>) => void
   ui: (name: UiCommand, arg?: string) => Promise<string>
@@ -28,7 +31,7 @@ const NO_PHONE = 'Para manejar un teléfono Android falta adb en el ordenador. E
 const PHONE_ACTIONS = ['abrir', 'tocar', 'escribir', 'deslizar arriba', 'deslizar abajo', 'deslizar izquierda', 'deslizar derecha', 'atras', 'inicio']
 const query = (description: string) => ({ description, max: 200 })
 
-export function catalog({ store, onHost, installed, phone, search, mailbox, painter, settings, patch, ui, memoryChanged }: Deps): Tool[] {
+export function catalog({ store, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
   const ACTIONS: Record<string, string> = { list: 'Consultando las ventanas abiertas', minimize: 'Minimizando', maximize: 'Maximizando', switch: 'Cambiando de ventana', close: 'Cerrando' }
   const cameraByVoice = () => {
     if (!settings().camera.voiceControl) throw new Error('El control de la cámara por órdenes está desactivado en los ajustes.')
@@ -44,6 +47,11 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
     const found = store.search(text).filter((m) => !category || m.category === category)
     if (!found.length) throw new Error(`No encuentro nada sobre «${text}» en la memoria.`)
     return found[0]
+  }
+  const draft = (a: Record<string, string>): RoutineDraft => {
+    const steps = a.steps.split(/[\n;]/).map((s) => s.trim()).filter(Boolean)
+    const name = a.name ?? (steps[0] ?? '').replace(/^di /i, '').slice(0, 60)
+    return { name, steps, trigger: parseWhen(a.when ?? ''), enabled: true, level: '' }
   }
   /** The memory shown in each confirmation, so that is the one deleted. */
   const chosen = new WeakMap<object, Memory>()
@@ -81,7 +89,7 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
       say: (a) => `Creando la carpeta ${a.name}`, run: (a) => onHost('create_folder', a),
     },
     {
-      name: 'delete_file', description: 'Envía un archivo o carpeta del usuario a la papelera. Siempre pide confirmación', group: 'escritorio',
+      name: 'delete_file', description: 'Envía un archivo o carpeta del usuario a la papelera. El permiso lo pide JARVIS, no tú', group: 'escritorio',
       params: { path: query('Ruta completa, obtenida con search_files') },
       say: (a) => `Enviando a la papelera ${a.path}`,
       confirm: async (a) => {
@@ -136,7 +144,7 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
       },
     },
     {
-      name: 'forget', description: 'Borra un recuerdo. Siempre pide confirmación', group: 'memoria',
+      name: 'forget', description: 'Borra un recuerdo. El permiso lo pide JARVIS, no tú', group: 'memoria',
       params: { query: query('Qué olvidar') },
       say: () => 'Buscando el recuerdo que quieres borrar',
       confirm: (a) => {
@@ -188,13 +196,13 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
     {
       name: 'web_search', description: 'Busca en Internet información actual. Devuelve títulos, resúmenes y direcciones', group: 'información',
       params: { query: query('Qué buscar') }, available: () => !!search(), missing: 'El buscador no está en marcha.',
-      say: (a) => `Buscando en Internet «${a.query}»`, run: (a, signal) => searchWeb(search()!, a.query, signal),
+      say: (a) => `Buscando en Internet «${a.query}»`, run: (a, signal) => searchWeb(search()!, a.query, signal, settings().search),
     },
     {
       name: 'read_email', description: 'Lee la bandeja de entrada del correo. No envía ni borra nada', group: 'información',
       params: { which: oneOf(['nuevos', 'ultimos']), about: { description: 'Remitente o parte del asunto', optional: true } },
       available: () => !!mailbox(), missing: 'Todavía no tengo acceso a tu correo. Añádelo en el panel Conexiones.',
-      say: () => 'Mirando el correo', run: (a) => readMail(mailbox()!, a.which === 'nuevos', a.about),
+      say: () => 'Mirando el correo', run: (a) => readMail(mailbox()!, a.which === 'nuevos', a.about, settings().email.count),
     },
     {
       name: 'create_image', description: 'Crea una imagen a partir de una descripción y la guarda en la carpeta Imágenes', group: 'información',
@@ -254,7 +262,50 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
     },
 
     {
-      name: 'delegate_to_agent', description: 'Encarga una tarea larga o de programación a un agente externo instalado. Siempre pide confirmación', group: 'agentes',
+      name: 'run_routine', description: 'Ejecuta una rutina guardada', group: 'rutinas', params: { name: query('Nombre de la rutina') },
+      say: (a) => `Iniciando la rutina ${a.name}`,
+      run: (a) => {
+        const r = routines().find(a.name)
+        routines().run(r.id)
+        return `En marcha: ${r.name}.`
+      },
+    },
+    {
+      name: 'list_routines', description: 'Lista las rutinas y cuándo se ejecutan', group: 'rutinas', params: {}, say: () => 'Consultando las rutinas',
+      run: () => {
+        const all = routines().all()
+        return all.length ? `Tienes ${all.length === 1 ? 'una rutina' : `${all.length} rutinas`}.\n${all.map((r) => `${r.name}: ${describe(r.trigger)}${r.enabled ? '' : ' (pausada)'}`).join('\n')}` : 'No tienes ninguna rutina. Puedes crearlas en el panel Rutinas.'
+      },
+    },
+    {
+      name: 'create_routine', description: 'Guarda una rutina: órdenes que se ejecutan más tarde o de forma repetida. Úsala solo si el usuario lo pide', group: 'rutinas',
+      params: {
+        steps: { description: 'Órdenes en español, separadas por punto y coma. «di ...» lee un texto', max: 2000 },
+        when: { description: '«08:30 diario», «22:00 lunes y jueves», «17:00» para una sola vez, «cada 30 minutos» o «al arrancar». Vacío: a mano', max: 100, optional: true },
+        name: { description: 'Nombre corto', max: 60, optional: true },
+      },
+      say: () => 'Preparando la rutina',
+      confirm: (a) => {
+        const r = draft(a)
+        return `¿Guardo esta rutina? ${describe(r.trigger)}: «${r.steps.join('»; «')}»`
+      },
+      run: (a) => {
+        const r = routines().save(0, draft(a))
+        return `Rutina guardada. ${describe(r.trigger)}: ${r.steps.join('; ')}.`
+      },
+    },
+    {
+      name: 'switch_routine', description: 'Pausa o reactiva una rutina', group: 'rutinas', params: { name: query('Nombre de la rutina'), state: oneOf(['activa', 'pausada']) },
+      say: (a) => `Rutina ${a.name}: ${a.state}`,
+      run: (a) => {
+        const r = routines().find(a.name)
+        routines().save(r.id, { ...r, enabled: a.state === 'activa' })
+        return `La rutina ${r.name} está ${a.state}.`
+      },
+    },
+
+    {
+      name: 'delegate_to_agent', description: 'Encarga una tarea larga o de programación a un agente externo instalado. El permiso lo pide JARVIS, no tú', group: 'agentes',
       params: { agent: oneOf(Object.keys(AGENTS)), task: { description: 'Instrucciones completas', max: 8000 } },
       available: () => installed().length > 0,
       say: (a) => `Encargando la tarea a ${AGENTS[a.agent].label}`,
@@ -268,7 +319,7 @@ export function catalog({ store, onHost, installed, phone, search, mailbox, pain
       say: (a) => `Consultando ${AGENTS[a.agent].label}`, run: (a) => onHost('agent_info', a),
     },
     {
-      name: 'send_message', description: 'Envía un mensaje por Telegram, WhatsApp, Discord, Slack, etc. a través de Hermes u OpenClaw (Moltbot). Siempre pide confirmación', group: 'agentes',
+      name: 'send_message', description: 'Envía un mensaje por Telegram, WhatsApp, Discord, Slack, etc. a través de Hermes u OpenClaw (Moltbot). El permiso lo pide JARVIS, no tú', group: 'agentes',
       params: {
         agent: oneOf(Object.keys(INFO)), channel: { description: 'telegram, whatsapp, discord, slack, signal...', max: 30 },
         target: { description: 'Destinatario en ese canal', max: 200, optional: true }, message: { description: 'Texto', max: 4000 },

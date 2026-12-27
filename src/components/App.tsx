@@ -21,6 +21,7 @@ function Indicators() {
     { id: 'camara', label: 'Cámara', value: s.camera === 'ACTIVE' ? 'Activa' : s.camera === 'ERROR' ? 'Error' : s.camera === 'DISABLED' ? 'Apagada' : 'Preparando', tone: s.camera === 'ACTIVE' ? 'live' : s.camera === 'ERROR' ? 'bad' : 'off' },
     { id: 'gestos', label: 'Gestos', value: s.hands ? `${s.handCount} ${s.handCount === 1 ? 'mano' : 'manos'}` : 'Apagados', tone: s.hands ? 'on' : 'off' },
     { id: 'memoria', label: 'Memoria', value: 'Local', tone: 'on' },
+    { id: 'supervision', label: 'Permisos', value: { preguntar: 'Pregunta todo', elegir: 'Pregunta', aceptar: 'Acepta todo' }[s.settings.supervision.level], tone: s.settings.supervision.level === 'aceptar' ? 'bad' : 'on' },
   ]
   return (
     <ul className="indicators">
@@ -39,6 +40,7 @@ const RAIL: [PanelId, string][] = [
   ['conversacion', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
   ['memoria', 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'],
   ['camara', 'M3 7h12v10H3zM15 11l6-3v8l-6-3'],
+  ['rutinas', 'M12 4a8 8 0 1 0 8 8M12 8v4l3 2M16 3l4 1-1 4'],
   ['escritorio', 'M3 4h18v12H3zM8 20h8M12 16v4'],
   ['telefono', 'M7 3h10v18H7zM11 18h2'],
   ['conexiones', 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8'],
@@ -103,9 +105,12 @@ function Menu() {
   return (
     <div className="menu" role="menu" onClick={(e) => e.target === e.currentTarget && set({ menu: false })}>
       {IDS.map((id, i) => {
-        const a = (i / IDS.length) * Math.PI * 2 - Math.PI / 2
+        // Down the right side, up the left: even rows, so the buttons never overlap however many there are.
+        const right = Math.ceil(IDS.length / 2)
+        const y = i < right ? (2 * i) / (right - 1) - 1 : 1 - (2 * (i - right)) / (IDS.length - right - 1)
+        const x = (i < right ? 1 : -1) * (0.42 + 0.58 * Math.sqrt(1 - y * y))
         return (
-          <button key={id} role="menuitem" className={panels[id].open ? 'open' : ''} style={{ '--x': Math.cos(a), '--y': Math.sin(a) } as CSSProperties}
+          <button key={id} role="menuitem" className={panels[id].open ? 'open' : ''} style={{ '--x': x, '--y': y } as CSSProperties}
             onClick={() => (panels[id].open ? closePanel(id) : openPanel(id))}>
             {PANELS[id]}
           </button>
@@ -178,7 +183,7 @@ export function App() {
   const cameraOn = useApp((s) => s.camera === 'ACTIVE')
   return (
     <div className={`app theme-${ui.theme} mode-${mode} state-${state}`} style={{ '--dim': ui.brightness, '--glass': ui.opacity, '--motion': ui.motion, '--scale': ui.scale } as CSSProperties}>
-      <Hologram />
+      {ui.hologram && <Hologram />}
       <header>
         <h1>J.A.R.V.I.S.</h1>
         <Indicators />
@@ -202,7 +207,7 @@ export function App() {
       <footer>
         <p className={`on-air ${cameraOn ? '' : 'hidden'}`} role="status">{cameraOn && 'Cámara encendida'}</p>
         <CommandBar />
-        <Clock />
+        {ui.clock ? <Clock /> : <span />}
       </footer>
       {confirm && <Confirm key={confirm.id} question={confirm.question} />}
       <Cursor />

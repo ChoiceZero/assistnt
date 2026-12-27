@@ -39,6 +39,7 @@ export interface State {
   confirm: { id: number; question: string } | null
   pull: { model: string; status: string; percent: number } | null
   memoryVersion: number
+  routinesVersion: number
 }
 
 const panel = (x: number, y: number, w: number, h: number, open = false): PanelLayout => ({ open, x, y, w, h })
@@ -57,12 +58,15 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   telefono: panel(0.8, 0.5, 400, 640),
   conexiones: panel(0.74, 0.5, 480, 600),
   seguridad: panel(0.75, 0.5, 460, 600),
+  rutinas: panel(0.74, 0.5, 480, 600),
+  supervision: panel(0.74, 0.5, 500, 620),
+  ajustes: panel(0.7, 0.5, 560, 660),
 }
 
 let state: State = {
   settings: defaults, host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
   thinking: false, speaking: false, executing: 0, failed: false, heard: '', camera: 'DISABLED', cameraError: '', hands: false,
-  handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, confirm: null, pull: null, memoryVersion: 0,
+  handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, confirm: null, pull: null, memoryVersion: 0, routinesVersion: 0,
 }
 const listeners = new Set<() => void>()
 export const get = () => state

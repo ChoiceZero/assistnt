@@ -6,7 +6,7 @@ import { check, exe, finish, launch, profile, shots, step, until } from './app.m
 
 const PANELS = {
   ia: 'Inteligencia artificial', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
-  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', configuracion: 'Configuración',
+  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes',
 }
 const data = profile()
 const flags = ['--use-fake-device-for-media-stream']
@@ -88,7 +88,13 @@ await step('modo privacidad: micrófono apagado y cámara bloqueada', async () =
 await step('todos los paneles se abren sin errores', async () => {
   await page.click('.menu-button')
   await page.waitForSelector('.menu')
+  await page.waitForTimeout(500)
   await page.screenshot({ path: join(shots, 'menu.png') })
+  if (native) {
+    await page.setViewportSize({ width: 960, height: 640 })
+    await page.screenshot({ path: join(shots, 'menu-minimo.png') })
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
   await page.click('.menu-close')
   for (const [id, label] of Object.entries(PANELS)) {
     if (await page.locator(`[data-panel=${id}]`).count()) await page.click(`[data-panel=${id}] .close`)
@@ -122,6 +128,56 @@ if (native) await step('escritorio y teléfono: cada botón pide lo que dice', a
   await page.click('[data-panel=telefono] .close')
   check((await ask('mira el móvil')).includes('Enviar'), 'no lee la pantalla')
   check((await page.locator('.chat img').count()) === 1, 'no enseña la pantalla')
+})
+await step('rutinas: crear, ejecutar, y crear hablando', async () => {
+  await page.click('.rail button:has-text("Rutinas")')
+  const p = page.locator('[data-panel=rutinas]')
+  await p.getByText('Nueva rutina').click()
+  await p.getByLabel('Nombre').fill('Prueba completa')
+  await p.getByLabel('Pasos').fill('di Empezamos\nqué hora es')
+  await p.getByLabel('Cuándo').selectOption('time')
+  await p.locator('input[type=time]').fill('07:30')
+  await page.screenshot({ path: join(shots, 'rutina-nueva.png') })
+  await p.getByRole('button', { name: 'Guardar' }).click()
+  await until(async () => (await p.innerText()).includes('De lunes a viernes a las 07:30'), 'no aparece en la lista')
+  await order('prueba completa')
+  await until(async () => /Empezamos[\s\S]*Son las/.test(await page.locator('.chat').innerText()), 'no ejecuta los pasos')
+  await order('todos los días a las 9 di Hola')
+  await page.click('dialog.confirm button.danger')
+  await until(async () => (await p.innerText()).includes('Todos los días a las 09:00'), 'no la guarda')
+  await page.screenshot({ path: join(shots, 'rutinas.png') })
+  await p.locator('.close').click()
+})
+await step('supervisión: preguntar todo, y aceptar todo tras avisar', async () => {
+  await page.click('.indicator:has-text("Permisos")')
+  const p = page.locator('[data-panel=supervision]')
+  await p.getByText('Preguntar todo').click()
+  await until(async () => (await page.locator('.indicator', { hasText: 'Permisos' }).innerText()).includes('Pregunta todo'), 'no cambia')
+  await order('qué hora es')
+  await page.click('dialog.confirm button:has-text("No")')
+  await until(async () => (await page.locator('.chat .jarvis').last().innerText()).includes('Cancelado'), 'no pregunta')
+  await p.getByText('Aceptar todo').click()
+  check((await page.locator('.indicator', { hasText: 'Permisos' }).innerText()).includes('Pregunta todo'), 'acepta sin avisar')
+  await page.screenshot({ path: join(shots, 'supervision.png') })
+  await p.locator('button.danger').click()
+  await until(async () => (await page.locator('.indicator', { hasText: 'Permisos' }).innerText()).includes('Acepta todo'), 'no cambia')
+  check((await ask('cada 45 minutos di Descansa')).includes('Rutina guardada'), 'sigue preguntando')
+  await p.getByText('Preguntar solo').click()
+  await p.locator('.close').click()
+})
+await step('todos los ajustes: buscar, cambiar y volver al de fábrica', async () => {
+  await page.click('.menu-button')
+  await page.click('.menu button:text-is("Todos los ajustes")')
+  const p = page.locator('[data-panel=ajustes]')
+  await p.getByLabel('Buscar un ajuste').fill('reloj')
+  await p.getByLabel('Reloj').click()
+  await until(async () => !(await page.locator('.clock').count()), 'no lo aplica')
+  await p.getByLabel('Buscar un ajuste').fill('')
+  await p.getByLabel('Solo los que has cambiado').check()
+  await page.screenshot({ path: join(shots, 'ajustes-cambiados.png') })
+  await p.getByLabel('Valor de fábrica: Reloj').click()
+  await until(() => page.locator('.clock').count(), 'no vuelve')
+  await p.locator('.close').click()
 })
 await step('cambiar de motor, con clave cifrada ligada a su servidor', async () => {
   const seen = []

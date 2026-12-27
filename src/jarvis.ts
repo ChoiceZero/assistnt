@@ -117,6 +117,7 @@ let paused = false
 let asked: number | undefined
 function onFrame(frame: Float32Array): void {
   const s = get()
+  if (s.speaking && !s.settings.voice.interrupt) return vad.reset(), set({ hearing: false })
   const event = vad.push(frame, s.speaking)
   live.level = Math.max(0, Math.min(1, (vad.level + 60) / 45))
   if (!event) return
@@ -156,7 +157,7 @@ async function understand(audio: Float32Array, interrupted: boolean, question: n
   }
   if (s.confirm) {
     const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|no|cancela|dejalo)\b/.exec(fold(command ?? text))?.[1]
-    if (answer) return s.confirm.id === question ? answerConfirm(!/^(no|cancela|dejalo)$/.test(answer)) : undefined
+    if (answer) return s.confirm.id === question && s.settings.supervision.voiceAnswers ? answerConfirm(!/^(no|cancela|dejalo)$/.test(answer)) : undefined
   }
   if (!interrupted && !s.awaiting && command === null) return // not for us: forgotten
   set({ heard: text })
@@ -171,7 +172,8 @@ async function understand(audio: Float32Array, interrupted: boolean, question: n
 }
 
 function chime(): void {
-  if (get().settings.mode !== 'silencioso') player.chime()
+  const { mode, voice } = get().settings
+  if (mode !== 'silencioso' && voice.chime) player.chime()
 }
 
 /** The microphone button: speak without the wake word. */
@@ -196,7 +198,7 @@ export async function submit(text: string): Promise<void> {
   const mine = ++turn
   player.stop()
   add({ from: 'user', text: clean })
-  if (/^(para|parate|silencio|callate|basta|detente)[.!]?$/.test(fold(clean))) return stopTalking()
+  if (/^(para|parate|silencio|callate|basta|detente|(para|deten) (la )?rutina.*)[.!]?$/.test(fold(clean))) return stopTalking()
   try {
     const reply = await call('assistant:send', clean)
     if (mine !== turn || !reply.text) return
@@ -353,6 +355,15 @@ function onEvent(e: MainEvent): void {
       return set({ thinking: e.on })
     case 'memory':
       return set({ memoryVersion: get().memoryVersion + 1 })
+    case 'routines':
+      return set({ routinesVersion: get().routinesVersion + 1 })
+    case 'routine': {
+      const { text, speech, error } = e.reply
+      if (error) fail(text)
+      else add({ from: 'jarvis', text })
+      if (get().settings.routines.speak) void say(speech ?? text)
+      return
+    }
     case 'pull':
       if (e.error) fail(`No se ha podido descargar ${e.model}: ${e.error}`)
       if (e.done) void refreshAi()
@@ -371,7 +382,7 @@ function onEvent(e: MainEvent): void {
         if (get().confirm) answerConfirm(false)
         set({ confirm: { id: e.id, question: e.arg } })
         // No answer means no. Shorter than the core waits.
-        setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), 55_000)
+        setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), get().settings.supervision.waitS * 1000)
         void say(e.arg.length > 300 ? `${e.arg.slice(0, 200)}... El texto completo está en pantalla. ¿Lo autorizas?` : e.arg)
         return
       }
@@ -413,6 +424,7 @@ export async function start(): Promise<void> {
     set({ infra: { state: 'online', detail: '' }, speech: await call('speech:status') })
     applySettings(await call('settings:get'), true)
     if (first) restorePanels()
+    await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, first)
     first = false
   } catch (e) {
     set({ infra: { state: 'error', detail: errorText(e) } })

@@ -3,7 +3,7 @@
   "description": "What the interface may ask the native side for. Nothing else is reachable.",
   "windows": ["main"],
   "permissions": [
-    "allow-host-state", "allow-act", "allow-cancel-agents", "allow-allow-edits", "allow-pick-workspace", "allow-add-app",
+    "allow-host-state", "allow-act", "allow-cancel-agents", "allow-allow-edits", "allow-autostart", "allow-pick-workspace", "allow-add-app",
     "allow-remove-app", "allow-set-secret", "allow-core-token", "allow-sync-core", "allow-start-infra"
   ]
 }

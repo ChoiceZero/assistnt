@@ -69,6 +69,16 @@ describe('órdenes directas', () => {
     ['abre el panel de seguridad', 'open_panel', { panel: 'seguridad' }],
     ['estado de Hermes', 'agent_info', { agent: 'hermes', what: 'estado' }],
   ])('%s', (text, tool, args) => expect(parseCommand(text)).toEqual({ tool, args }))
+  it('entiende rutinas y recordatorios', () => {
+    const made = (text: string) => (parseCommand(text) as { args: Record<string, string> } | null)?.args
+    expect(made('todos los días a las 8 y media lee mi correo')).toEqual({ when: '08:30 diario', steps: 'lee mi correo' })
+    expect(made('De lunes a viernes a las 7:15, abre el navegador')).toEqual({ when: '07:15 de lunes a viernes', steps: 'abre el navegador' })
+    expect(made('cada 30 minutos dime la hora')).toEqual({ when: 'cada 30 minutos', steps: 'dime la hora' })
+    expect(made('recuérdame llamar a Ana a las cinco de la tarde')).toEqual({ when: '17:00', steps: 'di Te recuerdo: llamar a Ana' })
+    expect(made('recuérdame llamar a Ana mañana a las 10')).toBeUndefined()
+    expect(parseCommand('Buenos días.', [], ['Buenos días'])).toEqual({ tool: 'run_routine', args: { name: 'Buenos días' } })
+    expect(parseCommand('rutina de cine')).toEqual({ tool: 'run_routine', args: { name: 'cine' } })
+  })
   it('pregunta lo que falta', () => expect(parseCommand('busca un archivo')).toMatchObject({ prefix: 'busca un archivo llamado ' }))
   it('conoce las aplicaciones del usuario', () => expect(parseCommand('abre Spotify', ['spotify'])).toEqual({ tool: 'open_app', args: { name: 'spotify' } }))
   it.each(['¿Quién fue Ada Lovelace?', 'abre la mente', 'cuéntame un chiste', 'la cámara de los lores', 'cierra el panel de los sueños'])('deja «%s» para la IA', (t) => expect(parseCommand(t)).toBeNull())

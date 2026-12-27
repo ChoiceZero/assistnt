@@ -1,3 +1,4 @@
+import { clock, TIME } from './routines'
 import { distance, fold } from './text'
 import { MODES, PANELS } from './types'
 
@@ -32,6 +33,13 @@ type Rule = [RegExp, (m: string[]) => Command | null]
 const cmd = (tool: string, args: Record<string, string> = {}): Command => ({ tool, args })
 const on = '(?:activa|enciende|abre|inicia|conecta)'
 const off = '(?:desactiva|apaga|cierra|deten|desconecta)'
+
+/** An order for later. Without days it is only once, so the hour is the next one. Other days need the panel. */
+const at = (hour: string, days: string, steps: string): Command | null => {
+  if (!days && /\b(?:manana|pasado|lunes|martes|miercoles|jueves|viernes|sabado|domingo)$/.test(fold(steps))) return null
+  const time = clock(hour, days ? undefined : new Date())
+  return time ? cmd('create_routine', { when: `${time} ${days}`.trim(), steps }) : null
+}
 
 const phone = '(?:en|de|del) (?:el |mi )?(?:telefono|movil)'
 
@@ -94,6 +102,17 @@ const rules: Rule[] = [
   [/^(?:anade|apunta|crea|agrega) (?:una |la )?tarea:? (?:de )?(.+)$/, (m) => cmd('task_add', { text: m[1] })],
   [/^(?:que tareas tengo|(?:mis |lista de )?tareas pendientes|lista (?:mis )?tareas)(?: pendientes)?$/, () => cmd('task_list')],
   [/^(?:completa|termina|marca) (?:la )?tarea (?:de )?(.+)$/, (m) => cmd('task_done', { text: m[1] })],
+  [/^(?:que rutinas tengo|(?:mis |lista de |lista mis )?rutinas)$/, () => cmd('list_routines')],
+  [/^(?:pausa|desactiva) (?:la )?rutina (?:de |llamada )?(.+)$/, (m) => cmd('switch_routine', { name: m[1], state: 'pausada' })],
+  [/^(?:reanuda|activa) (?:la )?rutina (?:de |llamada )?(.+)$/, (m) => cmd('switch_routine', { name: m[1], state: 'activa' })],
+  [/^(?:(?:ejecuta|inicia|lanza|empieza|haz) )?(?:la |mi )?rutina (?:de |llamada )?(.+)$/, (m) => cmd('run_routine', { name: m[1] })],
+  [new RegExp(`^(?:todos los dias|cada dia) a las? (${TIME}),? (.+)$`), (m) => at(m[1], 'diario', m[2])],
+  [new RegExp(`^(?:de lunes a viernes|entre semana) a las? (${TIME}),? (.+)$`), (m) => at(m[1], 'de lunes a viernes', m[2])],
+  [/^cada (\d+) (minutos|horas),? (.+)$/, (m) => cmd('create_routine', { when: `cada ${m[1]} ${m[2]}`, steps: m[3] })],
+  [new RegExp(`^recuerdame a las? (${TIME}),? (?:que )?(.+)$`), (m) => at(m[1], '', `di Te recuerdo: ${m[2]}`)],
+  [new RegExp(`^recuerdame (?:que )?(.+?) a las? (${TIME})$`), (m) => at(m[2], '', `di Te recuerdo: ${m[1]}`)],
+  [new RegExp(`^a las? (${TIME}),? (.+)$`), (m) => at(m[1], '', m[2])],
+
   [/^(?:recuerda|guarda|memoriza) que (.+)$/, (m) => cmd('remember', { text: m[1], category: 'personal' })],
   [/^(?:olvida|borra de tu memoria) (?:que |lo de )?(.+)$/, (m) => cmd('forget', { query: m[1] })],
   [/^que (?:recuerdas|sabes)(?: (?:de|sobre) (.+))?$/, (m) => cmd('recall', m[1] && !/^mi$/i.test(m[1]) ? { query: m[1] } : {})],
@@ -103,13 +122,16 @@ const rules: Rule[] = [
   [new RegExp(`^(?:cual es el )?estado de (${longestFirst(AGENT_ALIASES)})$`), (m) => cmd('agent_info', { agent: AGENT_ALIASES[fold(m[1])], what: 'estado' })],
 ]
 
-export function parseCommand(input: string, customApps: string[] = []): Command | null {
+export function parseCommand(input: string, customApps: string[] = [], routines: string[] = []): Command | null {
   const text = input
     .normalize('NFC')
     .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
     .replace(/^(?:por favor|oye|vale|puedes|quiero que)[, ]+/i, '')
     .replace(/[, ]+por favor$/i, '')
   const folded = fold(text)
+  // The name of a routine is an order by itself: «buenos días».
+  const routine = routines.find((name) => fold(name) === folded)
+  if (routine) return cmd('run_routine', { name: routine })
   const app = /^abre (?:el |la |los |las )?(.+)$/.exec(folded)?.[1]
   const custom = app && customApps.find((name) => fold(name) === app)
   if (custom) return cmd('open_app', { name: custom })

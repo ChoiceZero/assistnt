@@ -4,12 +4,14 @@ import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { isLocal, PROVIDERS, type ProviderId } from '../shared/providers'
 import { defaults, merge } from '../shared/settings'
-import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type Settings, type UiCommand } from '../shared/types'
+import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type OpenWindow, type Settings, type UiCommand } from '../shared/types'
 import { Assistant } from './ai/assistant'
 import { listModels, pullModel, type Brain } from './ai/providers'
 import { Store } from './memory/store'
 import { reachHost } from './net'
+import { Routines } from './routines'
 import { catalog } from './tools/catalog'
+import { newestMail } from './tools/outside'
 import { Toolbox } from './tools/toolbox'
 import { Speech } from './voice/speech'
 
@@ -94,7 +96,13 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
   }
   /** The application stops an agent after 15 minutes, so it always answers before this gives up. */
   const onHost = (fn: HostFunction, args: Record<string, string> = {}) => ui('host', JSON.stringify({ fn, args }), 16 * 60_000)
-  const confirm = (question: string) => ui('confirm', question).then((v) => v === 'yes', () => false)
+  let asking: Promise<boolean> = Promise.resolve(false)
+  /** One question at a time: a routine must not cover what the user is being asked. */
+  function confirm(question: string, signal: AbortSignal): Promise<boolean> {
+    const gone = new Promise<boolean>((ok) => signal.addEventListener('abort', () => ok(false), { once: true }))
+    return (asking = asking.then(() => signal.aborted ? false
+      : Promise.race([gone, ui('confirm', question, (settings.supervision.waitS + 5) * 1000).then((v) => v === 'yes', () => false)])))
+  }
 
   const notice = (text: string) => emit({ type: 'notice', text })
   const speech = new Speech(speechDir, () => settings.voice, () => secret('elevenlabs', 'api.elevenlabs.io'), notice, log)
@@ -109,15 +117,32 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     const key = provider && providerKey(provider)
     return provider && key ? { provider, baseUrl: baseUrl(provider), key, model } : undefined
   }
-  const tools = new Toolbox(catalog({ store, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged }))
-  const assistant = new Assistant({ store, tools, settings: () => settings, apps: () => host.apps, brain, emit, confirm, log })
+  const list = catalog({ store, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
+  const tools = new Toolbox(list)
+  const shared = { store, settings: () => settings, apps: () => host.apps, brain, emit, confirm, log }
+  const assistant = new Assistant({ ...shared, tools, routines: () => routines.all().map((r) => r.name) })
+  const routines: Routines = new Routines({
+    ...shared,
+    // Without the tools for routines: one cannot start or write others.
+    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((t) => t.group !== 'rutinas')), level: () => routines.level }),
+    connected: () => !!client,
+    newestMail: async (about) => {
+      const box = mailbox()
+      return box && newestMail(box, about)
+    },
+    openApps: async () => (JSON.parse(await onHost('window_list')) as OpenWindow[]).map((w) => w.app),
+  })
+  const clock = setInterval(() => void routines.tick().catch((e: Error) => log(`Rutinas: ${e.message}`)), 10_000)
 
   const handlers: { [K in CoreChannel]: (...args: Parameters<CoreApi[K]>) => ReturnType<CoreApi[K]> | Promise<ReturnType<CoreApi[K]>> } = {
     'settings:get': () => settings,
     'settings:patch': (patch) => save(merge(settings, patch)),
     'settings:reset': () => save(defaults),
     'assistant:send': (t) => assistant.handle(text(t, 8000)),
-    'assistant:cancel': () => assistant.cancel(),
+    'assistant:cancel': () => {
+      assistant.cancel()
+      routines.cancel()
+    },
     'assistant:clear': () => assistant.clear(),
     'ai:status': async () => {
       const id = settings.ai.provider
@@ -183,6 +208,15 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
         throw e
       }
     },
+    'routines:list': () => routines.all(),
+    'routines:save': (id, r) => void routines.save(int(id), r),
+    'routines:remove': (id) => routines.remove(int(id)),
+    'routines:run': (id) => routines.run(int(id)),
+    'app:hello': (zone, opened) => {
+      new Intl.DateTimeFormat('es', { timeZone: text(zone, 60) }) // throws if it does not exist
+      process.env.TZ = zone
+      if (opened === true) routines.opened()
+    },
     'ui:result': (id, ok, value) => {
       const w = waiting.get(int(id))
       if (!w) return
@@ -240,6 +274,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
       if (client !== ws) return
       client = undefined
       assistant.cancel()
+      routines.cancel()
       for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error('La aplicación se ha desconectado.')))
       waiting.clear()
     })
@@ -248,7 +283,9 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
   return {
     port: (server.address() as AddressInfo).port,
     close: async () => {
+      clearInterval(clock)
       assistant.cancel()
+      routines.cancel()
       speech.stop()
       sockets.clients.forEach((c) => c.terminate())
       server.closeAllConnections()

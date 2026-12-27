@@ -18,6 +18,8 @@ export const host = {
   act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }),
   cancelAgents: () => invoke<void>('cancel_agents'),
   allowEdits: (on: boolean) => invoke<void>('allow_edits', { on }),
+  /** Open with the user's session. */
+  autostart: (on: boolean) => invoke<void>('autostart', { on }),
   pickWorkspace: () => invoke<void>('pick_workspace'),
   addApp: (name: string) => invoke<void>('add_app', { name }),
   removeApp: (name: string) => invoke<void>('remove_app', { name }),

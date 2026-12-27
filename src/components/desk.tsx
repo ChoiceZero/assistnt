@@ -1,12 +1,13 @@
 import { APPS } from '../../shared/host'
 import { PROVIDERS } from '../../shared/providers'
 import { APP_ALIASES } from '../../shared/commands'
-import type { OpenWindow } from '../../shared/types'
+import { mayAsk } from '../../shared/supervision'
+import { LEVELS, type OpenWindow } from '../../shared/types'
 import { call, host } from '../bridge'
 import { cameraOff, patch, refreshAi, refreshHost, setMode } from '../jarvis'
 import { openPanel } from '../panels'
 import { useApp } from '../store'
-import { ActionLog, attempt, Facts, useLoad } from './contents'
+import { ActionLog, AgentPermissions, attempt, Facts, useLoad } from './contents'
 
 const FOLDERS = { escritorio: 'Escritorio', documentos: 'Documentos', descargas: 'Descargas', imagenes: 'Imágenes', musica: 'Música', videos: 'Vídeos', inicio: 'Carpeta personal' }
 const capital = (t: string) => t[0].toUpperCase() + t.slice(1)
@@ -43,7 +44,7 @@ export function Desk() {
 
 const ASKS: Record<string, string> = {
   delete_file: 'Enviar algo a la papelera', window: 'Cerrar una ventana', forget: 'Borrar un recuerdo', delegate_to_agent: 'Encargar una tarea a un agente',
-  send_message: 'Enviar un mensaje', phone_act: 'Tocar o escribir en el teléfono',
+  send_message: 'Enviar un mensaje', create_routine: 'Guardar una rutina', phone_act: 'Tocar o escribir en el teléfono',
 }
 const SECRETS: Record<string, string> = { email: 'Contraseña del correo', elevenlabs: 'ElevenLabs' }
 
@@ -72,13 +73,16 @@ export function Security() {
       <h3>Qué puede salir de tu ordenador</h3>
       {out.length ? <ul className="plain">{out.map((t) => <li key={t}>{t}</li>)}</ul> : <p className="empty">Nada. Todo se procesa aquí.</p>}
       <h3>Pido permiso antes de</h3>
-      <ul className="plain">{tools?.filter((t) => t.confirms).map((t) => <li key={t.name}>{ASKS[t.name] ?? t.description}</li>)}</ul>
+      {settings.supervision.level === 'elegir'
+        ? <ul className="plain">{tools?.filter((t) => mayAsk(settings.supervision, t)).map((t) => <li key={t.name}>{ASKS[t.name] ?? t.description}</li>)}</ul>
+        : settings.supervision.level === 'aceptar' ? <p className="warning">Nada: está en «{LEVELS.aceptar}».</p> : <p>Todo lo que hago.</p>}
+      <button onClick={() => openPanel('supervision')}>Cambiar la supervisión</button>
       <h3>Claves guardadas</h3>
       {!s.host?.secrets.length && <p className="empty">Ninguna.</p>}
       <ul className="tools">{s.host?.secrets.map((id) => <li key={id}>{SECRETS[id] ?? PROVIDERS[id as keyof typeof PROVIDERS]?.label ?? id}<button className="quiet" onClick={() => drop(id)}>Borrar</button></li>)}</ul>
       <p className="note">Se guardan cifradas en el Administrador de credenciales de Windows y cada una solo se envía a su servidor.</p>
       <h3>Agentes</h3>
-      <label className="check"><input type="checkbox" checked={!!s.host?.config.allowEdits} onChange={(e) => attempt(host.allowEdits(e.target.checked).then(refreshHost))} />Pueden modificar archivos en su carpeta de trabajo</label>
+      <AgentPermissions />
       <ActionLog />
     </div>
   )

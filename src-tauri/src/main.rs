@@ -22,6 +22,7 @@ use std::{
     sync::Mutex,
 };
 use tauri::{Manager, State, ipc::Channel};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -140,10 +141,11 @@ async fn work<T: Send + 'static>(app: tauri::AppHandle, f: impl FnOnce(&Host) ->
 
 #[tauri::command]
 async fn host_state(app: tauri::AppHandle) -> Res<serde_json::Value> {
-    work(app, |h| {
+    let autostart = app.autolaunch().is_enabled().unwrap_or(false);
+    work(app, move |h| {
         let c = h.config();
         Ok(serde_json::json!({
-            "config": { "workspace": c.workspace, "allowEdits": c.allow_edits, "apps": c.programs.iter().map(|p| &p.name).collect::<Vec<_>>() },
+            "config": { "workspace": c.workspace, "allowEdits": c.allow_edits, "autostart": autostart, "apps": c.programs.iter().map(|p| &p.name).collect::<Vec<_>>() },
             "agents": agents::list(),
             "phone": process::which("adb").is_some(),
             "secrets": c.secrets,
@@ -162,6 +164,11 @@ fn cancel_agents(host: State<Host>) {
 #[tauri::command]
 fn allow_edits(host: State<Host>, on: bool) -> Res<()> {
     host.change(|c| c.allow_edits = on)
+}
+#[tauri::command]
+fn autostart(app: tauri::AppHandle, on: bool) -> Res<()> {
+    let a = app.autolaunch();
+    if on { a.enable() } else { a.disable() }.map_err(|e| format!("No he podido cambiar el inicio automático: {e}"))
 }
 /// Folders and programs are chosen in the system's own dialog, so nothing else can authorise them.
 #[tauri::command]
@@ -252,6 +259,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
             let p = app.path();
             let dir = std::env::var_os("JARVIS_DATA").map_or_else(|| p.app_local_data_dir(), |d| Ok(d.into()))?;
@@ -285,7 +293,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, act, cancel_agents, allow_edits, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra
+            host_state, act, cancel_agents, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra
         ])
         .run(tauri::generate_context!())
         .expect("JARVIS no ha podido arrancar");

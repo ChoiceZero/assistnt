@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Store } from '../core/memory/store'
 import { Toolbox } from '../core/tools/toolbox'
+import { at, FIELDS, kindOf } from '../shared/fields'
 import { defaults, merge, RANGES } from '../shared/settings'
 
 describe('memoria', () => {
@@ -58,6 +59,18 @@ describe('ajustes', () => {
   it('no contamina prototipos', () => {
     merge(defaults, JSON.parse('{"__proto__":{"x":1},"ai":{"model":{"__proto__":{"x":1}}}}'))
     expect(({} as { x?: number }).x).toBeUndefined()
+  })
+  it('no falta ninguno en el panel que los muestra todos', () => {
+    const maps = ['ai.baseUrl', 'ai.model']
+    // Edited elsewhere: function by function in Supervisión, and by moving the panels.
+    const apart = ['supervision.ask', 'ui.panels']
+    const paths = (o: object, at = ''): string[] => Object.entries(o).flatMap(([k, v]) => {
+      const path = at + k
+      return typeof v === 'object' && !maps.includes(path) && !apart.includes(path) ? paths(v, `${path}.`) : [path]
+    })
+    const shown = Object.values(FIELDS).flat()
+    expect(shown.map((f) => f.path).sort()).toEqual(paths(defaults).filter((p) => !apart.includes(p)).sort())
+    for (const f of shown) if (typeof at(defaults, f.path) === 'number' && kindOf(f) !== 'choice') expect(RANGES, f.path).toHaveProperty([f.path])
   })
   it('todos los rangos existen y contienen su valor inicial', () => {
     for (const [path, [min, max]] of Object.entries(RANGES)) {

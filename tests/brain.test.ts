@@ -169,6 +169,21 @@ describe('asistente', () => {
     await t.assistant.handle('cuéntame algo')
     expect(s.seen[0].body).not.toHaveProperty('tools')
   })
+  it('la supervisión decide: todo, según la función o nada', async () => {
+    const s = await serve(use('borrar'), say('Hecho.'))
+    const run = async (supervision: Partial<typeof defaults.supervision>, order: string, url = 'http://127.0.0.1:9') => {
+      const t = setup(url, false, { ...defaults, supervision: { ...defaults.supervision, ...supervision } })
+      await t.assistant.handle(order)
+      return t.ran.length
+    }
+    expect(await run({}, 'abre la calculadora')).toBe(1)
+    expect(await run({ ask: { open_app: 'siempre' } }, 'abre la calculadora')).toBe(0)
+    expect(await run({ level: 'preguntar' }, 'abre la calculadora')).toBe(0)
+    expect(await run({ level: 'aceptar', ask: { open_app: 'siempre' } }, 'abre la calculadora')).toBe(1)
+    expect(await run({ level: 'aceptar' }, 'borra x', s.url)).toBe(1)
+    const never = await serve(use('borrar'), say('Hecho.'))
+    expect(await run({ ask: { borrar: 'nunca' } }, 'borra x', never.url)).toBe(1)
+  })
   it('un mensaje nuevo interrumpe al anterior', async () => {
     const s = await serve('hang', say('Segunda.'))
     const t = setup(s.url)

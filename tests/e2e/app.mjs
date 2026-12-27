@@ -44,7 +44,7 @@ async function startCore(data, port) {
 
 /** The answers of src-tauri, for the parts of the interface that need one. */
 function nativeSide(port) {
-  const config = { workspace: null, allowEdits: false, apps: [] }
+  const config = { workspace: null, allowEdits: false, autostart: false, apps: [] }
   const secrets = {}
   const acts = []
   let phone = false
@@ -67,6 +67,7 @@ function nativeSide(port) {
       if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }] }
       if (cmd === 'core_token') return token
       if (cmd === 'allow_edits') return void (config.allowEdits = a.on)
+      if (cmd === 'autostart') return void (config.autostart = a.on)
       if (cmd === 'set_secret') a.value ? (secrets[a.provider] = { host: a.host, value: a.value }) : delete secrets[a.provider]
       if (cmd === 'set_secret' || cmd === 'sync_core') return sync()
       if (cmd === 'start_infra') return false

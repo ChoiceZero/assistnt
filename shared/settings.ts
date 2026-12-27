@@ -1,16 +1,19 @@
 import { PROVIDERS } from './providers'
-import { MODES, type DeepPartial, type Settings } from './types'
+import { LEVELS, MODES, type DeepPartial, type Settings } from './types'
 
 export const defaults: Settings = {
   userName: '',
   mode: 'normal',
-  ai: { provider: 'ollama', baseUrl: {}, model: {}, temperature: 0.4, contextTokens: 8192, headroomUrl: '' },
+  ai: { provider: 'ollama', baseUrl: {}, model: {}, temperature: 0.4, contextTokens: 8192, headroomUrl: '', instructions: '', maxSteps: 6, historyMessages: 24, memories: 5 },
   voice: {
     micEnabled: true, wakeEnabled: true, wakeWord: 'jarvis', micId: '', sensitivity: 0.5, language: 'es',
-    silenceMs: 800, awaitMs: 8000, sttModel: 'ggml-base-q5_1.bin', voice: 'es_ES-davefx-medium.onnx', engine: 'piper', elevenVoice: '', rate: 1, volume: 0.9,
+    silenceMs: 800, awaitMs: 8000, chime: true, interrupt: true, sttModel: 'ggml-base-q5_1.bin', voice: 'es_ES-davefx-medium.onnx', engine: 'piper', elevenVoice: '', rate: 1, volume: 0.9,
   },
   images: { provider: '', model: '' },
-  email: { server: '', user: '' },
+  email: { server: '', user: '', count: 5 },
+  search: { language: 'es', results: 6 },
+  supervision: { level: 'elegir', ask: {}, waitS: 55, voiceAnswers: true },
+  routines: { enabled: true, speak: true, stopOnError: false },
   camera: { deviceId: '', width: 640, fps: 30, voiceControl: true },
   gestures: {
     enabled: true, confidence: 0.6, pinchOn: 0.3, smoothing: 0.5, dwellMs: 350, cooldownMs: 700, moveSpeed: 1.2,
@@ -19,13 +22,19 @@ export const defaults: Settings = {
       TWO_HANDS_SPREAD: true, TWO_HANDS_CONTRACT: true,
     },
   },
-  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, theme: 'electrico', panels: {} },
+  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, theme: 'electrico', hologram: true, clock: true, panels: {} },
 }
 
 /** [min, max] by path. The settings screen reads the same table. */
 export const RANGES: Record<string, [number, number]> = {
   'ai.temperature': [0, 1.5],
   'ai.contextTokens': [2048, 131072],
+  'ai.maxSteps': [1, 20],
+  'ai.historyMessages': [2, 100],
+  'ai.memories': [0, 20],
+  'email.count': [1, 20],
+  'search.results': [1, 15],
+  'supervision.waitS': [10, 300],
   'voice.sensitivity': [0, 1],
   'voice.silenceMs': [400, 2500],
   'voice.awaitMs': [3000, 20000],
@@ -46,13 +55,14 @@ export const RANGES: Record<string, [number, number]> = {
 }
 const CHOICES: Record<string, string[]> = {
   mode: Object.keys(MODES),
+  'supervision.level': Object.keys(LEVELS),
   'ai.provider': Object.keys(PROVIDERS),
   'voice.engine': ['piper', 'elevenlabs'],
   'images.provider': ['', 'openai', 'gemini', 'xai'],
   'ui.theme': ['electrico', 'cian', 'hielo'],
 }
 /** Maps whose keys are data, so they cannot be checked against the defaults. */
-const OPEN = new Set(['ai.baseUrl', 'ai.model', 'ui.panels'])
+const OPEN = new Set(['ai.baseUrl', 'ai.model', 'supervision.ask', 'ui.panels'])
 
 const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -76,7 +86,7 @@ export function merge(base: Settings, patch: DeepPartial<Settings> | unknown): S
         const [min, max] = RANGES[at] ?? [-Infinity, Infinity]
         if (Number.isFinite(value)) out[key] = Math.min(max, Math.max(min, value))
       } else if (typeof value === 'string') {
-        if (value.length < 500 && (CHOICES[at]?.includes(value) ?? true)) out[key] = value
+        if (value.length < (at === 'ai.instructions' ? 4000 : 500) && (CHOICES[at]?.includes(value) ?? true)) out[key] = value
       } else out[key] = value
     }
     return out

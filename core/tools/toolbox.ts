@@ -5,7 +5,7 @@ export interface Param { description: string; enum?: string[]; max?: number; opt
 export interface Tool {
   name: string
   description: string
-  group: 'escritorio' | 'memoria' | 'interfaz' | 'agentes' | 'información' | 'teléfono'
+  group: 'escritorio' | 'memoria' | 'interfaz' | 'agentes' | 'información' | 'teléfono' | 'rutinas'
   params: Record<string, Param>
   /** What JARVIS announces before acting. */
   say: (a: Record<string, string>) => string

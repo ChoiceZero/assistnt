@@ -11,9 +11,12 @@
 | Manos y gestos | Sí | Sí, con MediaPipe real y fotos de manos reales como webcam (menú, puño, dos manos); pinza, arrastre y desplazamiento, con manos sintéticas | Pendiente |
 | Conversación con Ollama y `qwen2.5:3b` | Sí | Sí, en Linux | Pendiente |
 | Memoria, tareas, permisos, ajustes, reinicio | Sí | Sí | Pendiente |
+| Rutinas y automatizaciones | Sí | Sí: horas, intervalos, inicio, ventanas y pausas, con un reloj simulado; crear y ejecutar una, en la interfaz. La llegada de correo, contra un servidor IMAP real de pruebas | Pendiente |
+| Supervisión (preguntar todo, algunas cosas o nada) | Sí | Sí | Pendiente |
+| Abrir JARVIS al iniciar sesión | Sí | Solo en Linux: la aplicación real crea y quita su entrada de inicio. En Windows, pendiente | Pendiente |
 | Paneles, barra lateral, ratón, teclado | Sí | Sí, en Chrome con la parte nativa simulada | Pendiente |
 | Parte nativa (Rust): archivos, papelera, agentes, teléfono, claves, ventanas | Sí | Sí: el programa de pruebas de Windows, ejecutado con Wine. En un Windows real, pendiente | Pendiente |
-| Ventana de Tauri unida al contenedor | Sí | Sí, en Linux: la aplicación real contra el contenedor real creó una carpeta en el disco | Pendiente |
+| Ventana de Tauri unida al contenedor | Sí | Sí, en Linux: la aplicación real contra el contenedor real creó una carpeta en el disco. La versión actual, contra el núcleo sin contenedor, guardó una rutina | Pendiente |
 | Contenedor del núcleo | Sí | Sí, con Podman: arranca en solo lectura, habla y busca | Pendiente |
 | Arranque de los contenedores desde la aplicación | Sí | Solo que Docker Compose acepta el archivo. Nadie lo ha ejecutado con Docker Desktop | Pendiente |
 | Instalador de Windows | Sí | Se genera (11,7 MB); nadie lo ha instalado todavía | Pendiente |
@@ -62,6 +65,7 @@ src-tauri/src/  Lo que toca el ordenador (Rust)
 core/           Lo que no necesita el ordenador (Node), dentro del contenedor
   server.ts     Conexión con la interfaz
   ai/           Motores, personalidad, bucle de herramientas, Headroom
+  routines.ts   Rutinas: cuándo empiezan y ejecución paso a paso
   tools/        Catálogo de funciones, su validación, búsqueda, correo e imágenes
   voice/        Whisper y Piper como procesos aparte
   memory/       SQLite
@@ -71,7 +75,7 @@ shared/         Tipos, órdenes fijas, proveedores y ajustes, usados por la inte
 
 Una orden hablada recorre este camino: detección de voz en la interfaz, Whisper en el contenedor, palabra de activación, órdenes fijas y, si ninguna encaja, la IA con herramientas. Toda función pasa por `Toolbox.check`, venga de una frase o de un modelo. Si hay que tocar el ordenador, el núcleo se lo pide a la aplicación, que solo acepta la lista de `Host::act`.
 
-Para añadir una función basta una entrada en `core/tools/catalog.ts`. Para añadir un motor, una en `shared/providers.ts`. Para añadir un agente, una en `src-tauri/src/agents.rs` y su nombre en `shared/host.ts`.
+Para añadir una función basta una entrada en `core/tools/catalog.ts`. Para añadir un ajuste, su valor de fábrica en `shared/settings.ts` y una fila en `shared/fields.ts`, de donde salen los dos paneles de ajustes; una prueba falla si falta. Para añadir un motor, una en `shared/providers.ts`. Para añadir un agente, una en `src-tauri/src/agents.rs` y su nombre en `shared/host.ts`.
 
 Dentro del contenedor, `localhost` se traduce a tu ordenador (`core/net.ts`), así que las direcciones se escriben como siempre.
 
@@ -89,11 +93,12 @@ En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa 
 - Las claves se guardan en el Administrador de credenciales de Windows y llegan al núcleo sin pasar por la interfaz. Allí están solo en memoria.
 - Los programas salen de una lista cerrada; los tuyos solo se añaden desde el diálogo del sistema. Nunca se ejecuta texto de un modelo en una consola.
 - Los archivos se limitan a tus carpetas personales, sin ocultas ni enlaces que salgan de ellas. No se abren ejecutables ni scripts como documentos.
-- Borrar envía a la papelera. Las acciones delicadas piden permiso y, si no contestas en 55 segundos, la respuesta es no.
+- Borrar envía a la papelera. Las acciones delicadas piden permiso, salvo que elijas «Aceptar todo» o las marques como «Nunca» en el panel Supervisión. Si no contestas a tiempo (55 segundos de fábrica), la respuesta es no.
+- Ninguna función ni orden de voz puede cambiar el nivel de supervisión, y una rutina no puede crear ni ejecutar otras.
 - La cámara arranca apagada y un aviso la señala mientras está encendida. El modo privacidad apaga cámara y micrófono.
 - El audio se transcribe en el equipo y no se guarda. Los registros del núcleo se ven con `docker logs jarvis-core-1`.
 - Cada clave se ata al servidor para el que se escribió.
-- El correo se abre en solo lectura. Páginas, correos y pantallas del teléfono se entregan a la IA como datos; aun así, un texto malicioso podría influir en lo que responde, y por eso las acciones delicadas piden permiso.
+- El correo se abre en solo lectura. Páginas, correos y pantallas del teléfono se entregan a la IA como datos; aun así, un texto malicioso podría influir en lo que responde, y por eso las acciones delicadas piden permiso de fábrica. Con «Aceptar todo» esa protección desaparece.
 
 Límite conocido: un agente con permiso para modificar archivos actúa con tu usuario. JARVIS le da una carpeta de trabajo, pero quien impone los límites es el propio agente.
 

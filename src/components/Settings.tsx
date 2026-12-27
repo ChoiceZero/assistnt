@@ -1,45 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { at, FIELDS, kindOf, type Field, type Live, type Options } from '../../shared/fields'
+import { PROVIDERS } from '../../shared/providers'
 import { defaults, RANGES } from '../../shared/settings'
+import { fold } from '../../shared/text'
 import type { DeepPartial, Settings as Values } from '../../shared/types'
 import { call, host } from '../bridge'
 import { patch, refreshHost } from '../jarvis'
-import { resetPanels } from '../panels'
-import { live, useApp } from '../store'
-import { attempt, Facts } from './contents'
+import { openPanel, resetPanels } from '../panels'
+import { errorText, live, useApp } from '../store'
+import { AgentPermissions, attempt, Facts, useLoad } from './contents'
+import { LevelPicker } from './supervision'
 
-const at = (o: object, path: string) => path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown>)[k], o)
 const change = (path: string, value: unknown) =>
   void patch(path.split('.').reduceRight<unknown>((v, k) => ({ [k]: v }), value) as DeepPartial<Values>)
 
-function Range({ path, label, unit = '', step = 0.05 }: { path: string; label: string; unit?: string; step?: number }) {
-  const value = useApp((s) => at(s.settings, path) as number)
-  const [min, max] = RANGES[path]
-  return (
-    <label className="range">{label}<output>{Number(value.toFixed(2)).toLocaleString('es-ES')}{unit}</output>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => change(path, Number(e.target.value))} />
-    </label>
-  )
-}
-function Toggle({ path, label }: { path: string; label: string }) {
-  const value = useApp((s) => at(s.settings, path) as boolean)
-  return <label className="check"><input type="checkbox" checked={value} onChange={(e) => change(path, e.target.checked)} />{label}</label>
-}
-function Text({ path, label, placeholder }: { path: string; label: string; placeholder?: string }) {
-  const value = useApp((s) => at(s.settings, path) as string)
-  return <label>{label}<input key={value} defaultValue={value} placeholder={placeholder} onBlur={(e) => e.target.value.trim() !== value && change(path, e.target.value.trim())} /></label>
-}
-function Choice({ path, label, options }: { path: string; label: string; options: [string, string][] }) {
-  const value = useApp((s) => String(at(s.settings, path)))
-  return (
-    <label>{label}
-      <select value={value} onChange={(e) => change(path, typeof at(defaults, path) === 'number' ? Number(e.target.value) : e.target.value)}>
-        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-      </select>
-    </label>
-  )
-}
-
-function useDevices(kind: MediaDeviceKind): [string, string][] {
+function useDevices(kind: MediaDeviceKind): Options {
   const [list, setList] = useState<MediaDeviceInfo[]>([])
   useEffect(() => {
     const load = () => void navigator.mediaDevices.enumerateDevices().then(setList)
@@ -48,6 +23,54 @@ function useDevices(kind: MediaDeviceKind): [string, string][] {
     return () => navigator.mediaDevices.removeEventListener('devicechange', load)
   }, [])
   return [['', 'El predeterminado de Windows'], ...list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d, i): [string, string] => [d.deviceId, d.label || `Dispositivo ${i + 1}`])]
+}
+const names = (files: string[] = []): Options => files.map((f) => [f, f.replace(/^ggml-|\.(bin|onnx)$/g, '')])
+
+function useLists(): Record<Live, Options> {
+  const speech = useApp((s) => s.speech)
+  const hasEleven = useApp((s) => !!s.host?.secrets.includes('elevenlabs'))
+  const [eleven] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [hasEleven])
+  return {
+    mics: useDevices('audioinput'), cameras: useDevices('videoinput'), whisper: names(speech?.models), piper: names(speech?.voices),
+    eleven: [['', hasEleven ? 'Elige una' : 'Guarda antes la clave en Conexiones'], ...(Array.isArray(eleven) ? eleven.map((v): [string, string] => [v.id, v.name]) : [])],
+  }
+}
+
+function Control({ f, lists }: { f: Field; lists: Record<Live, Options> }) {
+  const provider = useApp((s) => s.settings.ai.provider)
+  // Address and model are kept for each provider.
+  const path = f.path === 'ai.model' || f.path === 'ai.baseUrl' ? `${f.path}.${provider}` : f.path
+  const value = useApp((s) => at(s.settings, path))
+  if (f.path === 'supervision.level') return <LevelPicker />
+  const kind = kindOf(f)
+  if (kind === 'toggle') return <label className="check"><input type="checkbox" checked={value as boolean} onChange={(e) => change(path, e.target.checked)} />{f.label}</label>
+  if (kind === 'range') {
+    const [min, max] = RANGES[path]
+    return (
+      <label className="range">{f.label}<output>{Number((value as number).toFixed(2)).toLocaleString('es-ES')}{f.unit}</output>
+        <input type="range" min={min} max={max} step={f.step ?? 0.05} value={value as number} onChange={(e) => change(path, Number(e.target.value))} />
+      </label>
+    )
+  }
+  if (kind === 'choice') {
+    const options = typeof f.options === 'string' ? lists[f.options] : f.options!
+    const now = String(value)
+    return (
+      <label>{f.label}
+        <select value={now} onChange={(e) => change(path, typeof value === 'number' ? Number(e.target.value) : e.target.value)}>
+          {!options.some(([v]) => v === now) && <option value={now}>{now}</option>}
+          {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+        </select>
+      </label>
+    )
+  }
+  const text = (value as string | undefined) ?? ''
+  const box = {
+    defaultValue: text, maxLength: f.long ? 3900 : 490,
+    placeholder: f.path === 'ai.baseUrl' ? PROVIDERS[provider].baseUrl : f.path === 'ai.model' ? PROVIDERS[provider].model ?? f.placeholder : f.placeholder,
+    onBlur: (e: { target: { value: string } }) => e.target.value.trim() !== text && change(path, e.target.value.trim()),
+  }
+  return <label>{f.label}{f.long ? <textarea key={path + text} rows={3} {...box} /> : <input key={path + text} {...box} />}</label>
 }
 
 function MicLevel() {
@@ -59,74 +82,89 @@ function MicLevel() {
   return <div className="meter"><span>Nivel del micrófono</span><progress max={1} value={level} aria-label="Nivel del micrófono" /></div>
 }
 
-export function Settings() {
-  const speech = useApp((s) => s.speech)
+function Programs() {
   const apps = useApp((s) => s.host?.config.apps)
-  const mics = useDevices('audioinput')
-  const cameras = useDevices('videoinput')
   const [app, setApp] = useState('')
-  const [sure, setSure] = useState(false)
-  const names = (files: string[] = []): [string, string][] => files.map((f) => [f, f.replace(/^ggml-|\.(bin|onnx)$/g, '')])
   return (
-    <div className="stack">
-      <Text path="userName" label="Cómo quieres que te llame" />
-
-      <h3>Voz</h3>
-      <Toggle path="voice.micEnabled" label="Micrófono encendido" />
-      <Toggle path="voice.wakeEnabled" label="Responder al oír la palabra de activación" />
-      <Text path="voice.wakeWord" label="Palabra de activación" />
-      <Choice path="voice.micId" label="Micrófono" options={mics} />
-      <MicLevel />
-      <Range path="voice.sensitivity" label="Sensibilidad" />
-      <Range path="voice.silenceMs" label="Silencio que termina una frase" unit=" ms" step={50} />
-      <Range path="voice.awaitMs" label="Espera tras la palabra de activación" unit=" ms" step={500} />
-      <Choice path="voice.language" label="Idioma que hablas" options={[['es', 'Español'], ['ca', 'Catalán'], ['gl', 'Gallego'], ['eu', 'Euskera'], ['en', 'Inglés'], ['auto', 'Detectar']]} />
-      <Choice path="voice.sttModel" label="Modelo de Whisper" options={names(speech?.models)} />
-      <Choice path="voice.voice" label="Voz de JARVIS" options={names(speech?.voices)} />
-      <Range path="voice.rate" label="Velocidad" />
-      <Range path="voice.volume" label="Volumen" />
-
-      <h3>Inteligencia artificial</h3>
-      <Range path="ai.temperature" label="Temperatura (motores locales)" />
-      <Choice path="ai.contextTokens" label="Contexto" options={[4096, 8192, 16384, 32768, 65536, 131072].map((n) => [String(n), `${n.toLocaleString('es-ES')} tokens`])} />
-      <Text path="ai.headroomUrl" label="Compresión con Headroom (opcional)" placeholder="http://localhost:8787" />
-
-      <h3>Cámara</h3>
-      <Toggle path="camera.voiceControl" label="Permitir encenderla y apagarla con órdenes" />
-      <Choice path="camera.deviceId" label="Dispositivo" options={cameras} />
-      <Choice path="camera.width" label="Resolución" options={[['640', '640 × 480'], ['1280', '1280 × 720'], ['1920', '1920 × 1080']]} />
-      <Choice path="camera.fps" label="Fotogramas por segundo" options={[['15', '15'], ['30', '30'], ['60', '60']]} />
-      <p className="note">Los cambios se aplican al volver a encenderla.</p>
-
-      <h3>Gestos</h3>
-      <Range path="gestures.confidence" label="Confianza mínima" />
-      <Range path="gestures.pinchOn" label="Apertura que cuenta como pinza" step={0.01} />
-      <Range path="gestures.smoothing" label="Suavizado" />
-      <Range path="gestures.dwellMs" label="Tiempo de validación" unit=" ms" step={50} />
-      <Range path="gestures.cooldownMs" label="Pausa entre gestos" unit=" ms" step={50} />
-      <Range path="gestures.moveSpeed" label="Velocidad mínima para desplazar" step={0.1} />
-
-      <h3>Interfaz</h3>
-      <Choice path="ui.theme" label="Tema" options={[['electrico', 'Azul eléctrico'], ['cian', 'Cian'], ['hielo', 'Hielo']]} />
-      <Range path="ui.brightness" label="Brillo" />
-      <Range path="ui.opacity" label="Opacidad de los paneles" />
-      <Range path="ui.motion" label="Intensidad de las animaciones" />
-      <Range path="ui.scale" label="Escala" />
-      <button onClick={resetPanels}>Recolocar los paneles</button>
-
-      <h3>Aplicaciones autorizadas</h3>
+    <>
       <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.addApp(app).then(() => setApp('')).then(refreshHost)))}>
         <label className="grow">Nombre<input value={app} onChange={(e) => setApp(e.target.value)} placeholder="spotify" maxLength={60} /></label>
         <button disabled={!app.trim()}>Elegir programa</button>
       </form>
       <ul className="tools">{apps?.map((a) => <li key={a}>{a}<button className="quiet" onClick={() => attempt(host.removeApp(a).then(refreshHost))}>Quitar</button></li>)}</ul>
+    </>
+  )
+}
+export function Autostart() {
+  const on = useApp((s) => !!s.host?.config.autostart)
+  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => attempt(host.autostart(e.target.checked).then(refreshHost))} />Abrir JARVIS al iniciar sesión en Windows</label>
+}
+function Reset() {
+  const [sure, setSure] = useState(false)
+  return sure
+    ? <div className="row"><span className="grow">¿Volver a los ajustes de fábrica?</span><button onClick={() => setSure(false)}>No</button><button className="danger" onClick={() => (setSure(false), attempt(call('settings:reset').then(resetPanels)))}>Restablecer</button></div>
+    : <button className="quiet" onClick={() => setSure(true)}>Restablecer ajustes</button>
+}
 
-      {sure
-        ? <div className="row"><span className="grow">¿Volver a los ajustes de fábrica?</span><button onClick={() => setSure(false)}>No</button><button className="danger" onClick={() => (setSure(false), attempt(call('settings:reset').then(resetPanels)))}>Restablecer</button></div>
-        : <button className="quiet" onClick={() => setSure(true)}>Restablecer ajustes</button>}
-
+/** The ones people change. */
+export function Settings() {
+  const lists = useLists()
+  return (
+    <div className="stack">
+      <button onClick={() => openPanel('ajustes')}>Ver todos los ajustes</button>
+      {Object.entries(FIELDS).map(([title, fields]) => {
+        const common = fields.filter((f) => f.common)
+        return common.length > 0 && <section className="stack" key={title}><h3>{title}</h3>{common.map((f) => <Control key={f.path} f={f} lists={lists} />)}{title === 'Voz' && <MicLevel />}</section>
+      })}
+      <button onClick={resetPanels}>Recolocar los paneles</button>
+      <h3>Aplicaciones autorizadas</h3>
+      <Programs />
       <h3>Acerca de</h3>
       <Facts rows={[['Autor', 'ChoiceZero'], ['Colabora', 'markel2547 (github.com/markel2547)']]} />
+    </div>
+  )
+}
+
+/** What the desktop application keeps, out of reach of the container and of any model. */
+const NATIVE: [string, string, ReactNode][] = [
+  ['Este ordenador', 'abrir iniciar sesion windows arranque', <Autostart key="a" />],
+  ['Agentes', 'permitir modificar archivos carpeta de trabajo claude codex', <AgentPermissions key="b" />],
+  ['Aplicaciones autorizadas', 'programas anadir quitar', <Programs key="c" />],
+]
+
+export function AllSettings() {
+  const lists = useLists()
+  const settings = useApp((s) => s.settings)
+  const [query, setQuery] = useState('')
+  const [onlyChanged, setOnlyChanged] = useState(false)
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  const matches = (text: string) => words.every((w) => fold(text).includes(w))
+  const changed = (f: Field) => JSON.stringify(at(settings, f.path)) !== JSON.stringify(at(defaults, f.path))
+  const sections = Object.entries(FIELDS)
+    .map(([title, fields]) => [title, fields.filter((f) => matches(`${title} ${f.label}`) && (!onlyChanged || changed(f)))] as const)
+    .filter(([, fields]) => fields.length)
+  const native = onlyChanged ? [] : NATIVE.filter(([title, extra]) => matches(`${title} ${extra}`))
+  return (
+    <div className="stack">
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar un ajuste" aria-label="Buscar un ajuste" />
+      <label className="check"><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />Solo los que has cambiado</label>
+      {!sections.length && !native.length && <p className="empty">{onlyChanged && !query ? 'Todo está como viene de fábrica.' : 'Ningún ajuste coincide.'}</p>}
+      {sections.map(([title, fields]) => (
+        <section className="stack" key={title}>
+          <h3>{title}</h3>
+          {fields.map((f) => (
+            <div className="field" key={f.path}>
+              <Control f={f} lists={lists} />
+              {changed(f) && !['ai.model', 'ai.baseUrl'].includes(f.path) && <button className="quiet" onClick={() => change(f.path, at(defaults, f.path))} aria-label={`Valor de fábrica: ${f.label}`}>De fábrica</button>}
+            </div>
+          ))}
+        </section>
+      ))}
+      {native.map(([title, , content]) => <section className="stack" key={title}><h3>{title}</h3>{content}</section>)}
+      {!query && !onlyChanged && <>
+        <p className="note">Las claves se guardan en Conexiones e Inteligencia artificial; las rutinas, en su panel.</p>
+        <Reset />
+      </>}
     </div>
   )
 }

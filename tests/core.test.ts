@@ -143,6 +143,43 @@ it('olvidar borra el recuerdo que se confirmó, o ninguno', async () => {
   expect(await c.call('memory:list', 'gato')).toEqual([])
 })
 
+it('una rutina ejecuta sus pasos, cuenta cada resultado y respeta su supervisión', async () => {
+  const act = vi.fn((_: string, a: Record<string, string>) => `He abierto ${a.name}.`)
+  const c = await client(act, 'no')
+  const ends = async (n: number) => vi.waitFor(() => expect(c.events.filter((e) => e.type === 'tool' && e.name === 'routine' && e.status !== 'running')).toHaveLength(n))
+  await c.call('app:hello', 'Atlantic/Canary', false)
+  expect(process.env.TZ).toBe('Atlantic/Canary')
+  await expect(c.call('app:hello', 'Marte/Olympus', false)).rejects.toThrow()
+  await c.call('routines:save', 0, { name: 'Mañana', steps: ['di Hola', 'abre la calculadora', 'rutina mañana'], trigger: { type: 'start' } })
+  await expect(c.call('routines:save', 0, { name: 'mañana', steps: ['x'], trigger: { type: 'manual' } })).rejects.toThrow('Ya hay')
+  expect((await c.call('assistant:send', 'mañana')).text).toBe('En marcha: Mañana.')
+  await ends(1)
+  const said = () => c.events.flatMap((e) => (e.type === 'routine' ? [e.reply.text] : []))
+  expect(said()).toEqual(['Hola', 'He abierto calculadora.', 'La herramienta «run_routine» no existe.'])
+  const [r] = await c.call('routines:list')
+  expect(r).toMatchObject({ running: false, last: { ok: false } })
+
+  await c.call('routines:save', r.id, { ...r, steps: ['abre la calculadora'], level: 'preguntar' })
+  await c.call('app:hello', 'Europe/Madrid', true)
+  await ends(2)
+  expect(act).toHaveBeenCalledTimes(1)
+  expect(said().at(-1)).toContain('Cancelado')
+
+  expect((await c.call('assistant:send', 'cada 5 minutos abre la calculadora')).text).toContain('Cancelado')
+  await c.call('settings:patch', { supervision: { level: 'aceptar' } })
+  expect((await c.call('assistant:send', 'cada 5 minutos abre la calculadora')).text).toContain('Cada 5 minutos')
+  expect(await c.call('routines:list')).toHaveLength(2)
+
+  await c.call('routines:save', r.id, { ...r, steps: ['espera 50 minutos', 'abre la calculadora'] })
+  await c.call('routines:run', r.id)
+  await expect(c.call('routines:run', r.id)).rejects.toThrow('Ya hay una rutina')
+  await c.call('assistant:cancel')
+  await ends(3)
+  expect(act).toHaveBeenCalledTimes(1)
+  await c.call('settings:reset')
+  for (const { id } of await c.call('routines:list')) await c.call('routines:remove', id)
+})
+
 describe('servicios', () => {
   it('busca en Internet', async () => {
     const c = await client()

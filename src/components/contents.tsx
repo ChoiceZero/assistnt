@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { isLocal, PROVIDERS, type ProviderId } from '../../shared/providers'
 import { CATEGORIES, GESTURES, type Category, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
+import { mayAsk } from '../../shared/supervision'
 import { call, host } from '../bridge'
 import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, patch, refreshAi, refreshHost, start, submit, tracker } from '../jarvis'
 import { errorText, live, set, useApp } from '../store'
 import { Connections, Phone } from './connections'
 import { Desk, Security } from './desk'
-import { Settings } from './Settings'
+import { RoutinesPanel } from './routines'
+import { AllSettings, Settings } from './Settings'
+import { Supervision } from './supervision'
 
 export const attempt = (work: Promise<unknown>) => void work.catch((e) => fail(errorText(e)))
 
@@ -273,7 +276,7 @@ function Gestures() {
         ))}
       </ul>
       <button disabled={!hands} onClick={() => void calibrate().catch((e) => setMessage(errorText(e)))}>Calibrar la pinza</button>
-      <p className="note" role="status">{message || 'La sensibilidad y los tiempos están en Configuración.'}</p>
+      <p className="note" role="status">{message || 'La sensibilidad y los tiempos están en Todos los ajustes.'}</p>
     </div>
   )
 }
@@ -292,19 +295,29 @@ export function ActionLog() {
   )
 }
 function Tools() {
+  const supervision = useApp((s) => s.settings.supervision)
   const [tools] = useLoad(() => call('tools:list'), [])
   return (
     <div className="stack">
       <ActionLog />
       <h3>Lo que puedo hacer</h3>
-      <ul className="tools">{tools?.map((t) => <li key={t.name}>{t.description}{t.confirms && <em>pide permiso</em>}</li>)}</ul>
+      <ul className="tools">{tools?.map((t) => <li key={t.name}>{t.description}{mayAsk(supervision, t) && <em>pide permiso</em>}</li>)}</ul>
     </div>
+  )
+}
+
+export function AgentPermissions() {
+  const config = useApp((s) => s.host?.config)
+  return (
+    <>
+      <label className="check"><input type="checkbox" checked={!!config?.allowEdits} onChange={(e) => attempt(host.allowEdits(e.target.checked).then(refreshHost))} />Pueden modificar archivos en su carpeta de trabajo</label>
+      <div className="row"><span className="grow path">{config?.workspace || 'Carpeta JARVIS de tu usuario'}</span><button onClick={() => attempt(host.pickWorkspace().then(refreshHost))}>Cambiar carpeta</button></div>
+    </>
   )
 }
 
 function AgentsPanel() {
   const agents = useApp((s) => s.host?.agents)
-  const config = useApp((s) => s.host?.config)
   const [chosen, choose] = useState('')
   const [task, setTask] = useState('')
   const [output, setOutput] = useState('')
@@ -332,9 +345,8 @@ function AgentsPanel() {
       )}
       {(busy || output) && <pre className="output" role="status">{busy ? 'Trabajando...' : output}</pre>}
       <h3>Permisos</h3>
-      <label className="check"><input type="checkbox" checked={!!config?.allowEdits} onChange={(e) => attempt(host.allowEdits(e.target.checked).then(refreshHost))} />Permitir que modifiquen archivos en su carpeta de trabajo</label>
+      <AgentPermissions />
       {agent?.ownPermissions && <p className="warning">{agent.label} ignora este ajuste: aplica los permisos de su propia configuración.</p>}
-      <div className="row"><span className="grow path">{config?.workspace || 'Carpeta JARVIS de tu usuario'}</span><button onClick={() => attempt(host.pickWorkspace().then(refreshHost))}>Cambiar carpeta</button></div>
       <h3>Compatibles</h3>
       <ul className="tools">{agents?.map((a) => <li key={a.id}>{a.label}<em>{a.installed ? 'instalado' : a.url.replace('https://', '')}</em></li>)}</ul>
       <button className="quiet" onClick={() => attempt(refreshHost())}>Buscar de nuevo</button>
@@ -363,5 +375,5 @@ function Status() {
 export const CONTENT: Record<PanelId, ComponentType> = {
   conversacion: Conversation, ia: Brain, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
   herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
-  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security,
+  escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings,
 }

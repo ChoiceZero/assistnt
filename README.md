@@ -34,11 +34,41 @@ Di «Jarvis» y la orden, o escríbela abajo.
 | Imágenes | «crea una imagen de un faro de noche» |
 | Teléfono Android | «mira el móvil», «abre WhatsApp en el móvil», «toca Enviar en el móvil» |
 | Interfaz | «abre el panel de memoria», «cierra todos los paneles», «modo privacidad» |
+| Rutinas | «rutina buenos días», «todos los días a las 8 lee mi correo», «recuérdame llamar a Ana a las 17:30», «pausa la rutina buenos días» |
 | Agentes | «pide a Claude que resuma este proyecto», «estado de Hermes» |
 
-Lo que no encaja en una orden fija lo interpreta la IA, que puede usar las mismas funciones. Borrar, cerrar ventanas, olvidar, encargar trabajo a un agente, enviar mensajes y tocar o escribir en el teléfono piden siempre tu permiso.
+Lo que no encaja en una orden fija lo interpreta la IA, que puede usar las mismas funciones.
 
 Con la cámara encendida: mano abierta abre el menú, puño lo cierra, pinza pulsa o arrastra, mano en movimiento desplaza el panel activo, y separar o juntar las dos manos cambia su tamaño.
+
+## Rutinas y automatizaciones
+
+Una rutina es una lista de órdenes, las mismas que dirías en voz alta, una por línea. Además, «di...» lee un texto y «espera 10 segundos» hace una pausa. Se crean en el panel **Rutinas** o hablando, y empiezan:
+
+- cuando lo pides;
+- a una hora, un día suelto o los días de la semana que elijas;
+- cada cierto número de minutos;
+- al abrir JARVIS;
+- al llegar un correo, si has conectado tu cuenta (se mira cada cinco minutos);
+- al abrirse la ventana de un programa.
+
+Solo funcionan con JARVIS abierto, y las horas que pasen con él cerrado no se recuperan. En el mismo panel puedes hacer que se abra al iniciar sesión en Windows. Cada rutina puede tener su propio nivel de supervisión.
+
+## Supervisión
+
+Tú decides en el panel **Supervisión** cuándo tiene que pedirte permiso. El indicador «Permisos» de arriba muestra siempre el nivel.
+
+| Nivel | Qué pasa |
+|---|---|
+| Preguntar todo | Pregunta antes de cada función, también las inofensivas |
+| Preguntar solo algunas cosas | El de fábrica. Pregunta antes de borrar, cerrar ventanas, olvidar, encargar trabajo a un agente, enviar mensajes o tocar el teléfono. Puedes cambiarlo función por función |
+| Aceptar todo | No pregunta nunca |
+
+Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo o una página puede borrar archivos o enviar mensajes sin que lo veas antes. El nivel solo se cambia desde el panel: ni la voz ni la IA pueden hacerlo. Lo que pulsas tú en un panel se hace sin preguntar.
+
+## Ajustes
+
+**Configuración** reúne lo más habitual. **Todos los ajustes** los tiene todos, con un buscador, un filtro para ver solo los que has cambiado y un botón para devolver cada uno a su valor de fábrica.
 
 ## Conexiones
 

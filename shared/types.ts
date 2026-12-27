@@ -1,4 +1,5 @@
 import type { ProviderId } from './providers'
+import type { Routine, RoutineDraft } from './routines'
 
 export type Mode = 'normal' | 'escritorio' | 'vision' | 'holografico' | 'silencioso' | 'privacidad'
 export const MODES: Record<Mode, string> = {
@@ -9,6 +10,14 @@ export const MODES: Record<Mode, string> = {
   silencioso: 'Silencioso',
   privacidad: 'Privacidad',
 }
+
+/** Who decides before JARVIS does something. */
+export const LEVELS = {
+  preguntar: 'Preguntar todo',
+  elegir: 'Preguntar solo algunas cosas',
+  aceptar: 'Aceptar todo',
+} as const
+export type Level = keyof typeof LEVELS
 
 export type CameraState = 'DISABLED' | 'REQUESTING_PERMISSION' | 'INITIALIZING' | 'ACTIVE' | 'STOPPING' | 'ERROR'
 export type CoreState = 'idle' | 'listening' | 'processing' | 'thinking' | 'speaking' | 'executing' | 'error'
@@ -38,7 +47,10 @@ export const PANELS = {
   telefono: 'Teléfono',
   conexiones: 'Conexiones',
   seguridad: 'Seguridad',
+  rutinas: 'Rutinas',
+  supervision: 'Supervisión',
   configuracion: 'Configuración',
+  ajustes: 'Todos los ajustes',
 } as const
 export type PanelId = keyof typeof PANELS
 /** x and y are the panel centre as a fraction of the window; w and h are pixels. */
@@ -54,6 +66,12 @@ export interface Settings {
     temperature: number
     contextTokens: number
     headroomUrl: string
+    /** Added by the user to the fixed character. */
+    instructions: string
+    /** Tool rounds before it has to answer. */
+    maxSteps: number
+    historyMessages: number
+    memories: number
   }
   voice: {
     micEnabled: boolean
@@ -64,6 +82,9 @@ export interface Settings {
     language: string
     silenceMs: number
     awaitMs: number
+    chime: boolean
+    /** Listen while speaking, so the user can cut in. */
+    interrupt: boolean
     sttModel: string
     voice: string
     /** ElevenLabs is optional and sends what JARVIS says to its servers. */
@@ -73,7 +94,16 @@ export interface Settings {
     volume: number
   }
   images: { provider: '' | 'openai' | 'gemini' | 'xai'; model: string }
-  email: { server: string; user: string }
+  email: { server: string; user: string; count: number }
+  search: { language: string; results: number }
+  supervision: {
+    level: Level
+    /** By tool, for the level in between: 'siempre', 'nunca', or nothing to ask when it is delicate. */
+    ask: Record<string, string>
+    waitS: number
+    voiceAnswers: boolean
+  }
+  routines: { enabled: boolean; speak: boolean; stopOnError: boolean }
   camera: { deviceId: string; width: number; fps: number; voiceControl: boolean }
   gestures: {
     enabled: boolean
@@ -91,12 +121,14 @@ export interface Settings {
     motion: number
     scale: number
     theme: 'electrico' | 'cian' | 'hielo'
+    hologram: boolean
+    clock: boolean
     panels: Partial<Record<PanelId, PanelLayout>>
   }
 }
 
 /** What belongs to this computer and never leaves the desktop application. */
-export interface HostConfig { workspace: string; allowEdits: boolean; apps: string[] }
+export interface HostConfig { workspace: string; allowEdits: boolean; apps: string[]; autostart: boolean }
 /** What the application tells the core about the computer. */
 export interface HostInfo { apps: string[]; agents: string[]; phone: boolean; secrets: Record<string, { host: string; value: string }> }
 /** Everything the core may ask the application to do on the computer. */
@@ -160,6 +192,10 @@ export type MainEvent =
   | { type: 'tool'; id: number; name: string; say: string; status: 'running' | 'ok' | 'error' }
   | { type: 'settings'; settings: Settings }
   | { type: 'memory' }
+  /** The list or what is running has changed. */
+  | { type: 'routines' }
+  /** What one step of a routine has answered. */
+  | { type: 'routine'; reply: Reply }
   /** Something the user should know that is not the answer to anything. */
   | { type: 'notice'; text: string }
   | { type: 'pull'; model: string; status: string; percent: number; done: boolean; error?: string }
@@ -188,6 +224,13 @@ export interface CoreApi {
   'actions:clear': () => void
   'tools:list': () => ToolInfo[]
   'agents:run': (id: string, task: string) => string
+  'routines:list': () => (Routine & { running: boolean })[]
+  /** With id 0 it is a new one. */
+  'routines:save': (id: number, routine: RoutineDraft) => void
+  'routines:remove': (id: number) => void
+  'routines:run': (id: number) => void
+  /** On every connection: the container does not know the time zone. `opened` is true once per start of the application. */
+  'app:hello': (zone: string, opened: boolean) => void
   'ui:result': (id: number, ok: boolean, value: string) => void
   'log:error': (message: string) => void
 }
