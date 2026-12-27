@@ -15,12 +15,13 @@ export function Setup() {
   const [name, setName] = useState(settings.userName)
   const [mic, setMic] = useState(settings.voice.micEnabled)
   const [model, setModel] = useState(true)
+  const [check, setCheck] = useState(true)
   useEffect(() => void dialog.current?.showModal(), [])
   const missing = ai?.provider === 'ollama' && ai.online && !ai.modelReady
   const save = async () => {
     const lang = language()
     // JARVIS starts by listening, understanding and searching in the language of the screen.
-    await patch({ userName: name.trim(), voice: { micEnabled: mic, language: lang }, search: { language: lang } })
+    await patch({ userName: name.trim(), voice: { micEnabled: mic, language: lang }, search: { language: lang }, updates: { check } })
     await endSetup()
     openPanel('ayuda')
     if (missing && model) await call('ai:pull', ai.model)
@@ -41,6 +42,8 @@ export function Setup() {
         {missing
           ? <label className="check"><input type="checkbox" checked={model} onChange={(e) => setModel(e.target.checked)} />{t`Descargar ahora el modelo de IA (${ai.model}, 1,9 GB)`}</label>
           : !ai?.modelReady && <p className="note">{t`El motor de IA todavía no responde. Podrás elegirlo en el panel Inteligencia artificial.`}</p>}
+        <label className="check"><input type="checkbox" checked={check} onChange={(e) => setCheck(e.target.checked)} />{t`Buscar una versión nueva una vez al día`}</label>
+        <p className="note">{t`Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.`}</p>
         <div>
           <button type="button" className="skip" onClick={() => attempt(endSetup())}>{t`Omitir`}</button>
           <button>{t`Empezar`}</button>

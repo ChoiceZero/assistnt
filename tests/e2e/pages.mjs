@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { check, finish, launch, profile, shots, skipSetup, step, talk, until } from './app.mjs'
+import { check, finish, launch, profile, releases, shots, skipSetup, step, talk, until } from './app.mjs'
 
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'], true)
 await step('primera configuración: no toca el micrófono antes de explicarlo', async () => {
@@ -58,6 +58,16 @@ if (native) await step('acerca de: versión, enlaces e informe de un fallo', asy
   await until(() => native.links.at(-1) === 'https://github.com/ChoiceZero/assistnt', () => native.links.join())
   await p.getByText('Informar de un fallo').click()
   await until(() => /issues\/new\?labels=bug&body=.*JARVIS\+\d.*Windows\+11/.test(native.links.at(-1)), () => native.links.join())
+  await p.getByText('Buscar una versión nueva', { exact: true }).click()
+  await p.getByText('Hay una versión nueva: 2099.1.1').waitFor()
+  await p.getByText('2099.1.1, ').click()
+  check((await p.locator('.notes').innerText()) === '<b>Mejoras</b>', 'interpreta las notas')
+  await page.screenshot({ path: join(shots, 'novedades.png') })
+  await p.getByText('Ver y descargar').click()
+  await until(() => native.links.at(-1).endsWith('/releases/tag/2099.1.1'), () => native.links.join())
+  releases.list = null
+  await p.getByText('Buscar una versión nueva', { exact: true }).click()
+  await until(async () => (await page.locator('.chat').innerText()).includes('todavía no es público'), 'no explica el fallo')
   await p.getByText('Licencia de JARVIS').click()
   await until(async () => (await p.locator('pre').first().innerText()).includes('GNU GENERAL PUBLIC LICENSE'), 'no enseña la licencia')
   await p.getByText('Programas y bibliotecas').click()

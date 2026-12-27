@@ -14,6 +14,7 @@ export const defaults: Settings = {
   email: { server: '', user: '', count: 5 },
   search: { language: 'es', results: 6 },
   supervision: { level: 'elegir', ask: {}, waitS: 55, voiceAnswers: true },
+  updates: { check: false },
   routines: { enabled: true, speak: true, stopOnError: false },
   camera: { deviceId: '', width: 640, fps: 30, voiceControl: true },
   gestures: {

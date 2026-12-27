@@ -938,5 +938,19 @@
   "Cámara en Windows": "Cámara en Windows",
   "JARVIS no pide más permisos al sistema. Lo que puede hacer en tu ordenador se decide en Supervisión.": "JARVIS non lle pide máis permisos ao sistema. O que pode facer no teu ordenador decídese en Supervisión.",
   "No tengo permiso para usar el micrófono. Puedes darlo en el panel Tus datos.": "Non teño permiso para usar o micrófono. Podes dalo no panel Os teus datos.",
-  "No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.": "Non teño permiso para usar a cámara. Podes dalo no panel Os teus datos."
+  "No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.": "Non teño permiso para usar a cámara. Podes dalo no panel Os teus datos.",
+  "No he podido conectar con GitHub.": "Non puiden conectar con GitHub.",
+  "GitHub no encuentra las versiones: el proyecto todavía no es público.": "GitHub non atopa as versións: o proxecto aínda non é público.",
+  "GitHub ha respondido con un error ({0}). Prueba más tarde.": "GitHub respondeu cun erro ({0}). Proba máis tarde.",
+  "Buscar una versión nueva una vez al día": "Buscar unha versión nova unha vez ao día",
+  "Buscar una versión nueva": "Buscar unha versión nova",
+  "Hay una versión nueva de JARVIS, la {0}. Está en el panel Acerca de.": "Hai unha versión nova de JARVIS, a {0}. Está no panel Acerca de.",
+  "Novedades": "Novidades",
+  "Hay una versión nueva: {0}.": "Hai unha versión nova: {0}.",
+  "Tienes la última versión.": "Tes a última versión.",
+  "Ver y descargar": "Ver e descargar",
+  "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "Pregúntase a GitHub, que ve o enderezo IP da túa conexión. Non se descarga nada só.",
+  "Sin notas.": "Sen notas.",
+  "Todas las versiones": "Todas as versións",
+  "Buscando...": "Buscando..."
 }

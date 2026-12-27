@@ -36,8 +36,12 @@ const freePort = () => new Promise((ok) => {
 })
 
 const token = randomBytes(32).toString('hex')
+/** Stands in for GitHub. */
+export const releases = { list: [{ tag_name: '2099.1.1', published_at: '2099-01-02T00:00:00Z', prerelease: false, body: '<b>Mejoras</b>' }, { tag_name: '2099.2.1-nightly.1', published_at: '2099-02-02T00:00:00Z', prerelease: true, body: '' }] }
+const github = createServer((_, res) => (releases.list ? res.end(JSON.stringify(releases.list)) : res.writeHead(404).end())).listen(0, '127.0.0.1')
+github.unref()
 async function startCore(data, port) {
-  const child = start(process.execPath, [join(root, 'infra/core.mjs')], { env: { ...process.env, JARVIS_TOKEN: token, DATA_DIR: data, SPEECH_DIR: join(root, 'resources/speech'), PORT: port }, stdio: ['ignore', 'ignore', 'inherit'] })
+  const child = start(process.execPath, [join(root, 'infra/core.mjs')], { env: { ...process.env, JARVIS_TOKEN: token, DATA_DIR: data, SPEECH_DIR: join(root, 'resources/speech'), PORT: port, RELEASES_URL: `http://127.0.0.1:${github.address().port}` }, stdio: ['ignore', 'ignore', 'inherit'] })
   await until(() => fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false), 'el núcleo no arranca')
   return child
 }

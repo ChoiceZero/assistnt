@@ -938,5 +938,19 @@
   "Cámara en Windows": "Càmera al Windows",
   "JARVIS no pide más permisos al sistema. Lo que puede hacer en tu ordenador se decide en Supervisión.": "JARVIS no demana més permisos al sistema. El que pot fer al teu ordinador es decideix a Supervisió.",
   "No tengo permiso para usar el micrófono. Puedes darlo en el panel Tus datos.": "No tinc permís per fer servir el micròfon. El pots donar al tauler Les teves dades.",
-  "No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.": "No tinc permís per fer servir la càmera. El pots donar al tauler Les teves dades."
+  "No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.": "No tinc permís per fer servir la càmera. El pots donar al tauler Les teves dades.",
+  "No he podido conectar con GitHub.": "No m'he pogut connectar amb GitHub.",
+  "GitHub no encuentra las versiones: el proyecto todavía no es público.": "GitHub no troba les versions: el projecte encara no és públic.",
+  "GitHub ha respondido con un error ({0}). Prueba más tarde.": "GitHub ha respost amb un error ({0}). Prova-ho més tard.",
+  "Buscar una versión nueva una vez al día": "Cerca una versió nova un cop al dia",
+  "Buscar una versión nueva": "Cerca una versió nova",
+  "Hay una versión nueva de JARVIS, la {0}. Está en el panel Acerca de.": "Hi ha una versió nova de JARVIS, la {0}. És al tauler Quant a.",
+  "Novedades": "Novetats",
+  "Hay una versión nueva: {0}.": "Hi ha una versió nova: {0}.",
+  "Tienes la última versión.": "Tens l'última versió.",
+  "Ver y descargar": "Veure i baixar",
+  "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "Es pregunta a GitHub, que veu l'adreça IP de la teva connexió. No es baixa res sol.",
+  "Sin notas.": "Sense notes.",
+  "Todas las versiones": "Totes les versions",
+  "Buscando...": "Cercant..."
 }

@@ -938,5 +938,19 @@
   "Cámara en Windows": "Kamera Windowsen",
   "JARVIS no pide más permisos al sistema. Lo que puede hacer en tu ordenador se decide en Supervisión.": "JARVISek ez dio sistemari beste baimenik eskatzen. Zure ordenagailuan zer egin dezakeen Gainbegiratzea panelean erabakitzen da.",
   "No tengo permiso para usar el micrófono. Puedes darlo en el panel Tus datos.": "Ez dut mikrofonoa erabiltzeko baimenik. Zure datuak panelean eman dezakezu.",
-  "No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.": "Ez dut kamera erabiltzeko baimenik. Zure datuak panelean eman dezakezu."
+  "No tengo permiso para usar la cámara. Puedes darlo en el panel Tus datos.": "Ez dut kamera erabiltzeko baimenik. Zure datuak panelean eman dezakezu.",
+  "No he podido conectar con GitHub.": "Ezin izan naiz GitHubera konektatu.",
+  "GitHub no encuentra las versiones: el proyecto todavía no es público.": "GitHubek ez ditu bertsioak aurkitzen: proiektua ez da oraindik publikoa.",
+  "GitHub ha respondido con un error ({0}). Prueba más tarde.": "GitHubek errore batekin erantzun du ({0}). Saiatu geroago.",
+  "Buscar una versión nueva una vez al día": "Bilatu bertsio berri bat egunean behin",
+  "Buscar una versión nueva": "Bilatu bertsio berri bat",
+  "Hay una versión nueva de JARVIS, la {0}. Está en el panel Acerca de.": "JARVISen bertsio berri bat dago, {0}. Honi buruz panelean dago.",
+  "Novedades": "Berritasunak",
+  "Hay una versión nueva: {0}.": "Bertsio berri bat dago: {0}.",
+  "Tienes la última versión.": "Azken bertsioa duzu.",
+  "Ver y descargar": "Ikusi eta deskargatu",
+  "Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.": "GitHuberi galdetzen zaio, eta zure konexioaren IP helbidea ikusten du. Ezer ez da bere kabuz deskargatzen.",
+  "Sin notas.": "Oharrik gabe.",
+  "Todas las versiones": "Bertsio guztiak",
+  "Buscando...": "Bilatzen..."
 }

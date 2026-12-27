@@ -447,6 +447,7 @@ export async function start(): Promise<void> {
     applySettings(await call('settings:get'), true)
     if (first) restorePanels()
     if (first) await call('app:opened')
+    if (first && get().settings.updates.check) void call('updates:list', 'daily').then(({ newer }) => newer && add({ from: 'jarvis', text: t`Hay una versión nueva de JARVIS, la ${newer}. Está en el panel Acerca de.` }), () => {})
     first = false
   } catch (e) {
     set({ infra: { state: 'error', detail: errorText(e) } })

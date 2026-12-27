@@ -16,9 +16,10 @@ import { Routines } from './routines'
 import { catalog } from './tools/catalog'
 import { newestMail } from './tools/outside'
 import { Toolbox } from './tools/toolbox'
+import { updates } from './updates'
 import { Speech } from './voice/speech'
 
-interface Options { token: string; db: string; speechDir: string; /** Address of SearXNG, if there is one. */ search?: string; port: number; listen: string; log: (m: string) => void }
+interface Options { token: string; db: string; speechDir: string; /** Address of SearXNG, if there is one. */ search?: string; /** Where the versions are listed; tests use their own. */ releases?: string; port: number; listen: string; log: (m: string) => void }
 
 const text = (v: unknown, max: number): string => {
   if (typeof v !== 'string' || v.length > max) throw new Error(t`Dato no válido`)
@@ -45,7 +46,7 @@ async function body(req: IncomingMessage, max = 1_000_000): Promise<string> {
 }
 
 /** The assistant itself. It never touches the computer: it asks the desktop application, which owns that. */
-export async function serve({ token, db, speechDir, search, port, listen, log }: Options): Promise<{ port: number; close: () => Promise<void> }> {
+export async function serve({ token, db, speechDir, search, releases, port, listen, log }: Options): Promise<{ port: number; close: () => Promise<void> }> {
   const allowed = (given: unknown) => timingSafeEqual(digest(given), digest(token))
   const store = new Store(db)
   let client: WebSocket | undefined
@@ -232,6 +233,10 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     },
     'app:opened': () => routines.opened(),
     'setup:pending': () => store.get('setup') === 'pending',
+    'updates:list': (when) => {
+      if (!['stored', 'daily', 'now'].includes(when)) throw new Error(t`Dato no válido`)
+      return updates(store, when, releases)
+    },
     'stats:get': () => ({ ...store.stats(), routines: routines.all().length }),
     'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all() }),
     'data:import': (file, replace) => {

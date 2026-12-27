@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import icon from '../../assets/icon.svg'
 import { APP } from '../../shared/app'
-import { t, tr } from '../../shared/i18n'
-import { host } from '../bridge'
+import { locale, t, tr } from '../../shared/i18n'
+import type { Updates } from '../../shared/types'
+import { call, host } from '../bridge'
+import { patch } from '../jarvis'
 import { bugReport } from '../report'
+import { useApp } from '../store'
 import { attempt } from './contents'
 
 /** Opens in the system's browser: nothing from outside is ever shown inside the application. */
@@ -21,6 +24,38 @@ function Text({ title, file }: { title: string; file: string }) {
       <summary>{title}</summary>
       <pre className="output" tabIndex={0}>{text}</pre>
     </details>
+  )
+}
+
+/** Notes come from outside: they are shown as plain text. */
+function News() {
+  const check = useApp((s) => s.settings.updates.check)
+  const [when, setWhen] = useState<'stored' | 'now'>('stored')
+  const [found, setFound] = useState<Updates | null>(null)
+  const online = useApp((s) => s.infra.state === 'online')
+  useEffect(() => void call('updates:list', 'stored').then(setFound, () => {}), [online])
+  const ask = () => {
+    setWhen('now')
+    attempt(call('updates:list', 'now').then(setFound).finally(() => setWhen('stored')))
+  }
+  return (
+    <>
+      <h3>{t`Novedades`}</h3>
+      {!!found?.at && <p className={found.newer ? 'warning' : 'good'} role="status">{found.newer ? t`Hay una versión nueva: ${found.newer}.` : t`Tienes la última versión.`}</p>}
+      <div className="row">
+        <button disabled={when === 'now'} onClick={ask}>{when === 'now' ? t`Buscando...` : t`Buscar una versión nueva`}</button>
+        {found?.newer && <button onClick={() => attempt(host.openLink(`${APP.repo}/releases/tag/${found.newer}`))}>{t`Ver y descargar`}</button>}
+      </div>
+      <label className="check"><input type="checkbox" checked={check} onChange={(e) => void patch({ updates: { check: e.target.checked } })} />{t`Buscar una versión nueva una vez al día`}</label>
+      <p className="note">{t`Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.`}</p>
+      {found?.releases.slice(0, 10).map((r) => (
+        <details key={r.version}>
+          <summary>{r.version}, {new Date(r.date).toLocaleDateString(locale())}</summary>
+          <p className="notes">{r.notes || t`Sin notas.`}</p>
+        </details>
+      ))}
+      <External url={`${APP.repo}/releases`}>{t`Todas las versiones`}</External>
+    </>
   )
 }
 
@@ -43,6 +78,7 @@ export function About() {
         <button onClick={() => attempt(navigator.clipboard.writeText(APP.version).then(() => setCopied(true)))}>{copied ? t`Copiada` : t`Copiar`}</button>
       </div>
       <div className="row"><External url={APP.repo}>{t`Código fuente`}</External></div>
+      <News />
       <ReportBug />
       <p className="note">{t`Se abre en tu navegador un informe con la versión, el sistema y el tipo del último error. Lo revisas tú antes de enviarlo: es público.`}</p>
       <h3>{t`Desarrollo`}</h3>

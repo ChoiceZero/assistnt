@@ -107,6 +107,8 @@ export interface Settings {
     waitS: number
     voiceAnswers: boolean
   }
+  /** Asking GitHub for a new version shows it the address of this computer. */
+  updates: { check: boolean }
   routines: { enabled: boolean; speak: boolean; stopOnError: boolean }
   camera: { deviceId: string; width: number; fps: number; voiceControl: boolean }
   gestures: {
@@ -166,6 +168,10 @@ export interface Stats {
   /** Among the ones still in the history. */
   actions: number; actionsOk: number
 }
+
+export interface Release { version: string; date: string; /** As written on GitHub. */ notes: string }
+/** `at` is when GitHub was last asked, 0 if never. `newer` is empty when this is the last version. */
+export interface Updates { at: number; releases: Release[]; newer: string }
 
 export interface Reply {
   text: string
@@ -253,6 +259,7 @@ export interface CoreApi {
   'app:opened': () => void
   /** Nobody has used this JARVIS yet. */
   'setup:pending': () => boolean
+  'updates:list': (when: 'stored' | 'daily' | 'now') => Updates
   'stats:get': () => Stats
   /** One JSON file, without keys. */
   'data:export': () => string

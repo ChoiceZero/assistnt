@@ -27,6 +27,7 @@ export const FIELDS: Record<string, Field[]> = {
   General: [
     { path: 'userName', label: 'Cómo quieres que te llame', common: true },
     { path: 'mode', label: 'Modo', options: Object.entries(MODES) },
+    { path: 'updates.check', label: 'Buscar una versión nueva una vez al día' },
   ],
   Supervisión: [
     { path: 'supervision.level', label: 'Permisos antes de actuar' },

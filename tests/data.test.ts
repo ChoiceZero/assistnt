@@ -1,13 +1,15 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../core/memory/store'
 import { exportData, readBackup } from '../core/data'
+import { updates } from '../core/updates'
 import { Toolbox } from '../core/tools/toolbox'
 import { APP } from '../shared/app'
 import { at, FIELDS, kindOf } from '../shared/fields'
 import { defaults, merge, RANGES } from '../shared/settings'
+import { compare } from '../shared/version'
 
 describe('memoria', () => {
   it('guarda, busca sin acentos, actualiza y borra', () => {
@@ -133,5 +135,26 @@ describe('copia de los datos', () => {
     expect(s.list()).toHaveLength(1)
     s.wipe()
     expect([s.list(), s.search('Ana')]).toEqual([[], []])
+  })
+})
+
+describe('versiones', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('se comparan por números, y las de prueba van antes', () => {
+    const order = ['0.1.0', '2026.9.10', '2026.12.1', '2026.12.2-nightly.2', '2026.12.2-nightly.10', '2026.12.2', '2027.1.1']
+    expect([...order].reverse().sort(compare)).toEqual(order)
+    expect(compare('v2026.12.1', '2026.12.1')).toBe(0)
+  })
+  it('pregunta una vez al día y no ofrece las de prueba a quien no las usa', async () => {
+    const list = [{ tag_name: '2026.12.1', published_at: '', body: 'a', prerelease: false }, { tag_name: '2026.12.2-nightly.1', published_at: '', body: null, prerelease: true }, { tag_name: 'otra', published_at: '', body: '', prerelease: false }]
+    const fetch = vi.fn(async () => Response.json(list))
+    vi.stubGlobal('fetch', fetch)
+    const s = new Store(':memory:')
+    expect((await updates(s, 'stored', '')).at).toBe(0)
+    expect(fetch).not.toHaveBeenCalled()
+    expect((await updates(s, 'daily', '', '0.1.0')).newer).toBe('2026.12.1')
+    expect((await updates(s, 'daily', '', '2026.12.1')).newer).toBe('')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect((await updates(s, 'now', '', '2026.12.1-nightly.3')).newer).toBe('2026.12.2-nightly.1')
   })
 })
