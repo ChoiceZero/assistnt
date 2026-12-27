@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { locale, t, texts } from '../../shared/i18n'
 import { MODES, PANELS, type CoreState, type Mode, type PanelId } from '../../shared/types'
 import { Hologram } from '../holograms/Hologram'
 import { answerConfirm, listen, setMode, start, stopTalking, submit } from '../jarvis'
@@ -7,27 +8,27 @@ import { coreState, live, set, useApp } from '../store'
 import { CONTENT } from './contents'
 import { Panel } from './Panel'
 
-const STATE_TEXT: Record<CoreState, string> = {
+const STATE_TEXT: Record<CoreState, string> = texts({
   idle: 'En espera', listening: 'Escuchando', processing: 'Transcribiendo', thinking: 'Pensando',
   speaking: 'Hablando', executing: 'Ejecutando', error: 'Error',
-}
+})
 const IDS = Object.keys(PANELS) as PanelId[]
 
 function Indicators() {
   const s = useApp((s) => s)
   const items: { id: PanelId; label: string; value: string; tone: 'on' | 'off' | 'bad' | 'live' }[] = [
-    { id: 'ia', label: 'IA', value: s.ai?.online ? (s.ai.modelReady ? s.ai.model : 'Sin modelo') : 'Sin conexión', tone: s.ai?.modelReady ? 'on' : 'bad' },
-    { id: 'configuracion', label: 'Micrófono', value: s.mic === 'on' ? (s.awaiting ? 'Te escucho' : 'Activo') : s.mic === 'error' ? 'Error' : 'Apagado', tone: s.mic === 'on' ? 'live' : s.mic === 'error' ? 'bad' : 'off' },
-    { id: 'camara', label: 'Cámara', value: s.camera === 'ACTIVE' ? 'Activa' : s.camera === 'ERROR' ? 'Error' : s.camera === 'DISABLED' ? 'Apagada' : 'Preparando', tone: s.camera === 'ACTIVE' ? 'live' : s.camera === 'ERROR' ? 'bad' : 'off' },
-    { id: 'gestos', label: 'Gestos', value: s.hands ? `${s.handCount} ${s.handCount === 1 ? 'mano' : 'manos'}` : 'Apagados', tone: s.hands ? 'on' : 'off' },
-    { id: 'memoria', label: 'Memoria', value: 'Local', tone: 'on' },
-    { id: 'supervision', label: 'Permisos', value: { preguntar: 'Pregunta todo', elegir: 'Pregunta', aceptar: 'Acepta todo' }[s.settings.supervision.level], tone: s.settings.supervision.level === 'aceptar' ? 'bad' : 'on' },
+    { id: 'ia', label: t`IA`, value: s.ai?.online ? (s.ai.modelReady ? s.ai.model : t`Sin modelo`) : t`Sin conexión`, tone: s.ai?.modelReady ? 'on' : 'bad' },
+    { id: 'configuracion', label: t`Micrófono`, value: s.mic === 'on' ? (s.awaiting ? t`Te escucho` : t`Activo`) : s.mic === 'error' ? t`Error` : t`Apagado`, tone: s.mic === 'on' ? 'live' : s.mic === 'error' ? 'bad' : 'off' },
+    { id: 'camara', label: t`Cámara`, value: s.camera === 'ACTIVE' ? t`Activa` : s.camera === 'ERROR' ? t`Error` : s.camera === 'DISABLED' ? t`Apagada` : t`Preparando`, tone: s.camera === 'ACTIVE' ? 'live' : s.camera === 'ERROR' ? 'bad' : 'off' },
+    { id: 'gestos', label: t`Gestos`, value: s.hands ? s.handCount === 1 ? t`1 mano` : t`${s.handCount} manos` : t`Apagados`, tone: s.hands ? 'on' : 'off' },
+    { id: 'memoria', label: t`Memoria`, value: t`Local`, tone: 'on' },
+    { id: 'supervision', label: t`Permisos`, value: { preguntar: t`Pregunta todo`, elegir: t`Pregunta`, aceptar: t`Acepta todo` }[s.settings.supervision.level], tone: s.settings.supervision.level === 'aceptar' ? 'bad' : 'on' },
   ]
   return (
     <ul className="indicators">
       {items.map((i) => (
         <li key={i.id}>
-          <button className={`indicator ${i.tone}`} onClick={() => openPanel(i.id)} title={`Abrir ${PANELS[i.id]}`}>
+          <button className={`indicator ${i.tone}`} onClick={() => openPanel(i.id)} title={t`Abrir ${PANELS[i.id]}`}>
             <span className="dot" />{i.label}<b>{i.value}</b>
           </button>
         </li>
@@ -55,12 +56,12 @@ function Rail() {
   const menu = useApp((s) => s.menu)
   const none = useApp((s) => s.order.length === 0)
   return (
-    <nav className="rail" aria-label="Paneles">
-      <button aria-pressed={none} onClick={closePanels} title="Cerrar todos los paneles"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Inicio</button>
+    <nav className="rail" aria-label={t`Paneles`}>
+      <button aria-pressed={none} onClick={closePanels} title={t`Cerrar todos los paneles`}><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />{t`Inicio`}</button>
       {RAIL.map(([id, d]) => (
-        <button key={id} aria-pressed={panels[id].open} onClick={() => (panels[id].open ? closePanel(id) : openPanel(id))}><Icon d={d} />{id === 'configuracion' ? 'Ajustes' : PANELS[id]}</button>
+        <button key={id} aria-pressed={panels[id].open} onClick={() => (panels[id].open ? closePanel(id) : openPanel(id))}><Icon d={d} />{id === 'configuracion' ? t`Ajustes` : PANELS[id]}</button>
       ))}
-      <button className="menu-button" onClick={() => set({ menu: !menu })} aria-expanded={menu}><Icon d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />Todos</button>
+      <button className="menu-button" onClick={() => set({ menu: !menu })} aria-expanded={menu}><Icon d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />{t`Todos`}</button>
     </nav>
   )
 }
@@ -72,7 +73,7 @@ function Clock() {
     const timer = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return <p className="clock">{mode}<time>{now.toLocaleTimeString('es-ES')}</time>{now.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+  return <p className="clock">{mode}<time>{now.toLocaleTimeString(locale())}</time>{now.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}</p>
 }
 
 function CommandBar() {
@@ -80,14 +81,14 @@ function CommandBar() {
   const state = useApp(coreState)
   const { heard, awaiting, micOff, wake } = useStatus()
   const busy = state === 'speaking' || state === 'thinking' || state === 'executing'
-  const hint = awaiting ? 'Dime' : heard || (micOff ? 'Escribe una orden' : `Di «${wake}» o escribe una orden`)
+  const hint = awaiting ? t`Dime` : heard || (micOff ? t`Escribe una orden` : t`Di «${wake}» o escribe una orden`)
   return (
     <form className="command" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
-      <button type="button" className={`mic ${awaiting ? 'active' : ''}`} onClick={() => void listen()} aria-pressed={awaiting} aria-label="Hablar sin decir la palabra de activación">
+      <button type="button" className={`mic ${awaiting ? 'active' : ''}`} onClick={() => void listen()} aria-pressed={awaiting} aria-label={t`Hablar sin decir la palabra de activación`}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4" /></svg>
       </button>
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={hint} aria-label="Orden" maxLength={8000} />
-      {busy ? <button type="button" onClick={stopTalking}>Detener</button> : <button disabled={!text.trim()}>Enviar</button>}
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={hint} aria-label={t`Orden`} maxLength={8000} />
+      {busy ? <button type="button" onClick={stopTalking}>{t`Detener`}</button> : <button disabled={!text.trim()}>{t`Enviar`}</button>}
     </form>
   )
 }
@@ -116,7 +117,7 @@ function Menu() {
           </button>
         )
       })}
-      <button className="menu-close" onClick={() => set({ menu: false })}>Cerrar</button>
+      <button className="menu-close" onClick={() => set({ menu: false })}>{t`Cerrar`}</button>
     </div>
   )
 }
@@ -126,11 +127,11 @@ function Confirm({ question }: { question: string }) {
   useEffect(() => void dialog.current?.showModal(), [])
   return (
     <dialog ref={dialog} className="confirm" onCancel={(e) => (e.preventDefault(), answerConfirm(false))}>
-      <h2>Necesito tu permiso</h2>
+      <h2>{t`Necesito tu permiso`}</h2>
       <p>{question}</p>
       <div>
-        <button onClick={() => answerConfirm(false)} autoFocus>No</button>
-        <button className="danger" onClick={() => answerConfirm(true)}>Sí, adelante</button>
+        <button onClick={() => answerConfirm(false)} autoFocus>{t`No`}</button>
+        <button className="danger" onClick={() => answerConfirm(true)}>{t`Sí, adelante`}</button>
       </div>
     </dialog>
   )
@@ -166,9 +167,9 @@ function Infra() {
   if (state === 'online') return null
   return (
     <section className="infra" role="status">
-      <h2>{state === 'error' ? 'No he podido preparar la infraestructura' : 'Preparando la infraestructura'}</h2>
+      <h2>{state === 'error' ? t`No he podido preparar la infraestructura` : t`Preparando la infraestructura`}</h2>
       <p>{detail}</p>
-      {state === 'error' ? <button onClick={() => void start()}>Reintentar</button> : <p className="note">La primera vez descarga unos gigas y puede tardar varios minutos.</p>}
+      {state === 'error' ? <button onClick={() => void start()}>{t`Reintentar`}</button> : <p className="note">{t`La primera vez descarga unos gigas y puede tardar varios minutos.`}</p>}
     </section>
   )
 }
@@ -187,7 +188,7 @@ export function App() {
       <header>
         <h1>J.A.R.V.I.S.</h1>
         <Indicators />
-        <label className="mode">Modo
+        <label className="mode">{t`Modo`}
           <select value={mode} onChange={(e) => void setMode(e.target.value as Mode)}>
             {Object.entries(MODES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
@@ -205,7 +206,7 @@ export function App() {
       <Infra />
       {menu && <Menu />}
       <footer>
-        <p className={`on-air ${cameraOn ? '' : 'hidden'}`} role="status">{cameraOn && 'Cámara encendida'}</p>
+        <p className={`on-air ${cameraOn ? '' : 'hidden'}`} role="status">{cameraOn && t`Cámara encendida`}</p>
         <CommandBar />
         {ui.clock ? <Clock /> : <span />}
       </footer>

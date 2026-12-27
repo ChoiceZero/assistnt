@@ -1,3 +1,4 @@
+import { LANGUAGES } from './i18n'
 import { defaults, RANGES } from './settings'
 import { PROVIDERS } from './providers'
 import { MODES } from './types'
@@ -19,7 +20,7 @@ export interface Field {
 }
 
 const numbers = (list: number[], text: (n: number) => string): Options => list.map((n) => [String(n), text(n)])
-const LANGUAGES: Options = [['es', 'Español'], ['ca', 'Catalán'], ['gl', 'Gallego'], ['eu', 'Euskera'], ['en', 'Inglés']]
+const SPOKEN: Options = Object.entries(LANGUAGES)
 
 /** Every setting there is, in one place. A test checks that none is missing. */
 export const FIELDS: Record<string, Field[]> = {
@@ -47,7 +48,7 @@ export const FIELDS: Record<string, Field[]> = {
     { path: 'voice.awaitMs', label: 'Espera tras la palabra de activación', unit: ' ms', step: 500 },
     { path: 'voice.chime', label: 'Tono al oír la palabra de activación' },
     { path: 'voice.interrupt', label: 'Poder interrumpir a JARVIS hablando' },
-    { path: 'voice.language', label: 'Idioma que hablas', options: [...LANGUAGES, ['auto', 'Detectar']], common: true },
+    { path: 'voice.language', label: 'Idioma que hablas', options: [...SPOKEN, ['auto', 'Detectar']], common: true },
     { path: 'voice.sttModel', label: 'Modelo de Whisper', options: 'whisper' },
     { path: 'voice.engine', label: 'Motor de voz', options: [['piper', 'Piper, en este ordenador'], ['elevenlabs', 'ElevenLabs, externo y de pago']] },
     { path: 'voice.voice', label: 'Voz de Piper', options: 'piper', common: true },
@@ -61,14 +62,14 @@ export const FIELDS: Record<string, Field[]> = {
     { path: 'ai.baseUrl', label: 'Dirección de este motor' },
     { path: 'ai.instructions', label: 'Instrucciones propias', long: true, placeholder: 'Trátame de usted y responde en una frase.' },
     { path: 'ai.temperature', label: 'Temperatura (motores locales)' },
-    { path: 'ai.contextTokens', label: 'Contexto', options: numbers([2048, 4096, 8192, 16384, 32768, 65536, 131072], (n) => `${n.toLocaleString('es-ES')} tokens`), common: true },
+    { path: 'ai.contextTokens', label: 'Contexto', options: numbers([2048, 4096, 8192, 16384, 32768, 65536, 131072], (n) => `${n / 1024}K tokens`), common: true },
     { path: 'ai.maxSteps', label: 'Herramientas seguidas como mucho', step: 1 },
     { path: 'ai.historyMessages', label: 'Mensajes de la conversación que recuerda', step: 2 },
     { path: 'ai.memories', label: 'Recuerdos que acompañan a cada pregunta', step: 1 },
     { path: 'ai.headroomUrl', label: 'Compresión con Headroom (opcional)', placeholder: 'http://localhost:8787' },
   ],
   Conexiones: [
-    { path: 'search.language', label: 'Idioma de las búsquedas', options: [...LANGUAGES, ['all', 'Cualquiera']] },
+    { path: 'search.language', label: 'Idioma de las búsquedas', options: [...SPOKEN, ['all', 'Cualquiera']] },
     { path: 'search.results', label: 'Resultados por búsqueda', step: 1 },
     { path: 'email.user', label: 'Dirección de correo' },
     { path: 'email.server', label: 'Servidor IMAP', placeholder: 'imap.gmail.com' },
@@ -99,6 +100,7 @@ export const FIELDS: Record<string, Field[]> = {
     { path: 'gestures.moveSpeed', label: 'Velocidad mínima para desplazar', step: 0.1 },
   ],
   Interfaz: [
+    { path: 'ui.language', label: 'Idioma', options: [['auto', 'El del ordenador'], ...SPOKEN], common: true },
     { path: 'ui.theme', label: 'Tema', options: [['electrico', 'Azul eléctrico'], ['cian', 'Cian'], ['hielo', 'Hielo']], common: true },
     { path: 'ui.brightness', label: 'Brillo', common: true },
     { path: 'ui.opacity', label: 'Opacidad de los paneles', common: true },

@@ -1,3 +1,4 @@
+import { t } from '../../shared/i18n'
 import type { CameraState } from '../../shared/types'
 
 /** Owns the webcam. It is off until `start` and nothing else in the app opens it. */
@@ -24,20 +25,20 @@ export class CameraManager {
 
   async start(o: { deviceId: string; width: number; fps: number }): Promise<void> {
     if (this.state === 'ACTIVE') return
-    if (this.state !== 'DISABLED' && this.state !== 'ERROR') throw new Error('La cámara está ocupada. Prueba en un momento.')
+    if (this.state !== 'DISABLED' && this.state !== 'ERROR') throw new Error(t`La cámara está ocupada. Prueba en un momento.`)
     const turn = ++this.turn
     const wanted = () => {
-      if (turn !== this.turn) throw new Error('La cámara se ha apagado antes de arrancar.')
+      if (turn !== this.turn) throw new Error(t`La cámara se ha apagado antes de arrancar.`)
     }
     try {
       this.set('REQUESTING_PERMISSION')
       const devices = await navigator.mediaDevices.enumerateDevices()
-      if (!devices.some((d) => d.kind === 'videoinput')) throw new Error('No hay ninguna cámara conectada.')
+      if (!devices.some((d) => d.kind === 'videoinput')) throw new Error(t`No hay ninguna cámara conectada.`)
       wanted()
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { ...(o.deviceId ? { deviceId: { ideal: o.deviceId } } : {}), width: { ideal: o.width }, frameRate: { ideal: o.fps } },
       })
-      if (turn !== this.turn) stream.getTracks().forEach((t) => t.stop())
+      if (turn !== this.turn) stream.getTracks().forEach((track) => track.stop())
       wanted()
       this.stream = stream
       this.set('INITIALIZING')
@@ -53,9 +54,9 @@ export class CameraManager {
       wanted() // what is there now belongs to a later start
       this.release()
       const { name, message } = e as Error
-      const text = name === 'NotAllowedError' ? 'Windows no permite usar la cámara. Revisa Configuración > Privacidad > Cámara.'
-        : name === 'NotReadableError' ? 'Otra aplicación está usando la cámara.'
-        : name === 'NotFoundError' ? 'No hay ninguna cámara conectada.' : message
+      const text = name === 'NotAllowedError' ? t`Windows no permite usar la cámara. Revisa Configuración > Privacidad > Cámara.`
+        : name === 'NotReadableError' ? t`Otra aplicación está usando la cámara.`
+        : name === 'NotFoundError' ? t`No hay ninguna cámara conectada.` : message
       this.set('ERROR', text)
       throw new Error(text)
     }

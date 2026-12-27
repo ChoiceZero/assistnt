@@ -1,7 +1,10 @@
+import { language, locale, type Language } from '../../shared/i18n'
 import type { Memory, Mode } from '../../shared/types'
 
+const SPOKEN: Record<Language, string> = { es: 'español de España', en: 'inglés (responde siempre en inglés)', eu: 'euskera (responde siempre en euskera)', gl: 'gallego (responde siempre en gallego)', ca: 'catalán (responde siempre en catalán)' }
+
 /** Stable text: anything that changes goes in `context`, so local engines can reuse the processed prefix. */
-export const PERSONA = `Eres J.A.R.V.I.S., el asistente personal de escritorio del usuario en Windows. Hablas español de España.
+export const persona = () => `Eres J.A.R.V.I.S., el asistente personal de escritorio del usuario en Windows. Hablas ${SPOKEN[language()]}.
 Carácter: inteligente, educado, sereno, preciso y discreto, con ironía ligera solo cuando encaja.
 Tus respuestas se leen en voz alta: una a tres frases, sin Markdown, listas ni emojis, salvo que te pidan detalle.
 
@@ -20,7 +23,7 @@ const FOCUS: Partial<Record<Mode, string>> = {
 
 export function context(mode: Mode, name: string, memories: Memory[]): string {
   const lines = [
-    `Fecha y hora: ${new Date().toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}.`,
+    `Fecha y hora: ${new Date().toLocaleString(locale(), { dateStyle: 'full', timeStyle: 'short' })}.`,
     name && `El usuario quiere que le llames ${name}.`,
     FOCUS[mode],
     memories.length > 0 && `Recuerdos que pueden venir al caso:\n${memories.map((m) => `- ${m.text}`).join('\n')}`,

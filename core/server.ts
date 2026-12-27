@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { setLanguage, t } from '../shared/i18n'
 import { isLocal, PROVIDERS, type ProviderId } from '../shared/providers'
 import { defaults, merge } from '../shared/settings'
 import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type OpenWindow, type Settings, type UiCommand } from '../shared/types'
@@ -18,15 +19,15 @@ import { Speech } from './voice/speech'
 interface Options { token: string; db: string; speechDir: string; /** Address of SearXNG, if there is one. */ search?: string; port: number; listen: string; log: (m: string) => void }
 
 const text = (v: unknown, max: number): string => {
-  if (typeof v !== 'string' || v.length > max) throw new Error('Dato no válido')
+  if (typeof v !== 'string' || v.length > max) throw new Error(t`Dato no válido`)
   return v
 }
 const int = (v: unknown): number => {
-  if (!Number.isSafeInteger(v)) throw new Error('Dato no válido')
+  if (!Number.isSafeInteger(v)) throw new Error(t`Dato no válido`)
   return v as number
 }
 const key = <T extends object>(v: unknown, of: T): keyof T => {
-  if (typeof v !== 'string' || !Object.hasOwn(of, v)) throw new Error('Dato no válido')
+  if (typeof v !== 'string' || !Object.hasOwn(of, v)) throw new Error(t`Dato no válido`)
   return v as keyof T
 }
 const digest = (v: unknown) => createHash('sha256').update(String(v)).digest()
@@ -35,7 +36,7 @@ async function body(req: IncomingMessage, max = 1_000_000): Promise<string> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const c of req) {
-    if ((size += c.length) > max) throw new Error('Demasiado grande')
+    if ((size += c.length) > max) throw new Error(t`Demasiado grande`)
     chunks.push(c)
   }
   return Buffer.concat(chunks).toString('utf8')
@@ -58,8 +59,11 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
   } catch {
     log('Los ajustes guardados estaban dañados; se usan los de fábrica.')
   }
+  /** The computer's language, for whoever has not chosen one. */
+  let system = 'es-ES'
   function save(next: Settings): Settings {
     settings = next
+    setLanguage(settings.ui.language, system)
     store.set('settings', JSON.stringify(settings))
     emit({ type: 'settings', settings })
     return settings
@@ -84,11 +88,11 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
   let nextId = 0
   function ui(name: UiCommand, arg = '', timeout = 60_000): Promise<string> {
     return new Promise((resolve, reject) => {
-      if (!client) return reject(new Error('La aplicación de escritorio no está conectada.'))
+      if (!client) return reject(new Error(t`La aplicación de escritorio no está conectada.`))
       const id = ++nextId
       const timer = setTimeout(() => {
         waiting.delete(id)
-        reject(new Error('La aplicación no ha respondido a tiempo.'))
+        reject(new Error(t`La aplicación no ha respondido a tiempo.`))
       }, timeout)
       waiting.set(id, { resolve, reject, timer })
       emit({ type: 'command', id, name, arg })
@@ -124,7 +128,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
   const routines: Routines = new Routines({
     ...shared,
     // Without the tools for routines: one cannot start or write others.
-    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((t) => t.group !== 'rutinas')), level: () => routines.level }),
+    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas')), level: () => routines.level }),
     connected: () => !!client,
     newestMail: async (about) => {
       const box = mailbox()
@@ -138,7 +142,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     'settings:get': () => settings,
     'settings:patch': (patch) => save(merge(settings, patch)),
     'settings:reset': () => save(defaults),
-    'assistant:send': (t) => assistant.handle(text(t, 8000)),
+    'assistant:send': (said) => assistant.handle(text(said, 8000)),
     'assistant:cancel': () => {
       assistant.cancel()
       routines.cancel()
@@ -150,40 +154,40 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
       const base = { provider: id, local: b.local, model: b.model, hasKey: !!b.key }
       if (b.kind === 'cli') {
         const online = host.agents.includes(b.baseUrl.slice(4))
-        return { ...base, online, model: PROVIDERS[id].label, models: [], modelReady: online, detail: online ? 'Listo' : 'No encuentro ese programa en tu ordenador.' }
+        return { ...base, online, model: PROVIDERS[id].label, models: [], modelReady: online, detail: online ? t`Listo` : t`No encuentro ese programa en tu ordenador.` }
       }
       try {
         const models = await listModels(b)
         const modelReady = !!b.model && (models.includes(b.model) || models.includes(`${b.model}:latest`))
-        const detail = modelReady ? 'Listo' : !b.model ? 'Elige un modelo.' : id === 'ollama' ? `El modelo ${b.model} no está descargado. Pulsa «Descargar».` : `El proveedor no ofrece ${b.model}.`
+        const detail = modelReady ? t`Listo` : !b.model ? t`Elige un modelo.` : id === 'ollama' ? t`El modelo ${b.model} no está descargado. Pulsa «Descargar».` : t`El proveedor no ofrece ${b.model}.`
         return { ...base, online: true, detail, models, modelReady }
       } catch (e) {
         return { ...base, online: false, detail: (e as Error).message, models: [], modelReady: false }
       }
     },
     'ai:pull': (model) => {
-      if (!/^[\w.\-/]+(:[\w.-]+)?$/.test(text(model, 200))) throw new Error('El nombre del modelo no es válido.')
+      if (!/^[\w.\-/]+(:[\w.-]+)?$/.test(text(model, 200))) throw new Error(t`El nombre del modelo no es válido.`)
       let last = 0
       pullModel(baseUrl('ollama'), model, (status, percent) => {
         if (Date.now() - last < 250) return
         last = Date.now()
         emit({ type: 'pull', model, status, percent, done: false })
       }).then(
-        () => emit({ type: 'pull', model, status: 'Descarga completa', percent: 100, done: true }),
+        () => emit({ type: 'pull', model, status: t`Descarga completa`, percent: 100, done: true }),
         (e: Error) => emit({ type: 'pull', model, status: '', percent: 0, done: true, error: e.message }),
       )
     },
     'speech:status': () => speech.status(),
     'speech:voices': () => speech.voices(),
     'speech:transcribe': (wav) => speech.transcribe(new Uint8Array(Buffer.from(text(wav, 6_000_000), 'base64')).buffer),
-    'speech:synthesize': async (t) => Buffer.from(await speech.synthesize(text(t, 2000))).toString('base64'),
+    'speech:synthesize': async (said) => Buffer.from(await speech.synthesize(text(said, 2000))).toString('base64'),
     'memory:list': (query) => (text(query, 200).trim() ? store.search(query) : store.list()),
-    'memory:save': (category, t) => {
-      store.save(key(category, CATEGORIES) as Category, text(t, 1000))
+    'memory:save': (category, fact) => {
+      store.save(key(category, CATEGORIES) as Category, text(fact, 1000))
       memoryChanged()
     },
-    'memory:update': (id, t, done) => {
-      store.update(int(id), text(t, 1000), done === true)
+    'memory:update': (id, fact, done) => {
+      store.update(int(id), text(fact, 1000), done === true)
       memoryChanged()
     },
     'memory:remove': (id) => {
@@ -212,11 +216,13 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     'routines:save': (id, r) => void routines.save(int(id), r),
     'routines:remove': (id) => routines.remove(int(id)),
     'routines:run': (id) => routines.run(int(id)),
-    'app:hello': (zone, opened) => {
-      new Intl.DateTimeFormat('es', { timeZone: text(zone, 60) }) // throws if it does not exist
+    'app:hello': (zone, lang) => {
+      new Intl.DateTimeFormat(text(lang, 40), { timeZone: text(zone, 60) }) // throws if either does not exist
       process.env.TZ = zone
-      if (opened === true) routines.opened()
+      system = lang
+      setLanguage(settings.ui.language, system)
     },
+    'app:opened': () => routines.opened(),
     'ui:result': (id, ok, value) => {
       const w = waiting.get(int(id))
       if (!w) return
@@ -248,7 +254,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
     if (!allowed(req.headers.authorization?.replace(/^Bearer /, ''))) return end(401)
     try {
       const h = JSON.parse(await body(req)) as HostInfo
-      if (!Array.isArray(h.apps) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error('Dato no válido')
+      if (!Array.isArray(h.apps) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error(t`Dato no válido`)
       host = h
       end(204)
     } catch {
@@ -275,7 +281,7 @@ export async function serve({ token, db, speechDir, search, port, listen, log }:
       client = undefined
       assistant.cancel()
       routines.cancel()
-      for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error('La aplicación se ha desconectado.')))
+      for (const w of waiting.values()) (clearTimeout(w.timer), w.reject(new Error(t`La aplicación se ha desconectado.`)))
       waiting.clear()
     })
   })

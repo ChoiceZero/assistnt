@@ -1,6 +1,7 @@
 import { afterWake, isEcho } from '../shared/wake'
 import { repair } from '../shared/commands'
 import { fold } from '../shared/text'
+import { setLanguage, t, texts } from '../shared/i18n'
 import { GESTURES, MODES, PANELS, type DeepPartial, type HostFunction, type MainEvent, type Mode, type PanelId, type PhoneScreen, type Settings, type UiCommand } from '../shared/types'
 import { call, connect, host } from './bridge'
 import { applyGesture, toScreen } from './gestures/controller'
@@ -66,8 +67,17 @@ export async function refreshAi(): Promise<void> {
 
 const sameAudio = (a: Settings, b: Settings) => a.voice.micEnabled === b.voice.micEnabled && a.voice.micId === b.voice.micId && (a.mode === 'privacidad') === (b.mode === 'privacidad')
 
+/** Kept aside too: the first screen appears before the settings arrive. */
+export function applyLanguage(choice = localStorage.getItem('language') ?? 'auto'): void {
+  localStorage.setItem('language', choice)
+  const language = setLanguage(choice, navigator.language)
+  document.documentElement.lang = language
+  set({ language })
+}
+
 function applySettings(next: Settings, first = false): void {
   const old = get().settings
+  applyLanguage(next.ui.language)
   set({ settings: next })
   vad.options = next.voice
   player.volume = next.voice.volume
@@ -102,13 +112,13 @@ async function syncMic(): Promise<void> {
   try {
     const started = await mic.start(voice.micId, onFrame, () => {
       mic.stop()
-      set({ mic: 'error', micError: 'El micrófono se ha desconectado.', hearing: false })
+      set({ mic: 'error', micError: t`El micrófono se ha desconectado.`, hearing: false })
     })
     if (started) set({ mic: 'on', micError: '' })
   } catch (e) {
     mic.stop()
     const { name, message } = e as Error
-    set({ mic: 'error', micError: name === 'NotAllowedError' ? 'Windows no permite usar el micrófono. Revisa Configuración > Privacidad > Micrófono.' : name === 'NotFoundError' ? 'No hay ningún micrófono conectado.' : message })
+    set({ mic: 'error', micError: name === 'NotAllowedError' ? t`Windows no permite usar el micrófono. Revisa Configuración > Privacidad > Micrófono.` : name === 'NotFoundError' ? t`No hay ningún micrófono conectado.` : message })
   }
 }
 
@@ -156,8 +166,8 @@ async function understand(audio: Float32Array, interrupted: boolean, question: n
     player.stop()
   }
   if (s.confirm) {
-    const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|no|cancela|dejalo)\b/.exec(fold(command ?? text))?.[1]
-    if (answer) return s.confirm.id === question && s.settings.supervision.voiceAnswers ? answerConfirm(!/^(no|cancela|dejalo)$/.test(answer)) : undefined
+    const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|yes|yeah|ok|okay|sure|go ahead|do it|bai|aurrera|ados|sim|adiante|d'acord|endavant|no|non|ez|cancela|cancel|dejalo|deixao|utzi)\b/.exec(fold(command ?? text))?.[1]
+    if (answer) return s.confirm.id === question && s.settings.supervision.voiceAnswers ? answerConfirm(!/^(no|non|ez|cancela|cancel|dejalo|deixao|utzi)$/.test(answer)) : undefined
   }
   if (!interrupted && !s.awaiting && command === null) return // not for us: forgotten
   set({ heard: text })
@@ -178,7 +188,7 @@ function chime(): void {
 
 /** The microphone button: speak without the wake word. */
 export async function listen(): Promise<void> {
-  if (get().settings.mode === 'privacidad') return fail('El modo privacidad tiene el micrófono apagado.')
+  if (get().settings.mode === 'privacidad') return fail(t`El modo privacidad tiene el micrófono apagado.`)
   player.stop()
   if (!get().settings.voice.micEnabled) await patch({ voice: { micEnabled: true } })
   if (get().mic === 'error') await syncMic()
@@ -198,7 +208,7 @@ export async function submit(text: string): Promise<void> {
   const mine = ++turn
   player.stop()
   add({ from: 'user', text: clean })
-  if (/^(para|parate|silencio|callate|basta|detente|(para|deten) (la )?rutina.*)[.!]?$/.test(fold(clean))) return stopTalking()
+  if (/^(para|parate|silencio|callate|basta|detente|stop|quiet|silence|enough|gelditu|isildu|isilik|nahikoa|cala|calate|abonda|atura|atura't|calla|silenci|prou|(para|deten) (la )?rutina.*)[.!]?$/.test(fold(clean))) return stopTalking()
   try {
     const reply = await call('assistant:send', clean)
     if (mine !== turn || !reply.text) return
@@ -243,65 +253,65 @@ async function startHands(): Promise<void> {
   stopHands()
   const started = await tracker.start(camera.video, { confidence: gestures.confidence, fps: c.fps }, onHands, (m) => {
     stopHands()
-    fail(`El reconocimiento de manos se ha detenido: ${m}`)
+    fail(t`El reconocimiento de manos se ha detenido: ${m}`)
   })
   if (started) set({ hands: true })
 }
 
-const HANDS_STOPPED = 'El reconocimiento de manos se ha detenido antes de arrancar.'
+const handsStopped = () => t`El reconocimiento de manos se ha detenido antes de arrancar.`
 
 export async function cameraOn(): Promise<string> {
   const s = get().settings
-  if (s.mode === 'privacidad') throw new Error('El modo privacidad está activo. Cambia de modo para usar la cámara.')
-  if (get().camera === 'ACTIVE') return 'La cámara ya está activada.'
+  if (s.mode === 'privacidad') throw new Error(t`El modo privacidad está activo. Cambia de modo para usar la cámara.`)
+  if (get().camera === 'ACTIVE') return t`La cámara ya está activada.`
   await camera.start(s.camera)
   openPanel('camara')
-  if (!s.gestures.enabled) return 'Cámara activada. El reconocimiento de manos está desactivado.'
+  if (!s.gestures.enabled) return t`Cámara activada. El reconocimiento de manos está desactivado.`
   try {
     await startHands()
-    return get().hands ? 'Cámara activada. Reconocimiento de manos operativo.' : HANDS_STOPPED
+    return get().hands ? t`Cámara activada. Reconocimiento de manos operativo.` : handsStopped()
   } catch (e) {
     report('MediaPipe', e)
-    return `Cámara activada, pero el reconocimiento de manos no ha arrancado: ${errorText(e)}`
+    return t`Cámara activada, pero el reconocimiento de manos no ha arrancado: ${errorText(e)}`
   }
 }
 
 export function cameraOff(): string {
-  if (get().camera === 'DISABLED') return 'La cámara ya estaba desactivada.'
+  if (get().camera === 'DISABLED') return t`La cámara ya estaba desactivada.`
   stopHands()
   camera.stop()
-  return 'Cámara desactivada.'
+  return t`Cámara desactivada.`
 }
 
 export async function handsOn(): Promise<string> {
-  if (get().camera !== 'ACTIVE') throw new Error('La cámara está apagada. Di primero «activa cámara».')
+  if (get().camera !== 'ACTIVE') throw new Error(t`La cámara está apagada. Di primero «activa cámara».`)
   await patch({ gestures: { enabled: true } })
   if (!tracker.running) await startHands()
-  return get().hands ? 'Reconocimiento de manos operativo.' : HANDS_STOPPED
+  return get().hands ? t`Reconocimiento de manos operativo.` : handsStopped()
 }
 export async function handsOff(): Promise<string> {
   await patch({ gestures: { enabled: false } })
   stopHands()
-  return 'Reconocimiento de manos desactivado.'
+  return t`Reconocimiento de manos desactivado.`
 }
 
-const CAMERA_TEXT = { DISABLED: 'La cámara está apagada.', REQUESTING_PERMISSION: 'La cámara está pidiendo permiso.', INITIALIZING: 'La cámara se está iniciando.', ACTIVE: 'La cámara está activa.', STOPPING: 'La cámara se está apagando.', ERROR: 'La cámara ha fallado.' }
+const CAMERA_TEXT = texts({ DISABLED: 'La cámara está apagada.', REQUESTING_PERMISSION: 'La cámara está pidiendo permiso.', INITIALIZING: 'La cámara se está iniciando.', ACTIVE: 'La cámara está activa.', STOPPING: 'La cámara se está apagando.', ERROR: 'La cámara ha fallado.' })
 function describe(): string {
   const s = get()
-  if (s.camera !== 'ACTIVE') return 'La cámara está apagada, así que no veo nada.'
-  if (!s.hands) return 'La cámara está activa, pero el reconocimiento de manos no. No puedo decir qué hay en la imagen.'
-  if (!live.hands.length) return 'No detecto ninguna mano. Solo reconozco manos, no objetos ni personas.'
-  const hands = live.hands.map((h) => `la mano ${h.side === 'left' ? 'izquierda' : 'derecha'}, con un ${Math.round(h.score * 100)} por ciento de confianza`)
-  return `Detecto ${hands.join(' y ')}.${s.gesture ? ` Gesto: ${GESTURES[s.gesture].toLowerCase()}.` : ''}`
+  if (s.camera !== 'ACTIVE') return t`La cámara está apagada, así que no veo nada.`
+  if (!s.hands) return t`La cámara está activa, pero el reconocimiento de manos no. No puedo decir qué hay en la imagen.`
+  if (!live.hands.length) return t`No detecto ninguna mano. Solo reconozco manos, no objetos ni personas.`
+  const hands = live.hands.map((h) => h.side === 'left' ? t`la mano izquierda, con un ${Math.round(h.score * 100)} por ciento de confianza` : t`la mano derecha, con un ${Math.round(h.score * 100)} por ciento de confianza`)
+  return `${t`Detecto ${hands.join(', ')}.`}${s.gesture ? ` ${t`Gesto: ${GESTURES[s.gesture].toLowerCase()}.`}` : ''}`
 }
 
 async function applyMode(mode: Mode): Promise<string> {
   if (mode === 'privacidad') {
     cameraOff()
-    return 'Modo privacidad. Cámara y micrófono apagados.'
+    return t`Modo privacidad. Cámara y micrófono apagados.`
   }
-  if (mode === 'vision' || mode === 'holografico') return `Modo ${MODES[mode].toLowerCase()}. ${get().camera === 'ACTIVE' ? 'La cámara ya estaba activa.' : await cameraOn()}`
-  return `Modo ${MODES[mode].toLowerCase()}.`
+  if (mode === 'vision' || mode === 'holografico') return `${t`Modo ${MODES[mode].toLowerCase()}.`} ${get().camera === 'ACTIVE' ? t`La cámara ya estaba activa.` : await cameraOn()}`
+  return t`Modo ${MODES[mode].toLowerCase()}.`
 }
 
 // --- Requests from the core -----------------------------------------------------------------------
@@ -316,27 +326,27 @@ export function answerConfirm(yes: boolean): void {
 const commands: Record<Exclude<UiCommand, 'confirm'>, (arg: string) => string | Promise<string>> = {
   camera_on: cameraOn,
   camera_off: cameraOff,
-  camera_status: () => `${CAMERA_TEXT[get().camera]}${get().hands ? ' Reconocimiento de manos operativo.' : ''}${get().cameraError ? ` ${get().cameraError}` : ''}`,
+  camera_status: () => `${CAMERA_TEXT[get().camera]}${get().hands ? ` ${t`Reconocimiento de manos operativo.`}` : ''}${get().cameraError ? ` ${get().cameraError}` : ''}`,
   hands_on: handsOn,
   hands_off: handsOff,
   describe_view: describe,
-  open_panel: (id) => (openPanel(id as PanelId), `Panel ${PANELS[id as PanelId]} abierto.`),
+  open_panel: (id) => (openPanel(id as PanelId), t`Panel ${PANELS[id as PanelId]} abierto.`),
   close_panel: (arg) => {
     const id = (arg || activePanel()) as PanelId | undefined
-    if (!id || !get().panels[id].open) throw new Error('No hay ningún panel abierto que cerrar.')
+    if (!id || !get().panels[id].open) throw new Error(t`No hay ningún panel abierto que cerrar.`)
     closePanel(id)
-    return `Panel ${PANELS[id]} cerrado.`
+    return t`Panel ${PANELS[id]} cerrado.`
   },
-  close_panels: () => (closePanels(), 'Hecho.'),
+  close_panels: () => (closePanels(), t`Hecho.`),
   apply_mode: (mode) => applyMode(mode as Mode),
   host: async (request) => {
     const { fn, args } = JSON.parse(request) as { fn: HostFunction; args: Record<string, string> }
     const result = await host.act(fn, args)
-    if (fn === 'save_image') add({ from: 'jarvis', text: 'Imagen creada', image: picture(args.data) })
+    if (fn === 'save_image') add({ from: 'jarvis', text: t`Imagen creada`, image: picture(args.data) })
     if (fn !== 'phone_look') return result
     // The user sees the picture; the core only needs what is written on it.
     const { elements, image } = JSON.parse(result) as PhoneScreen
-    add({ from: 'jarvis', text: 'Pantalla del teléfono', image: picture(image) })
+    add({ from: 'jarvis', text: t`Pantalla del teléfono`, image: picture(image) })
     return JSON.stringify({ elements })
   },
 }
@@ -365,7 +375,7 @@ function onEvent(e: MainEvent): void {
       return
     }
     case 'pull':
-      if (e.error) fail(`No se ha podido descargar ${e.model}: ${e.error}`)
+      if (e.error) fail(t`No se ha podido descargar ${e.model}: ${e.error}`)
       if (e.done) void refreshAi()
       return set({ pull: e.done ? null : e })
     case 'tool': {
@@ -383,7 +393,7 @@ function onEvent(e: MainEvent): void {
         set({ confirm: { id: e.id, question: e.arg } })
         // No answer means no. Shorter than the core waits.
         setTimeout(() => get().confirm?.id === e.id && answerConfirm(false), get().settings.supervision.waitS * 1000)
-        void say(e.arg.length > 300 ? `${e.arg.slice(0, 200)}... El texto completo está en pantalla. ¿Lo autorizas?` : e.arg)
+        void say(e.arg.length > 300 ? `${e.arg.slice(0, 200)}... ${t`El texto completo está en pantalla. ¿Lo autorizas?`}` : e.arg)
         return
       }
       const run = commands[e.name]
@@ -400,7 +410,7 @@ let first = true
 
 /** Connects, starting the containers if they are not running. Called again whenever the connection drops. */
 export async function start(): Promise<void> {
-  set({ infra: { state: 'starting', detail: 'Conectando...' } })
+  set({ infra: { state: 'starting', detail: t`Conectando...` } })
   const attempt = () => connect(onEvent, () => {
     // Nothing that was in progress will finish.
     set({ thinking: false, executing: 0, transcribing: false, confirm: null, pull: null, ai: null })
@@ -421,10 +431,11 @@ export async function start(): Promise<void> {
         }
       }
     }
+    await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language)
     set({ infra: { state: 'online', detail: '' }, speech: await call('speech:status') })
     applySettings(await call('settings:get'), true)
     if (first) restorePanels()
-    await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, first)
+    if (first) await call('app:opened')
     first = false
   } catch (e) {
     set({ infra: { state: 'error', detail: errorText(e) } })
@@ -436,7 +447,7 @@ export async function boot(): Promise<void> {
   if (booted) return
   booted = true
   player.onChange = (speaking) => set({ speaking })
-  player.onError = (e) => fail(`No puedo hablar: ${errorText(e)}`)
+  player.onError = (e) => fail(t`No puedo hablar: ${errorText(e)}`)
   // Notice the AI engine starting or stopping without the user asking.
   setInterval(() => document.visibilityState === 'visible' && get().infra.state === 'online' && !get().thinking && void refreshAi().catch(() => {}), 15_000)
   await refreshHost()

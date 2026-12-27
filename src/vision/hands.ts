@@ -1,3 +1,4 @@
+import { t } from '../../shared/i18n'
 import type { FromWorker, ToWorker } from './hand.worker'
 import HandWorker from './hand.worker?worker'
 import type { RawHand } from './landmarks'
@@ -21,7 +22,7 @@ export class HandTrackingService {
     this.stats = { fps: 0, ms: 0, dropped: 0, delegate: '' }
     await new Promise<void>((resolve, reject) => {
       this.settle = resolve
-      worker.onerror = (e) => reject(new Error(e.message || 'No se ha podido cargar MediaPipe.'))
+      worker.onerror = (e) => reject(new Error(e.message || t`No se ha podido cargar MediaPipe.`))
       worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
         if (data.type === 'error') return reject(new Error(data.message))
         if (data.type === 'ready') {

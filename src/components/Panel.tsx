@@ -1,4 +1,5 @@
 import { Component, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { t } from '../../shared/i18n'
 import { PANELS, type PanelId } from '../../shared/types'
 import { activePanel, closePanel, focusPanel, movePanel, resizePanel, stageWidth } from '../panels'
 import { call } from '../bridge'
@@ -13,7 +14,7 @@ class Guard extends Component<{ children: ReactNode }, { error?: Error }> {
   }
   render() {
     if (!this.state.error) return this.props.children
-    return <div className="stack"><p className="bad">Este panel ha fallado. El detalle está en el registro.</p><button onClick={() => this.setState({ error: undefined })}>Volver a cargarlo</button></div>
+    return <div className="stack"><p className="bad">{t`Este panel ha fallado. El detalle está en el registro.`}</p><button onClick={() => this.setState({ error: undefined })}>{t`Volver a cargarlo`}</button></div>
   }
 }
 
@@ -55,15 +56,15 @@ export function Panel({ id, children }: { id: PanelId; children: ReactNode }) {
       data-panel={id} className={`panel ${active ? 'active' : ''}`} aria-label={PANELS[id]} onPointerDown={() => focusPanel(id)}
       style={{ left: `${layout.x * 100}%`, top: `${layout.y * 100}%`, width: layout.w, height: layout.h, zIndex: z + 1, '--turn': `${(0.5 - layout.x) * 14}deg` } as CSSProperties}
     >
-      <header tabIndex={0} aria-label={`Mover ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => movePanel(id, x * 0.02, y * 0.02))}
+      <header tabIndex={0} aria-label={t`Mover ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => movePanel(id, x * 0.02, y * 0.02))}
         {...drag((dx, dy) => movePanel(id, dx / stageWidth(), dy / innerHeight))}>
         <h2>{PANELS[id]}</h2>
-        <button className="close" onClick={() => closePanel(id)} aria-label={`Cerrar ${PANELS[id]}`}>
+        <button className="close" onClick={() => closePanel(id)} aria-label={t`Cerrar ${PANELS[id]}`}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </header>
       <div className="content"><Guard>{children}</Guard></div>
-      <span className="grip" role="separator" tabIndex={0} aria-label={`Cambiar el tamaño de ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => resize(x * 20, y * 20))} {...drag((dx, dy) => resize(dx * 2, dy * 2))} />
+      <span className="grip" role="separator" tabIndex={0} aria-label={t`Cambiar el tamaño de ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => resize(x * 20, y * 20))} {...drag((dx, dy) => resize(dx * 2, dy * 2))} />
     </section>
   )
 }

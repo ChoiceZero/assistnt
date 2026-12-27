@@ -1,7 +1,12 @@
-import { Channel, invoke } from '@tauri-apps/api/core'
+import { Channel, invoke as invokeNative } from '@tauri-apps/api/core'
+import { t } from '../shared/i18n'
 import type { AgentInfo, CoreApi, CoreChannel, HostConfig, HostFunction, MainEvent } from '../shared/types'
+import { fromNative } from './native'
 
 const URL = 'ws://127.0.0.1:48765'
+
+const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
+  invokeNative<T>(command, args).catch((e) => { throw new Error(fromNative(String((e as Error)?.message ?? e))) })
 
 /** Requests to the desktop application's native side (src-tauri). */
 export interface Host {
@@ -15,7 +20,7 @@ export interface Host {
 export const host = {
   state: () => invoke<Host>('host_state'),
   /** Runs one of the listed functions. `args` is checked again on the other side. */
-  act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }),
+  act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }).then(fromNative),
   cancelAgents: () => invoke<void>('cancel_agents'),
   allowEdits: (on: boolean) => invoke<void>('allow_edits', { on }),
   /** Open with the user's session. */
@@ -30,7 +35,7 @@ export const host = {
   /** Builds and starts the containers. False when someone else runs the core (development). */
   startInfra: (onLine: (line: string) => void) => {
     const lines = new Channel<string>()
-    lines.onmessage = onLine
+    lines.onmessage = (line) => onLine(fromNative(line))
     return invoke<boolean>('start_infra', { lines })
   },
 }
@@ -45,7 +50,7 @@ export async function connect(onEvent: (e: MainEvent) => void, onClose: () => vo
   const ws = new WebSocket(URL)
   await new Promise<void>((resolve, reject) => {
     ws.onopen = () => ws.send(token)
-    ws.onclose = (e) => reject(new Error(e.code === 4001 ? 'El contenedor tiene otra clave de acceso. Pulsa «Reintentar» para recrearlo.' : 'Sin conexión con la infraestructura.'))
+    ws.onclose = (e) => reject(new Error(e.code === 4001 ? t`El contenedor tiene otra clave de acceso. Pulsa «Reintentar» para recrearlo.` : t`Sin conexión con la infraestructura.`))
     ws.onmessage = () => resolve()
   })
   ws.onmessage = ({ data }) => {
@@ -58,7 +63,7 @@ export async function connect(onEvent: (e: MainEvent) => void, onClose: () => vo
   }
   ws.onclose = () => {
     if (socket === ws) socket = undefined
-    waiting.forEach((w) => w.reject(new Error('Se ha perdido la conexión con la infraestructura.')))
+    waiting.forEach((w) => w.reject(new Error(t`Se ha perdido la conexión con la infraestructura.`)))
     waiting.clear()
     onClose()
   }
@@ -68,7 +73,7 @@ export async function connect(onEvent: (e: MainEvent) => void, onClose: () => vo
 
 export function call<C extends CoreChannel>(channel: C, ...args: Parameters<CoreApi[C]>): Promise<ReturnType<CoreApi[C]>> {
   return new Promise((resolve, reject) => {
-    if (!socket) return reject(new Error('La infraestructura todavía no está lista.'))
+    if (!socket) return reject(new Error(t`La infraestructura todavía no está lista.`))
     const id = ++next
     waiting.set(id, { resolve, reject })
     socket.send(JSON.stringify({ id, channel, args }))

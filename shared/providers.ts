@@ -1,3 +1,5 @@
+import { tr } from './i18n'
+
 /** Everything that can act as the brain. `kind` picks the wire protocol; there are only four. */
 interface Provider {
   label: string
@@ -21,8 +23,8 @@ export const PROVIDERS = define({
   vllm: { label: 'vLLM', kind: 'openai', baseUrl: 'http://localhost:8000/v1', help: 'Arranca vllm serve con --enable-auto-tool-choice.' },
   hermes: { label: 'Hermes Agent', kind: 'openai', baseUrl: 'http://localhost:8642/v1', model: 'hermes-agent', needsKey: true, agent: true, help: 'Pon API_SERVER_ENABLED=true y API_SERVER_KEY en ~/.hermes/.env y ejecuta hermes gateway.' },
   openclaw: { label: 'OpenClaw (Moltbot)', kind: 'openai', baseUrl: 'http://localhost:18789/v1', model: 'openclaw', needsKey: true, agent: true, help: 'Activa gateway.http.endpoints.chatCompletions.enabled y usa el token del gateway.' },
-  claudecode: { label: 'Claude Code (tu sesión)', kind: 'cli', baseUrl: 'cli:claude', agent: true, help: 'Usa el programa claude instalado en tu ordenador, con tu sesión y sin clave. Tarda más que los otros motores.' },
-  codex: { label: 'Codex (tu sesión)', kind: 'cli', baseUrl: 'cli:codex', agent: true, help: 'Usa el programa codex instalado en tu ordenador, con tu sesión y sin clave. Tarda más que los otros motores.' },
+  claudecode: { get label() { return tr('Claude Code (tu sesión)') }, kind: 'cli', baseUrl: 'cli:claude', agent: true, help: 'Usa el programa claude instalado en tu ordenador, con tu sesión y sin clave. Tarda más que los otros motores.' },
+  codex: { get label() { return tr('Codex (tu sesión)') }, kind: 'cli', baseUrl: 'cli:codex', agent: true, help: 'Usa el programa codex instalado en tu ordenador, con tu sesión y sin clave. Tarda más que los otros motores.' },
   anthropic: { label: 'Claude (Anthropic)', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-6', needsKey: true, help: 'De pago. Clave en platform.claude.com.' },
   openai: { label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', needsKey: true, help: 'De pago.' },
   gemini: { label: 'Google Gemini', kind: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', needsKey: true, help: 'Clave en Google AI Studio.' },
@@ -31,7 +33,7 @@ export const PROVIDERS = define({
   mistral: { label: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', needsKey: true, help: 'Servicio externo.' },
   deepseek: { label: 'DeepSeek', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', needsKey: true, help: 'Servicio externo.' },
   xai: { label: 'xAI Grok', kind: 'openai', baseUrl: 'https://api.x.ai/v1', needsKey: true, help: 'Servicio externo.' },
-  custom: { label: 'Otro compatible con OpenAI', kind: 'openai', baseUrl: 'http://localhost:8000/v1', help: 'Cualquier servidor con /v1/chat/completions.' },
+  custom: { get label() { return tr('Otro compatible con OpenAI') }, kind: 'openai', baseUrl: 'http://localhost:8000/v1', help: 'Cualquier servidor con /v1/chat/completions.' },
 })
 export type ProviderId = keyof typeof PROVIDERS
 

@@ -1,4 +1,5 @@
 import { parseCommand } from '../shared/commands'
+import { t } from '../shared/i18n'
 import { cleanRoutine, due, type Routine, type RoutineDraft } from '../shared/routines'
 import { fold } from '../shared/text'
 import type { Level, MainEvent, Reply, Settings } from '../shared/types'
@@ -55,17 +56,17 @@ export class Routines {
   find(name: string): Routine {
     const wanted = fold(name)
     const found = this.list.find((r) => fold(r.name) === wanted) ?? this.list.filter((r) => fold(r.name).includes(wanted))
-    if (Array.isArray(found) && found.length !== 1) throw new Error(found.length ? `Hay varias rutinas parecidas a «${name}».` : `No tengo ninguna rutina llamada «${name}».`)
+    if (Array.isArray(found) && found.length !== 1) throw new Error(found.length ? t`Hay varias rutinas parecidas a «${name}».` : t`No tengo ninguna rutina llamada «${name}».`)
     return Array.isArray(found) ? found[0] : found
   }
 
   /** With id 0 it is a new one. */
   save(id: number, raw: unknown): Routine {
     const draft: RoutineDraft = cleanRoutine(raw)
-    if (this.list.some((r) => r.id !== id && fold(r.name) === fold(draft.name))) throw new Error(`Ya hay una rutina llamada «${draft.name}».`)
+    if (this.list.some((r) => r.id !== id && fold(r.name) === fold(draft.name))) throw new Error(t`Ya hay una rutina llamada «${draft.name}».`)
     const old = this.list.find((r) => r.id === id)
-    if (id && !old) throw new Error('Esa rutina ya no existe.')
-    if (!old && this.list.length >= 100) throw new Error('Ya hay cien rutinas.')
+    if (id && !old) throw new Error(t`Esa rutina ya no existe.`)
+    if (!old && this.list.length >= 100) throw new Error(t`Ya hay cien rutinas.`)
     const routine: Routine = { ...draft, id: old?.id ?? Math.max(0, ...this.list.map((r) => r.id)) + 1, last: old?.last }
     this.since.delete(routine.id)
     this.mail.delete(routine.id)
@@ -81,8 +82,8 @@ export class Routines {
 
   /** Asked for by the user. */
   run(id: number): void {
-    if (!this.list.some((r) => r.id === id)) throw new Error('Esa rutina ya no existe.')
-    if (this.abort) throw new Error('Ya hay una rutina en marcha. Espera a que termine o di «para».')
+    if (!this.list.some((r) => r.id === id)) throw new Error(t`Esa rutina ya no existe.`)
+    if (this.abort) throw new Error(t`Ya hay una rutina en marcha. Espera a que termine o di «para».`)
     setImmediate(() => this.push(id)) // after the answer that announces it
   }
   cancel(): void {
@@ -108,7 +109,7 @@ export class Routines {
     const r = this.list.find((x) => x.id === id)
     if (!r) return
     const { emit, settings, assistant } = this.d
-    const action = { type: 'tool', id: nextAction(), name: 'routine', say: `Rutina «${r.name}»` } as const
+    const action = { type: 'tool', id: nextAction(), name: 'routine', say: t`Rutina «${r.name}»` } as const
     this.current = id
     this.level = r.level
     emit({ ...action, status: 'running' })
@@ -130,7 +131,7 @@ export class Routines {
     } catch (e) {
       failed = (e as Error).message
     }
-    if (signal.aborted) failed = 'Detenida.'
+    if (signal.aborted) failed = t`Detenida.`
     assistant.clear()
     this.level = ''
     this.current = undefined

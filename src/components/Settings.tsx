@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { locale, t, tr } from '../../shared/i18n'
 import { at, FIELDS, kindOf, type Field, type Live, type Options } from '../../shared/fields'
 import { PROVIDERS } from '../../shared/providers'
 import { defaults, RANGES } from '../../shared/settings'
@@ -22,7 +23,7 @@ function useDevices(kind: MediaDeviceKind): Options {
     navigator.mediaDevices.addEventListener('devicechange', load)
     return () => navigator.mediaDevices.removeEventListener('devicechange', load)
   }, [])
-  return [['', 'El predeterminado de Windows'], ...list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d, i): [string, string] => [d.deviceId, d.label || `Dispositivo ${i + 1}`])]
+  return [['', t`El predeterminado de Windows`], ...list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d, i): [string, string] => [d.deviceId, d.label || t`Dispositivo ${i + 1}`])]
 }
 const names = (files: string[] = []): Options => files.map((f) => [f, f.replace(/^ggml-|\.(bin|onnx)$/g, '')])
 
@@ -32,7 +33,7 @@ function useLists(): Record<Live, Options> {
   const [eleven] = useLoad(async () => (hasEleven ? call('speech:voices').catch(errorText) : null), [hasEleven])
   return {
     mics: useDevices('audioinput'), cameras: useDevices('videoinput'), whisper: names(speech?.models), piper: names(speech?.voices),
-    eleven: [['', hasEleven ? 'Elige una' : 'Guarda antes la clave en Conexiones'], ...(Array.isArray(eleven) ? eleven.map((v): [string, string] => [v.id, v.name]) : [])],
+    eleven: [['', hasEleven ? t`Elige una` : t`Guarda antes la clave en Conexiones`], ...(Array.isArray(eleven) ? eleven.map((v): [string, string] => [v.id, v.name]) : [])],
   }
 }
 
@@ -43,11 +44,12 @@ function Control({ f, lists }: { f: Field; lists: Record<Live, Options> }) {
   const value = useApp((s) => at(s.settings, path))
   if (f.path === 'supervision.level') return <LevelPicker />
   const kind = kindOf(f)
-  if (kind === 'toggle') return <label className="check"><input type="checkbox" checked={value as boolean} onChange={(e) => change(path, e.target.checked)} />{f.label}</label>
+  const label = tr(f.label)
+  if (kind === 'toggle') return <label className="check"><input type="checkbox" checked={value as boolean} onChange={(e) => change(path, e.target.checked)} />{label}</label>
   if (kind === 'range') {
     const [min, max] = RANGES[path]
     return (
-      <label className="range">{f.label}<output>{Number((value as number).toFixed(2)).toLocaleString('es-ES')}{f.unit}</output>
+      <label className="range">{label}<output>{Number((value as number).toFixed(2)).toLocaleString(locale())}{f.unit}</output>
         <input type="range" min={min} max={max} step={f.step ?? 0.05} value={value as number} onChange={(e) => change(path, Number(e.target.value))} />
       </label>
     )
@@ -56,10 +58,10 @@ function Control({ f, lists }: { f: Field; lists: Record<Live, Options> }) {
     const options = typeof f.options === 'string' ? lists[f.options] : f.options!
     const now = String(value)
     return (
-      <label>{f.label}
+      <label>{label}
         <select value={now} onChange={(e) => change(path, typeof value === 'number' ? Number(e.target.value) : e.target.value)}>
           {!options.some(([v]) => v === now) && <option value={now}>{now}</option>}
-          {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+          {options.map(([v, text]) => <option key={v} value={v}>{tr(text)}</option>)}
         </select>
       </label>
     )
@@ -67,10 +69,10 @@ function Control({ f, lists }: { f: Field; lists: Record<Live, Options> }) {
   const text = (value as string | undefined) ?? ''
   const box = {
     defaultValue: text, maxLength: f.long ? 3900 : 490,
-    placeholder: f.path === 'ai.baseUrl' ? PROVIDERS[provider].baseUrl : f.path === 'ai.model' ? PROVIDERS[provider].model ?? f.placeholder : f.placeholder,
+    placeholder: f.path === 'ai.baseUrl' ? PROVIDERS[provider].baseUrl : f.path === 'ai.model' ? PROVIDERS[provider].model ?? tr(f.placeholder!) : f.placeholder && tr(f.placeholder),
     onBlur: (e: { target: { value: string } }) => e.target.value.trim() !== text && change(path, e.target.value.trim()),
   }
-  return <label>{f.label}{f.long ? <textarea key={path + text} rows={3} {...box} /> : <input key={path + text} {...box} />}</label>
+  return <label>{label}{f.long ? <textarea key={path + text} rows={3} {...box} /> : <input key={path + text} {...box} />}</label>
 }
 
 function MicLevel() {
@@ -79,7 +81,7 @@ function MicLevel() {
     const timer = setInterval(() => setLevel(live.level), 100)
     return () => clearInterval(timer)
   }, [])
-  return <div className="meter"><span>Nivel del micrófono</span><progress max={1} value={level} aria-label="Nivel del micrófono" /></div>
+  return <div className="meter"><span>{t`Nivel del micrófono`}</span><progress max={1} value={level} aria-label={t`Nivel del micrófono`} /></div>
 }
 
 function Programs() {
@@ -88,22 +90,22 @@ function Programs() {
   return (
     <>
       <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.addApp(app).then(() => setApp('')).then(refreshHost)))}>
-        <label className="grow">Nombre<input value={app} onChange={(e) => setApp(e.target.value)} placeholder="spotify" maxLength={60} /></label>
-        <button disabled={!app.trim()}>Elegir programa</button>
+        <label className="grow">{t`Nombre`}<input value={app} onChange={(e) => setApp(e.target.value)} placeholder="spotify" maxLength={60} /></label>
+        <button disabled={!app.trim()}>{t`Elegir programa`}</button>
       </form>
-      <ul className="tools">{apps?.map((a) => <li key={a}>{a}<button className="quiet" onClick={() => attempt(host.removeApp(a).then(refreshHost))}>Quitar</button></li>)}</ul>
+      <ul className="tools">{apps?.map((a) => <li key={a}>{a}<button className="quiet" onClick={() => attempt(host.removeApp(a).then(refreshHost))}>{t`Quitar`}</button></li>)}</ul>
     </>
   )
 }
 export function Autostart() {
   const on = useApp((s) => !!s.host?.config.autostart)
-  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => attempt(host.autostart(e.target.checked).then(refreshHost))} />Abrir JARVIS al iniciar sesión en Windows</label>
+  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => attempt(host.autostart(e.target.checked).then(refreshHost))} />{t`Abrir JARVIS al iniciar sesión en Windows`}</label>
 }
 function Reset() {
   const [sure, setSure] = useState(false)
   return sure
-    ? <div className="row"><span className="grow">¿Volver a los ajustes de fábrica?</span><button onClick={() => setSure(false)}>No</button><button className="danger" onClick={() => (setSure(false), attempt(call('settings:reset').then(resetPanels)))}>Restablecer</button></div>
-    : <button className="quiet" onClick={() => setSure(true)}>Restablecer ajustes</button>
+    ? <div className="row"><span className="grow">{t`¿Volver a los ajustes de fábrica?`}</span><button onClick={() => setSure(false)}>{t`No`}</button><button className="danger" onClick={() => (setSure(false), attempt(call('settings:reset').then(resetPanels)))}>{t`Restablecer`}</button></div>
+    : <button className="quiet" onClick={() => setSure(true)}>{t`Restablecer ajustes`}</button>
 }
 
 /** The ones people change. */
@@ -111,16 +113,16 @@ export function Settings() {
   const lists = useLists()
   return (
     <div className="stack">
-      <button onClick={() => openPanel('ajustes')}>Ver todos los ajustes</button>
+      <button onClick={() => openPanel('ajustes')}>{t`Ver todos los ajustes`}</button>
       {Object.entries(FIELDS).map(([title, fields]) => {
         const common = fields.filter((f) => f.common)
-        return common.length > 0 && <section className="stack" key={title}><h3>{title}</h3>{common.map((f) => <Control key={f.path} f={f} lists={lists} />)}{title === 'Voz' && <MicLevel />}</section>
+        return common.length > 0 && <section className="stack" key={title}><h3>{tr(title)}</h3>{common.map((f) => <Control key={f.path} f={f} lists={lists} />)}{title === 'Voz' && <MicLevel />}</section>
       })}
-      <button onClick={resetPanels}>Recolocar los paneles</button>
-      <h3>Aplicaciones autorizadas</h3>
+      <button onClick={resetPanels}>{t`Recolocar los paneles`}</button>
+      <h3>{t`Aplicaciones autorizadas`}</h3>
       <Programs />
-      <h3>Acerca de</h3>
-      <Facts rows={[['Autor', 'ChoiceZero'], ['Colabora', 'markel2547 (github.com/markel2547)']]} />
+      <h3>{t`Acerca de`}</h3>
+      <Facts rows={[[t`Autor`, 'ChoiceZero'], [t`Colabora`, 'markel2547 (github.com/markel2547)']]} />
     </div>
   )
 }
@@ -141,28 +143,28 @@ export function AllSettings() {
   const matches = (text: string) => words.every((w) => fold(text).includes(w))
   const changed = (f: Field) => JSON.stringify(at(settings, f.path)) !== JSON.stringify(at(defaults, f.path))
   const sections = Object.entries(FIELDS)
-    .map(([title, fields]) => [title, fields.filter((f) => matches(`${title} ${f.label}`) && (!onlyChanged || changed(f)))] as const)
+    .map(([title, fields]) => [title, fields.filter((f) => matches(`${tr(title)} ${tr(f.label)}`) && (!onlyChanged || changed(f)))] as const)
     .filter(([, fields]) => fields.length)
-  const native = onlyChanged ? [] : NATIVE.filter(([title, extra]) => matches(`${title} ${extra}`))
+  const native = onlyChanged ? [] : NATIVE.filter(([title, extra]) => matches(`${tr(title)} ${title} ${extra}`))
   return (
     <div className="stack">
-      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar un ajuste" aria-label="Buscar un ajuste" />
-      <label className="check"><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />Solo los que has cambiado</label>
-      {!sections.length && !native.length && <p className="empty">{onlyChanged && !query ? 'Todo está como viene de fábrica.' : 'Ningún ajuste coincide.'}</p>}
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t`Buscar un ajuste`} aria-label={t`Buscar un ajuste`} />
+      <label className="check"><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />{t`Solo los que has cambiado`}</label>
+      {!sections.length && !native.length && <p className="empty">{onlyChanged && !query ? t`Todo está como viene de fábrica.` : t`Ningún ajuste coincide.`}</p>}
       {sections.map(([title, fields]) => (
         <section className="stack" key={title}>
-          <h3>{title}</h3>
+          <h3>{tr(title)}</h3>
           {fields.map((f) => (
             <div className="field" key={f.path}>
               <Control f={f} lists={lists} />
-              {changed(f) && !['ai.model', 'ai.baseUrl'].includes(f.path) && <button className="quiet" onClick={() => change(f.path, at(defaults, f.path))} aria-label={`Valor de fábrica: ${f.label}`}>De fábrica</button>}
+              {changed(f) && !['ai.model', 'ai.baseUrl'].includes(f.path) && <button className="quiet" onClick={() => change(f.path, at(defaults, f.path))} aria-label={t`Valor de fábrica: ${tr(f.label)}`}>{t`De fábrica`}</button>}
             </div>
           ))}
         </section>
       ))}
-      {native.map(([title, , content]) => <section className="stack" key={title}><h3>{title}</h3>{content}</section>)}
+      {native.map(([title, , content]) => <section className="stack" key={title}><h3>{tr(title)}</h3>{content}</section>)}
       {!query && !onlyChanged && <>
-        <p className="note">Las claves se guardan en Conexiones e Inteligencia artificial; las rutinas, en su panel.</p>
+        <p className="note">{t`Las claves se guardan en Conexiones e Inteligencia artificial; las rutinas, en su panel.`}</p>
         <Reset />
       </>}
     </div>

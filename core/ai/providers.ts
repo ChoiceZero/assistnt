@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { t } from '../../shared/i18n'
 import { reach } from '../net'
 
 export interface ToolSpec { name: string; description: string; schema: { type: 'object'; properties: Record<string, unknown>; required: string[]; additionalProperties: false } }
@@ -21,7 +22,7 @@ export async function http(url: string, init: RequestInit, key?: string): Promis
     res = await fetch(reach(url), { ...init, headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) } })
   } catch (e) {
     if ((e as Error).name === 'AbortError' || (e as Error).name === 'TimeoutError') throw e
-    throw new ProviderError(`No hay conexión con ${new URL(url).host}.`)
+    throw new ProviderError(t`No hay conexión con ${new URL(url).host}.`)
   }
   if (res.ok) return res
   const body = await res.text()
@@ -30,9 +31,9 @@ export async function http(url: string, init: RequestInit, key?: string): Promis
     const json = JSON.parse(body)
     detail = json.error?.message ?? json.error ?? body
   } catch { /* plain text error */ }
-  if (res.status === 401 || res.status === 403) throw new ProviderError(`La clave no es válida o no tiene permiso (${res.status}).`)
-  if (res.status === 429) throw new ProviderError('El proveedor ha limitado las peticiones. Espera un momento.')
-  throw new ProviderError(`Error ${res.status}: ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 300)}`)
+  if (res.status === 401 || res.status === 403) throw new ProviderError(t`La clave no es válida o no tiene permiso (${res.status}).`)
+  if (res.status === 429) throw new ProviderError(t`El proveedor ha limitado las peticiones. Espera un momento.`)
+  throw new ProviderError(t`Error ${res.status}: ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 300)}`)
 }
 
 const post = (url: string, body: unknown, key?: string, signal?: AbortSignal) =>
@@ -42,7 +43,7 @@ const post = (url: string, body: unknown, key?: string, signal?: AbortSignal) =>
 const withoutThoughts = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()
 
 const asFunctions = (tools: ToolSpec[]) =>
-  tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) } : {}
+  tools.length ? { tools: tools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } })) } : {}
 
 async function ollama(b: Brain, r: ChatRequest): Promise<ChatResult> {
   const messages = r.messages.map((m) => {
@@ -80,7 +81,7 @@ async function openai(b: Brain, r: ChatRequest): Promise<ChatResult> {
   }, b.key, r.signal)
   const json = (await res.json()) as { choices?: { message: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] }
   const message = json.choices?.[0]?.message
-  if (!message) throw new ProviderError('El proveedor ha devuelto una respuesta vacía.')
+  if (!message) throw new ProviderError(t`El proveedor ha devuelto una respuesta vacía.`)
   return {
     content: withoutThoughts(message.content ?? ''),
     calls: (message.tool_calls ?? []).map((c) => {
@@ -119,20 +120,20 @@ async function anthropic(b: Brain, r: ChatRequest): Promise<ChatResult> {
       max_tokens: 16000,
       system: r.system,
       messages,
-      ...(r.tools.length ? { tools: r.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })) } : {}),
+      ...(r.tools.length ? { tools: r.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.schema })) } : {}),
       ...(effort ? { output_config: { effort: 'low' as const } } : {}),
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     }, { signal: r.signal })
   } catch (e) {
     if (e instanceof Anthropic.APIUserAbortError) throw new DOMException('Cancelado', 'AbortError')
-    if (e instanceof Anthropic.AuthenticationError) throw new ProviderError('La clave de Anthropic no es válida.')
-    if (e instanceof Anthropic.NotFoundError) throw new ProviderError(`El modelo ${b.model} no existe.`)
-    if (e instanceof Anthropic.RateLimitError) throw new ProviderError('Anthropic ha limitado las peticiones. Espera un momento.')
-    if (e instanceof Anthropic.APIConnectionError) throw new ProviderError('No hay conexión con Anthropic.')
-    if (e instanceof Anthropic.APIError) throw new ProviderError(`Error de Anthropic: ${e.message.slice(0, 300)}`)
+    if (e instanceof Anthropic.AuthenticationError) throw new ProviderError(t`La clave de Anthropic no es válida.`)
+    if (e instanceof Anthropic.NotFoundError) throw new ProviderError(t`El modelo ${b.model} no existe.`)
+    if (e instanceof Anthropic.RateLimitError) throw new ProviderError(t`Anthropic ha limitado las peticiones. Espera un momento.`)
+    if (e instanceof Anthropic.APIConnectionError) throw new ProviderError(t`No hay conexión con Anthropic.`)
+    if (e instanceof Anthropic.APIError) throw new ProviderError(t`Error de Anthropic: ${e.message.slice(0, 300)}`)
     throw e
   }
-  if (res.stop_reason === 'refusal') return { content: 'No puedo ayudar con esa petición.', calls: [] }
+  if (res.stop_reason === 'refusal') return { content: t`No puedo ayudar con esa petición.`, calls: [] }
   return {
     content: res.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n').trim(),
     calls: res.stop_reason === 'tool_use' ? res.content.flatMap((c) => (c.type === 'tool_use' ? [{ id: c.id, name: c.name, args: c.input }] : [])) : [],
@@ -159,7 +160,7 @@ export async function listModels(b: Brain): Promise<string[]> {
     try {
       return (await claude(b).models.list({ limit: 100 }, { signal, maxRetries: 0 })).data.map((m) => m.id)
     } catch (e) {
-      throw new ProviderError(e instanceof Anthropic.AuthenticationError ? 'La clave de Anthropic no es válida.' : 'No hay conexión con Anthropic o falta la clave.')
+      throw new ProviderError(e instanceof Anthropic.AuthenticationError ? t`La clave de Anthropic no es válida.` : t`No hay conexión con Anthropic o falta la clave.`)
     }
   }
   const res = await http(b.kind === 'ollama' ? `${b.baseUrl}/api/tags` : `${b.baseUrl}/models`, { signal }, b.key)

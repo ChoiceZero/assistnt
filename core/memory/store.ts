@@ -1,4 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { t } from '../../shared/i18n'
 import { fold } from '../../shared/text'
 import type { ActionRecord, Category, Memory } from '../../shared/types'
 
@@ -50,7 +51,7 @@ export class Store {
   /** Saving the same thing twice refreshes it instead of duplicating it. */
   save(category: Category, text: string): void {
     const key = norm(text)
-    if (!key) throw new Error('No hay nada que guardar.')
+    if (!key) throw new Error(t`No hay nada que guardar.`)
     this.db
       .prepare(`INSERT INTO memories (category, text, norm, updated_at) VALUES (?, ?, ?, ?)
         ON CONFLICT (category, norm) DO UPDATE SET text = excluded.text, done = 0, updated_at = excluded.updated_at`)
@@ -76,9 +77,9 @@ export class Store {
 
   update(id: number, text: string, done: boolean): void {
     const key = norm(text)
-    if (!key) throw new Error('El texto no puede quedar vacío.')
+    if (!key) throw new Error(t`El texto no puede quedar vacío.`)
     const twin = this.db.prepare('SELECT id FROM memories WHERE norm = ? AND id <> ? AND category = (SELECT category FROM memories WHERE id = ?)').get(key, id, id)
-    if (twin) throw new Error('Ya hay un recuerdo igual.')
+    if (twin) throw new Error(t`Ya hay un recuerdo igual.`)
     this.db.prepare('UPDATE memories SET text = ?, norm = ?, done = ?, updated_at = ? WHERE id = ?').run(text.trim(), key, done ? 1 : 0, Date.now(), id)
   }
 

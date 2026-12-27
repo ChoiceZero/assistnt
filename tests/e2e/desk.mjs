@@ -179,6 +179,18 @@ await step('todos los ajustes: buscar, cambiar y volver al de fábrica', async (
   await until(() => page.locator('.clock').count(), 'no vuelve')
   await p.locator('.close').click()
 })
+await step('otro idioma: lo cambia todo, también lo que responde', async () => {
+  await core.call('settings:patch', { ui: { language: 'en' } })
+  await page.waitForSelector('.rail button:has-text("Desktop")')
+  check((await ask('qué hora es')).startsWith('It is '), 'responde en español')
+  await page.click('.rail button:has-text("Desktop")')
+  await page.click('[data-panel=escritorio] button:text-is("Calculator")')
+  await until(async () => /I have opened|not in the list/.test(await page.locator('.chat').innerText()) || native, 'no traduce lo nativo')
+  await page.screenshot({ path: join(shots, 'ingles.png') })
+  await page.click('[data-panel=escritorio] .close')
+  await core.call('settings:patch', { ui: { language: 'es' } })
+  await page.waitForSelector('.rail button:has-text("Escritorio")')
+})
 await step('cambiar de motor, con clave cifrada ligada a su servidor', async () => {
   const seen = []
   const server = createServer((req, res) => {

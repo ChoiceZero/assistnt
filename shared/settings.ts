@@ -1,3 +1,4 @@
+import { LANGUAGES } from './i18n'
 import { PROVIDERS } from './providers'
 import { LEVELS, MODES, type DeepPartial, type Settings } from './types'
 
@@ -22,7 +23,7 @@ export const defaults: Settings = {
       TWO_HANDS_SPREAD: true, TWO_HANDS_CONTRACT: true,
     },
   },
-  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, theme: 'electrico', hologram: true, clock: true, panels: {} },
+  ui: { brightness: 1, opacity: 0.86, motion: 1, scale: 1, language: 'auto', theme: 'electrico', hologram: true, clock: true, panels: {} },
 }
 
 /** [min, max] by path. The settings screen reads the same table. */
@@ -59,6 +60,7 @@ const CHOICES: Record<string, string[]> = {
   'ai.provider': Object.keys(PROVIDERS),
   'voice.engine': ['piper', 'elevenlabs'],
   'images.provider': ['', 'openai', 'gemini', 'xai'],
+  'ui.language': ['auto', ...Object.keys(LANGUAGES)],
   'ui.theme': ['electrico', 'cian', 'hielo'],
 }
 /** Maps whose keys are data, so they cannot be checked against the defaults. */

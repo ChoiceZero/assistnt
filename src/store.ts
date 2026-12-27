@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { language, type Language } from '../shared/i18n'
 import { defaults } from '../shared/settings'
 import type { AiStatus, CameraState, CoreState, Gesture, PanelId, PanelLayout, Settings, SpeechStatus } from '../shared/types'
 import type { Host } from './bridge'
@@ -9,6 +10,8 @@ export const errorText = (e: unknown) => String((e as Error)?.message ?? e)
 export interface Message { id: number; from: 'user' | 'jarvis' | 'action'; text: string; status?: 'running' | 'ok' | 'error'; /** data: address */ image?: string }
 
 export interface State {
+  /** In use; the setting may say "auto". */
+  language: Language
   settings: Settings
   /** This computer: agents, programs and their permissions. */
   host: Host | null
@@ -64,7 +67,7 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
 }
 
 let state: State = {
-  settings: defaults, host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
+  language: language(), settings: defaults, host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
   thinking: false, speaking: false, executing: 0, failed: false, heard: '', camera: 'DISABLED', cameraError: '', hands: false,
   handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, confirm: null, pull: null, memoryVersion: 0, routinesVersion: 0,
 }

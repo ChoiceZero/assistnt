@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
+import { t } from '../../shared/i18n'
 import type { Settings, SpeechStatus } from '../../shared/types'
 
 const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
@@ -41,7 +42,7 @@ export class Speech {
   /** Keeps the model loaded in a loopback-only server; restarts it if it died or the model changed. */
   private whisper(): Promise<string> {
     const { models, stt } = this.status()
-    if (!stt) throw new Error('Falta el motor de reconocimiento de voz. Reconstruye la infraestructura.')
+    if (!stt) throw new Error(t`Falta el motor de reconocimiento de voz. Reconstruye la infraestructura.`)
     const model = models.includes(this.settings().sttModel) ? this.settings().sttModel : models[0]
     if (this.server && (this.server.model !== model || (this.server.child && dead(this.server.child)))) this.stop()
     if (!this.server) {
@@ -60,18 +61,18 @@ export class Speech {
   private async launch(server: Whisper): Promise<string> {
     const port = await freePort()
     const threads = Math.max(2, Math.min(8, Math.floor(cpus().length / 2)))
-    if (this.server !== server) throw new Error('Whisper se ha detenido.')
+    if (this.server !== server) throw new Error(t`Whisper se ha detenido.`)
     const child = (server.child = spawn(join(this.dir, 'whisper', exe('whisper-server')), ['-m', `models/${server.model}`, '--host', '127.0.0.1', '--port', String(port), '-t', String(threads), '-sns'], { cwd: this.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }))
     let tail = ''
     child.stderr!.setEncoding('utf8').on('data', (d) => (tail = (tail + d).slice(-500)))
     child.on('error', (e) => this.log(`Whisper: ${e.message}`))
     const url = `http://127.0.0.1:${port}`
     for (let i = 0; i < 120; i++) {
-      if (dead(child) || !child.pid) throw new Error(`Whisper no ha arrancado. ${tail}`)
+      if (dead(child) || !child.pid) throw new Error(t`Whisper no ha arrancado. ${tail}`)
       if (await fetch(url).then(() => true, () => false)) return url
       await new Promise((r) => setTimeout(r, 250))
     }
-    throw new Error('Whisper tarda demasiado en arrancar.')
+    throw new Error(t`Whisper tarda demasiado en arrancar.`)
   }
 
   async transcribe(wav: ArrayBuffer): Promise<string> {
@@ -86,19 +87,19 @@ export class Speech {
     // Primes the name mid-sentence. Priming with only the name makes Whisper assume it was already said and drop it.
     if (language === 'es') form.set('prompt', `El asistente se llama ${name}. Órdenes: ${name}, activa cámara. ${name}, desactiva cámara. ${name}, abre la calculadora. ¿Qué ves?`)
     const res = await fetch(`${url}/inference`, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) })
-    if (!res.ok) throw new Error(`Whisper ha respondido ${res.status}.`)
+    if (!res.ok) throw new Error(t`Whisper ha respondido ${res.status}.`)
     const { text = '' } = (await res.json()) as { text?: string }
     return text.replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()
   }
 
   private async askEleven(path: string, body?: unknown): Promise<Response> {
     const key = this.elevenKey()
-    if (!key) throw new Error('falta la clave')
+    if (!key) throw new Error(t`falta la clave`)
     const res = await fetch(`${this.eleven}${path}`, {
       method: body ? 'POST' : 'GET', headers: { 'xi-api-key': key, 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
-    if (!res.ok) throw new Error(res.status === 401 ? 'la clave no es válida' : `ha respondido ${res.status}`)
+    if (!res.ok) throw new Error(res.status === 401 ? t`la clave no es válida` : t`ha respondido ${res.status}`)
     return res
   }
   async voices(): Promise<{ id: string; name: string }[]> {
@@ -111,14 +112,14 @@ export class Speech {
     const { engine, elevenVoice, rate } = this.settings()
     if (engine === 'elevenlabs') {
       try {
-        if (!elevenVoice) throw new Error('falta elegir una voz')
+        if (!elevenVoice) throw new Error(t`falta elegir una voz`)
         const res = await this.askEleven(`/v1/text-to-speech/${encodeURIComponent(elevenVoice)}?output_format=mp3_44100_128`, {
           text, model_id: 'eleven_flash_v2_5', voice_settings: { speed: Math.min(1.2, Math.max(0.7, rate)) },
         })
         this.warned = ''
         return await res.arrayBuffer()
       } catch (e) {
-        const why = `ElevenLabs no está disponible: ${(e as Error).message}. Uso la voz local.`
+        const why = t`ElevenLabs no está disponible: ${(e as Error).message}. Uso la voz local.`
         if (why !== this.warned) this.notice(why)
         this.warned = why
       }
@@ -128,7 +129,7 @@ export class Speech {
 
   private async piper(text: string): Promise<ArrayBuffer> {
     const { voices, tts } = this.status()
-    if (!tts) throw new Error('Falta el motor de voz. Reconstruye la infraestructura.')
+    if (!tts) throw new Error(t`Falta el motor de voz. Reconstruye la infraestructura.`)
     const { voice, rate } = this.settings()
     const child = spawn(join(this.dir, 'piper', exe('piper')), [
       '--quiet', '--model', `voices/${voices.includes(voice) ? voice : voices[0]}`, '--espeak_data', 'piper/espeak-ng-data',
@@ -143,7 +144,7 @@ export class Speech {
     const timer = setTimeout(() => child.kill(), 30_000)
     const code = await new Promise<number | null>((resolve, reject) => child.on('close', resolve).on('error', reject)).finally(() => clearTimeout(timer))
     const wav = Buffer.concat(chunks)
-    if (code !== 0 || wav.length < 100) throw new Error(`Piper ha fallado (${code}). ${err}`)
+    if (code !== 0 || wav.length < 100) throw new Error(t`Piper ha fallado (${code}). ${err}`)
     return new Uint8Array(wav).buffer
   }
 

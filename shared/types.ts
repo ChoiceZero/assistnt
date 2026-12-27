@@ -1,28 +1,29 @@
+import { texts, type Language } from './i18n'
 import type { ProviderId } from './providers'
 import type { Routine, RoutineDraft } from './routines'
 
 export type Mode = 'normal' | 'escritorio' | 'vision' | 'holografico' | 'silencioso' | 'privacidad'
-export const MODES: Record<Mode, string> = {
+export const MODES: Record<Mode, string> = texts({
   normal: 'Normal',
   escritorio: 'Escritorio',
   vision: 'Visión',
   holografico: 'Holográfico',
   silencioso: 'Silencioso',
   privacidad: 'Privacidad',
-}
+})
 
 /** Who decides before JARVIS does something. */
-export const LEVELS = {
+export const LEVELS = texts({
   preguntar: 'Preguntar todo',
   elegir: 'Preguntar solo algunas cosas',
   aceptar: 'Aceptar todo',
-} as const
+})
 export type Level = keyof typeof LEVELS
 
 export type CameraState = 'DISABLED' | 'REQUESTING_PERMISSION' | 'INITIALIZING' | 'ACTIVE' | 'STOPPING' | 'ERROR'
 export type CoreState = 'idle' | 'listening' | 'processing' | 'thinking' | 'speaking' | 'executing' | 'error'
 
-export const GESTURES = {
+export const GESTURES = texts({
   OPEN_PALM: 'Mano abierta',
   CLOSED_FIST: 'Puño cerrado',
   PINCH: 'Pinza',
@@ -30,10 +31,10 @@ export const GESTURES = {
   VERTICAL_MOVE: 'Movimiento vertical',
   TWO_HANDS_SPREAD: 'Dos manos separándose',
   TWO_HANDS_CONTRACT: 'Dos manos acercándose',
-} as const
+})
 export type Gesture = keyof typeof GESTURES
 
-export const PANELS = {
+export const PANELS = texts({
   conversacion: 'Conversación',
   ia: 'Inteligencia artificial',
   memoria: 'Memoria',
@@ -51,7 +52,7 @@ export const PANELS = {
   supervision: 'Supervisión',
   configuracion: 'Configuración',
   ajustes: 'Todos los ajustes',
-} as const
+})
 export type PanelId = keyof typeof PANELS
 /** x and y are the panel centre as a fraction of the window; w and h are pixels. */
 export interface PanelLayout { open: boolean; x: number; y: number; w: number; h: number }
@@ -120,6 +121,8 @@ export interface Settings {
     opacity: number
     motion: number
     scale: number
+    /** "auto" follows the computer. */
+    language: 'auto' | Language
     theme: 'electrico' | 'cian' | 'hielo'
     hologram: boolean
     clock: boolean
@@ -139,12 +142,12 @@ export type HostFunction =
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
-export const CATEGORIES = {
+export const CATEGORIES = texts({
   personal: 'Personal',
   conversacion: 'Conversaciones',
   preferencia: 'Preferencias',
   tarea: 'Tareas',
-} as const
+})
 export type Category = keyof typeof CATEGORIES
 export interface Memory { id: number; category: Category; text: string; done: boolean; updatedAt: number }
 export interface ActionRecord { id: number; at: number; tool: string; args: string; ok: boolean; result: string }
@@ -229,8 +232,10 @@ export interface CoreApi {
   'routines:save': (id: number, routine: RoutineDraft) => void
   'routines:remove': (id: number) => void
   'routines:run': (id: number) => void
-  /** On every connection: the container does not know the time zone. `opened` is true once per start of the application. */
-  'app:hello': (zone: string, opened: boolean) => void
+  /** First thing on every connection: the container knows neither the time zone nor the language of the computer. */
+  'app:hello': (zone: string, language: string) => void
+  /** Once per start of the application. */
+  'app:opened': () => void
   'ui:result': (id: number, ok: boolean, value: string) => void
   'log:error': (message: string) => void
 }

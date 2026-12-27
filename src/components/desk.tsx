@@ -1,3 +1,4 @@
+import { t, texts, tr } from '../../shared/i18n'
 import { APPS } from '../../shared/host'
 import { PROVIDERS } from '../../shared/providers'
 import { APP_ALIASES } from '../../shared/commands'
@@ -9,8 +10,8 @@ import { openPanel } from '../panels'
 import { useApp } from '../store'
 import { ActionLog, AgentPermissions, attempt, Facts, useLoad } from './contents'
 
-const FOLDERS = { escritorio: 'Escritorio', documentos: 'Documentos', descargas: 'Descargas', imagenes: 'Imágenes', musica: 'Música', videos: 'Vídeos', inicio: 'Carpeta personal' }
-const capital = (t: string) => t[0].toUpperCase() + t.slice(1)
+const FOLDERS = texts({ escritorio: 'Escritorio', documentos: 'Documentos', descargas: 'Descargas', imagenes: 'Imágenes', musica: 'Música', videos: 'Vídeos', inicio: 'Carpeta personal' })
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 export function Desk() {
   const own = useApp((s) => s.host?.config.apps) ?? []
@@ -19,22 +20,22 @@ export function Desk() {
   const act = (action: string, title: string) => attempt(host.act('window', { action, title }).finally(reload))
   return (
     <div className="stack">
-      <h3>Aplicaciones</h3>
+      <h3>{t`Aplicaciones`}</h3>
       <div className="row">
-        {[...APPS.filter((a) => a in APP_ALIASES), ...own].map((name) => <button key={name} onClick={() => attempt(host.act('open_app', { name }))}>{capital(name)}</button>)}
-        <button className="quiet" onClick={() => openPanel('configuracion')}>Añadir otra</button>
+        {[...APPS.filter((a) => a in APP_ALIASES), ...own].map((name) => <button key={name} onClick={() => attempt(host.act('open_app', { name }))}>{capital(tr(name))}</button>)}
+        <button className="quiet" onClick={() => openPanel('configuracion')}>{t`Añadir otra`}</button>
       </div>
-      <h3>Carpetas</h3>
+      <h3>{t`Carpetas`}</h3>
       <div className="row">{Object.entries(FOLDERS).map(([name, label]) => <button key={name} onClick={() => attempt(host.act('open_folder', { name }))}>{label}</button>)}</div>
-      <h3>Ventanas abiertas</h3>
-      {typeof windows === 'string' ? <p className="empty">{windows}</p> : windows?.length === 0 && <p className="empty">No hay ninguna ventana abierta.</p>}
+      <h3>{t`Ventanas abiertas`}</h3>
+      {typeof windows === 'string' ? <p className="empty">{windows}</p> : windows?.length === 0 && <p className="empty">{t`No hay ninguna ventana abierta.`}</p>}
       <ul className="windows">
         {Array.isArray(windows) && windows.map((w) => (
           <li key={w.id}>
             <button className="grow" onClick={() => act('switch', w.id)} title={w.title}>{w.title}</button>
-            <button onClick={() => act('minimize', w.id)} aria-label={`Minimizar ${w.title}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14" /></svg></button>
-            <button onClick={() => act('maximize', w.id)} aria-label={`Maximizar ${w.title}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z" /></svg></button>
-            <button onClick={() => act('close', w.id)} aria-label={`Cerrar ${w.title}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            <button onClick={() => act('minimize', w.id)} aria-label={t`Minimizar ${w.title}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14" /></svg></button>
+            <button onClick={() => act('maximize', w.id)} aria-label={t`Maximizar ${w.title}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z" /></svg></button>
+            <button onClick={() => act('close', w.id)} aria-label={t`Cerrar ${w.title}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </li>
         ))}
       </ul>
@@ -42,11 +43,11 @@ export function Desk() {
   )
 }
 
-const ASKS: Record<string, string> = {
+const ASKS: Record<string, string> = texts({
   delete_file: 'Enviar algo a la papelera', window: 'Cerrar una ventana', forget: 'Borrar un recuerdo', delegate_to_agent: 'Encargar una tarea a un agente',
   send_message: 'Enviar un mensaje', create_routine: 'Guardar una rutina', phone_act: 'Tocar o escribir en el teléfono',
-}
-const SECRETS: Record<string, string> = { email: 'Contraseña del correo', elevenlabs: 'ElevenLabs' }
+})
+const SECRETS: Record<string, string> = texts({ email: 'Contraseña del correo', elevenlabs: 'ElevenLabs' })
 
 /** Everything that listens, watches or leaves the computer, in one place and with its switch. */
 export function Security() {
@@ -55,33 +56,33 @@ export function Security() {
   const { settings } = s
   const has = (id: string) => !!s.host?.secrets.includes(id)
   const out = [
-    s.ai && !s.ai.local && `Lo que dices y los recuerdos relacionados, a ${PROVIDERS[s.ai.provider].label}`,
-    settings.voice.engine === 'elevenlabs' && has('elevenlabs') && 'Lo que JARVIS dice en voz alta, a ElevenLabs',
-    settings.images.provider && has(settings.images.provider) && `La descripción de las imágenes que pides, a ${PROVIDERS[settings.images.provider].label}`,
-    settings.email.server && has('email') && `Tu usuario y contraseña de correo, solo a ${settings.email.server}`,
-    tools?.some((t) => t.name === 'web_search') && 'El texto de tus búsquedas en Internet, a los buscadores',
-  ].filter((t): t is string => !!t)
+    s.ai && !s.ai.local && t`Lo que dices y los recuerdos relacionados, a ${PROVIDERS[s.ai.provider].label}`,
+    settings.voice.engine === 'elevenlabs' && has('elevenlabs') && t`Lo que JARVIS dice en voz alta, a ElevenLabs`,
+    settings.images.provider && has(settings.images.provider) && t`La descripción de las imágenes que pides, a ${PROVIDERS[settings.images.provider].label}`,
+    settings.email.server && has('email') && t`Tu usuario y contraseña de correo, solo a ${settings.email.server}`,
+    tools?.some((tool) => tool.name === 'web_search') && t`El texto de tus búsquedas en Internet, a los buscadores`,
+  ].filter((line): line is string => !!line)
   const drop = (id: string) => attempt(host.setSecret(id, '', '').then(refreshHost).then(refreshAi))
   return (
     <div className="stack">
-      <h3>Ahora mismo</h3>
+      <h3>{t`Ahora mismo`}</h3>
       <Facts rows={[
-        ['Micrófono', <span className="row">{s.mic === 'on' ? 'Encendido' : 'Apagado'}{s.mic === 'on' && <button onClick={() => void patch({ voice: { micEnabled: false } })}>Apagar</button>}</span>],
-        ['Cámara', <span className="row">{s.camera === 'DISABLED' ? 'Apagada' : s.camera === 'ERROR' ? 'Con error' : 'Encendida'}{s.camera === 'ACTIVE' && <button onClick={() => cameraOff()}>Apagar</button>}</span>],
+        [t`Micrófono`, <span className="row">{s.mic === 'on' ? t`Encendido` : t`Apagado`}{s.mic === 'on' && <button onClick={() => void patch({ voice: { micEnabled: false } })}>{t`Apagar`}</button>}</span>],
+        [t`Cámara`, <span className="row">{s.camera === 'DISABLED' ? t`Apagada` : s.camera === 'ERROR' ? t`Con error` : t`Encendida`}{s.camera === 'ACTIVE' && <button onClick={() => cameraOff()}>{t`Apagar`}</button>}</span>],
       ]} />
-      <button onClick={() => void setMode(settings.mode === 'privacidad' ? 'normal' : 'privacidad')}>{settings.mode === 'privacidad' ? 'Salir del modo privacidad' : 'Modo privacidad: apagar micrófono y cámara'}</button>
-      <h3>Qué puede salir de tu ordenador</h3>
-      {out.length ? <ul className="plain">{out.map((t) => <li key={t}>{t}</li>)}</ul> : <p className="empty">Nada. Todo se procesa aquí.</p>}
-      <h3>Pido permiso antes de</h3>
+      <button onClick={() => void setMode(settings.mode === 'privacidad' ? 'normal' : 'privacidad')}>{settings.mode === 'privacidad' ? t`Salir del modo privacidad` : t`Modo privacidad: apagar micrófono y cámara`}</button>
+      <h3>{t`Qué puede salir de tu ordenador`}</h3>
+      {out.length ? <ul className="plain">{out.map((line) => <li key={line}>{line}</li>)}</ul> : <p className="empty">{t`Nada. Todo se procesa aquí.`}</p>}
+      <h3>{t`Pido permiso antes de`}</h3>
       {settings.supervision.level === 'elegir'
-        ? <ul className="plain">{tools?.filter((t) => mayAsk(settings.supervision, t)).map((t) => <li key={t.name}>{ASKS[t.name] ?? t.description}</li>)}</ul>
-        : settings.supervision.level === 'aceptar' ? <p className="warning">Nada: está en «{LEVELS.aceptar}».</p> : <p>Todo lo que hago.</p>}
-      <button onClick={() => openPanel('supervision')}>Cambiar la supervisión</button>
-      <h3>Claves guardadas</h3>
-      {!s.host?.secrets.length && <p className="empty">Ninguna.</p>}
-      <ul className="tools">{s.host?.secrets.map((id) => <li key={id}>{SECRETS[id] ?? PROVIDERS[id as keyof typeof PROVIDERS]?.label ?? id}<button className="quiet" onClick={() => drop(id)}>Borrar</button></li>)}</ul>
-      <p className="note">Se guardan cifradas en el Administrador de credenciales de Windows y cada una solo se envía a su servidor.</p>
-      <h3>Agentes</h3>
+        ? <ul className="plain">{tools?.filter((tool) => mayAsk(settings.supervision, tool)).map((tool) => <li key={tool.name}>{ASKS[tool.name] ?? tr(tool.description)}</li>)}</ul>
+        : settings.supervision.level === 'aceptar' ? <p className="warning">{t`Nada: está en «${LEVELS.aceptar}».`}</p> : <p>{t`Todo lo que hago.`}</p>}
+      <button onClick={() => openPanel('supervision')}>{t`Cambiar la supervisión`}</button>
+      <h3>{t`Claves guardadas`}</h3>
+      {!s.host?.secrets.length && <p className="empty">{t`Ninguna.`}</p>}
+      <ul className="tools">{s.host?.secrets.map((id) => <li key={id}>{SECRETS[id] ?? PROVIDERS[id as keyof typeof PROVIDERS]?.label ?? id}<button className="quiet" onClick={() => drop(id)}>{t`Borrar`}</button></li>)}</ul>
+      <p className="note">{t`Se guardan cifradas en el Administrador de credenciales de Windows y cada una solo se envía a su servidor.`}</p>
+      <h3>{t`Agentes`}</h3>
       <AgentPermissions />
       <ActionLog />
     </div>

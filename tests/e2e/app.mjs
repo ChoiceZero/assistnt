@@ -96,7 +96,7 @@ async function serveWeb(port) {
 async function inChrome(data, port, flags) {
   const native = nativeSide(port)
   const context = await chromium.launchPersistentContext(join(data, 'chrome'), {
-    channel: 'chrome', headless: true, viewport: { width: 1440, height: 900 }, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', ...flags],
+    channel: 'chrome', headless: true, locale: 'es-ES', viewport: { width: 1440, height: 900 }, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', ...flags],
   })
   const page = context.pages()[0]
   await page.exposeFunction('nativeSide', (cmd, args) => native.invoke(cmd, args).then((value) => ({ value }), (error) => ({ error })))
@@ -146,6 +146,10 @@ export async function launch(data, flags = []) {
   await app.open()
   await page.waitForSelector('.command input')
   await page.waitForSelector('.infra', { state: 'detached', timeout: 30_000 })
+  if (exe) { // that Windows may be in any language
+    await caller(page)('settings:patch', { ui: { language: 'es' } })
+    await page.waitForSelector('html[lang=es]')
+  }
   return { page, errors, native: app.native, core: { call: caller(page), stop: () => core.kill() }, close: async () => (await app.close(), await stop(core)) }
 }
 const stop = (child) => new Promise((ok) => (child.exitCode !== null || child.signalCode ? ok() : (child.once('exit', ok), child.kill())))

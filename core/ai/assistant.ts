@@ -1,11 +1,12 @@
 import { parseCommand } from '../../shared/commands'
+import { t, tr } from '../../shared/i18n'
 import { PROVIDERS } from '../../shared/providers'
 import { questionFor } from '../../shared/supervision'
 import type { Level, MainEvent, Reply, Settings } from '../../shared/types'
 import type { Store } from '../memory/store'
 import type { Tool, Toolbox } from '../tools/toolbox'
 import { shrink } from './headroom'
-import { context, PERSONA } from './persona'
+import { context, persona } from './persona'
 import { chat, ProviderError, type Brain, type Msg } from './providers'
 
 let actions = 0
@@ -53,14 +54,14 @@ export class Assistant {
     const prefix = this.pending
     this.pending = ''
     try {
-      if (prefix && /^\W*(cancela|nada|ninguno|d[eé]jalo|olv[ií]dalo)\b/i.test(input)) return { text: 'De acuerdo, lo dejo.' }
+      if (prefix && /^\W*(cancela|nada|ninguno|d[eé]jalo|olv[ií]dalo)\b/i.test(input)) return { text: t`De acuerdo, lo dejo.` }
       const apps = this.d.apps()
       // An answer to a question, unless it is a complete order by itself.
       const routines = this.d.routines?.()
       const command = parseCommand(input, apps, routines) ?? (prefix ? parseCommand(prefix + input, apps) : null)
       if (command && 'ask' in command) {
         this.pending = command.prefix
-        return { text: command.ask, expectReply: true }
+        return { text: tr(command.ask), expectReply: true }
       }
       if (command) {
         const { ok, result } = await this.use(command.tool, command.args, run.signal)
@@ -71,9 +72,9 @@ export class Assistant {
       return await this.think(input, run.signal)
     } catch (e) {
       if (run.signal.aborted) return { text: '' }
-      if (e instanceof ProviderError) return { text: `${e.message} Las órdenes directas, como «activa cámara» o «abre la calculadora», siguen funcionando.`, speech: 'No puedo conectar con mi motor de inteligencia artificial.', error: true }
+      if (e instanceof ProviderError) return { text: t`${e.message} Las órdenes directas, como «activa cámara» o «abre la calculadora», siguen funcionando.`, speech: t`No puedo conectar con mi motor de inteligencia artificial.`, error: true }
       this.d.log(`Asistente: ${(e as Error).stack}`)
-      return { text: 'Ha ocurrido un error interno. Lo he anotado en el registro.', error: true }
+      return { text: t`Ha ocurrido un error interno. Lo he anotado en el registro.`, error: true }
     } finally {
       if (this.running === run) this.d.emit({ type: 'thinking', on: false })
     }
@@ -100,13 +101,13 @@ export class Assistant {
     for (let step = 0; ; step++) {
       const messages = await shrink([...start, ...turn], brain.model, s.ai.headroomUrl, this.d.log)
       const answer = await chat(brain, {
-        system: s.ai.instructions ? `${PERSONA}\n\nInstrucciones del usuario:\n${s.ai.instructions}` : PERSONA, messages, signal,
+        system: s.ai.instructions ? `${persona()}\n\nInstrucciones del usuario:\n${s.ai.instructions}` : persona(), messages, signal,
         tools: step < s.ai.maxSteps ? tools : [],
         temperature: s.ai.temperature, contextTokens: s.ai.contextTokens,
       })
       signal.throwIfAborted()
       if (!answer.calls.length || step >= s.ai.maxSteps) {
-        const text = answer.content || 'No he obtenido respuesta. ¿Puedes repetirlo?'
+        const text = answer.content || t`No he obtenido respuesta. ¿Puedes repetirlo?`
         this.remember({ role: 'user', content: input }, { role: 'assistant', content: text })
         return { text, expectReply: /\?\s*$/.test(text) }
       }
@@ -140,15 +141,15 @@ export class Assistant {
       signal.throwIfAborted()
       const { supervision } = this.d.settings()
       const details = Object.values(args).join('\n')
-      const question = questionFor(supervision, this.d.level?.() || supervision.level, name, own, `¿Me das permiso? ${say}.${details && !say.includes(details) ? `\n${details}` : ''}`)
-      if (question && !(await this.d.confirm(question, signal))) result = 'Cancelado: no se ha confirmado la acción.'
+      const question = questionFor(supervision, this.d.level?.() || supervision.level, name, own, `${t`¿Me das permiso? ${say}.`}${details && !say.includes(details) ? `\n${details}` : ''}`)
+      if (question && !(await this.d.confirm(question, signal))) result = t`Cancelado: no se ha confirmado la acción.`
       else {
         signal.throwIfAborted()
         result = await tool.run(args, signal)
         ok = true
       }
     } catch (e) {
-      result = signal.aborted ? 'Cancelado.' : (e as Error).message
+      result = signal.aborted ? t`Cancelado.` : (e as Error).message
     }
     this.d.emit({ type: 'tool', id, name, say, status: ok ? 'ok' : 'error' })
     this.d.store.logAction(name, args, ok, result)

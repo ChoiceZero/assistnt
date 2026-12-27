@@ -1,3 +1,4 @@
+import { t, tr } from './i18n'
 import { fold } from './text'
 import { LEVELS, type Level } from './types'
 
@@ -42,14 +43,14 @@ export function clock(text: string, now?: Date): string | null {
 
 /** "08:30 diario", "22:00 lunes y jueves", "cada 30 minutos", "al arrancar"; empty is by hand. */
 export function parseWhen(text: string): Trigger {
-  const t = fold(text).trim()
-  if (!t) return { type: 'manual' }
-  if (/^al (?:arrancar|iniciar|abrir|encender)/.test(t)) return { type: 'start' }
-  const every = /^cada (\d+) ?(min|h)/.exec(t)
+  const said = fold(text).trim()
+  if (!said) return { type: 'manual' }
+  if (/^al (?:arrancar|iniciar|abrir|encender)/.test(said)) return { type: 'start' }
+  const every = /^cada (\d+) ?(min|h)/.exec(said)
   if (every) return { type: 'every', minutes: Number(every[1]) * (every[2] === 'h' ? 60 : 1) }
-  const m = new RegExp(`^(?:a las? )?(${TIME})(?:[ ,]+(.*))?$`).exec(t)
+  const m = new RegExp(`^(?:a las? )?(${TIME})(?:[ ,]+(.*))?$`).exec(said)
   const at = m && clock(m[1])
-  if (!at) throw new Error('No entiendo cuándo. Prueba «08:30 diario», «22:00 lunes y jueves», «cada 30 minutos» o «al arrancar».')
+  if (!at) throw new Error(t`No entiendo cuándo. Prueba «08:30 diario», «22:00 lunes y jueves», «cada 30 minutos» o «al arrancar».`)
   const rest = m[2] ?? ''
   const days = /diari|dias|cada dia/.test(rest) ? [0, 1, 2, 3, 4, 5, 6]
     : /laborable|entre semana|lunes a viernes/.test(rest) ? [1, 2, 3, 4, 5]
@@ -57,17 +58,17 @@ export function parseWhen(text: string): Trigger {
   return { type: 'time', at, days }
 }
 
-export function describe(t: Trigger): string {
-  switch (t.type) {
-    case 'manual': return 'Solo cuando lo pidas'
-    case 'start': return 'Al abrir JARVIS'
-    case 'every': return t.minutes % 60 ? `Cada ${t.minutes} minutos` : t.minutes === 60 ? 'Cada hora' : `Cada ${t.minutes / 60} horas`
-    case 'mail': return t.about ? `Al llegar un correo de o sobre «${t.about}»` : 'Al llegar un correo'
-    case 'app': return `Al abrirse ${t.name}`
+export function describe(when: Trigger): string {
+  switch (when.type) {
+    case 'manual': return t`Solo cuando lo pidas`
+    case 'start': return t`Al abrir JARVIS`
+    case 'every': return when.minutes % 60 ? t`Cada ${when.minutes} minutos` : when.minutes === 60 ? t`Cada hora` : t`Cada ${when.minutes / 60} horas`
+    case 'mail': return when.about ? t`Al llegar un correo de o sobre «${when.about}»` : t`Al llegar un correo`
+    case 'app': return t`Al abrirse ${when.name}`
     case 'time': {
-      const days = [...t.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
-      const which = days.length === 0 ? 'Una vez' : days.length === 7 ? 'Todos los días' : days.join() === '1,2,3,4,5' ? 'De lunes a viernes' : days.map((d) => DAYS[d]).join(', ')
-      return `${which[0].toUpperCase()}${which.slice(1)} a las ${t.at}`
+      const days = [...when.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+      const which = days.length === 0 ? t`Una vez` : days.length === 7 ? t`Todos los días` : days.join() === '1,2,3,4,5' ? t`De lunes a viernes` : days.map((d) => tr(DAYS[d])).join(', ')
+      return t`${which[0].toUpperCase() + which.slice(1)} a las ${when.at}`
     }
   }
 }
@@ -87,28 +88,28 @@ export function cleanRoutine(raw: unknown): RoutineDraft {
   const r = (raw ?? {}) as Record<string, any>
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
   const name = str(r.name, 60)
-  if (name.length < 3) throw new Error('El nombre necesita al menos tres letras.')
+  if (name.length < 3) throw new Error(t`El nombre necesita al menos tres letras.`)
   const steps = (Array.isArray(r.steps) ? r.steps : []).map((s) => str(s, 1000)).filter(Boolean)
-  if (!steps.length) throw new Error('Escribe al menos un paso.')
-  if (steps.length > 20) throw new Error('Una rutina admite veinte pasos como mucho.')
-  const t = (r.trigger ?? {}) as Record<string, any>
+  if (!steps.length) throw new Error(t`Escribe al menos un paso.`)
+  if (steps.length > 20) throw new Error(t`Una rutina admite veinte pasos como mucho.`)
+  const when = (r.trigger ?? {}) as Record<string, any>
   let trigger: Trigger
-  switch (t.type) {
-    case 'manual': case 'start': trigger = { type: t.type }; break
+  switch (when.type) {
+    case 'manual': case 'start': trigger = { type: when.type }; break
     case 'time':
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.at)) throw new Error('Falta la hora.')
-      trigger = { type: 'time', at: t.at, days: [...new Set((Array.isArray(t.days) ? t.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] as number[] }
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(when.at)) throw new Error(t`Falta la hora.`)
+      trigger = { type: 'time', at: when.at, days: [...new Set((Array.isArray(when.days) ? when.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] as number[] }
       break
     case 'every':
-      if (!Number.isInteger(t.minutes) || t.minutes < 1 || t.minutes > 10_080) throw new Error('El intervalo va de un minuto a una semana.')
-      trigger = { type: 'every', minutes: t.minutes }
+      if (!Number.isInteger(when.minutes) || when.minutes < 1 || when.minutes > 10_080) throw new Error(t`El intervalo va de un minuto a una semana.`)
+      trigger = { type: 'every', minutes: when.minutes }
       break
-    case 'mail': trigger = { type: 'mail', about: str(t.about, 100) }; break
+    case 'mail': trigger = { type: 'mail', about: str(when.about, 100) }; break
     case 'app':
-      if (!str(t.name, 60)) throw new Error('Falta el nombre del programa.')
-      trigger = { type: 'app', name: str(t.name, 60) }
+      if (!str(when.name, 60)) throw new Error(t`Falta el nombre del programa.`)
+      trigger = { type: 'app', name: str(when.name, 60) }
       break
-    default: throw new Error('Falta decir cuándo.')
+    default: throw new Error(t`Falta decir cuándo.`)
   }
   return { name, steps, trigger, enabled: r.enabled !== false, level: Object.hasOwn(LEVELS, r.level) ? r.level : '' }
 }

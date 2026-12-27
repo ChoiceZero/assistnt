@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { locale, t, texts, tr } from '../../shared/i18n'
 import { isLocal, PROVIDERS, type ProviderId } from '../../shared/providers'
 import { CATEGORIES, GESTURES, type Category, type Gesture, type Memory, type PanelId, type SystemInfo } from '../../shared/types'
 import { mayAsk } from '../../shared/supervision'
@@ -42,18 +43,18 @@ function Conversation() {
   useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [messages])
   return (
     <div className="talk">
-      <p className="note">{ai ? `${PROVIDERS[ai.provider].label}, ${ai.local ? 'en tu ordenador' : 'servicio externo'}${PROVIDERS[ai.provider].kind === 'cli' ? '' : `, ${ai.model || 'sin modelo'}`}` : 'Comprobando el motor...'}</p>
+      <p className="note">{ai ? `${PROVIDERS[ai.provider].label}, ${ai.local ? t`en tu ordenador` : t`servicio externo`}${PROVIDERS[ai.provider].kind === 'cli' ? '' : `, ${ai.model || t`sin modelo`}`}` : t`Comprobando el motor...`}</p>
       <div className="talk-log">
-      {!messages.length && <p className="empty">Prueba con «abre la calculadora», «activa cámara», «recuerda que el dentista es el martes» o pregunta lo que quieras.</p>}
+      {!messages.length && <p className="empty">{t`Prueba con «abre la calculadora», «activa cámara», «recuerda que el dentista es el martes» o pregunta lo que quieras.`}</p>}
       <div className="chat" role="log">
-        {messages.map((m) => <p key={m.id} className={`${m.from} ${m.status ?? ''}`}>{m.text}{m.image && <img src={m.image} alt={m.text} />}{m.from === 'action' && <span className="sr">{m.status === 'ok' ? ' hecho' : m.status === 'error' ? ' ha fallado' : ' en curso'}</span>}</p>)}
+        {messages.map((m) => <p key={m.id} className={`${m.from} ${m.status ?? ''}`}>{m.text}{m.image && <img src={m.image} alt={m.text} />}{m.from === 'action' && <span className="sr"> {m.status === 'ok' ? t`hecho` : m.status === 'error' ? t`ha fallado` : t`en curso`}</span>}</p>)}
         <div ref={end} />
       </div>
-      {!!messages.length && <button className="quiet" onClick={() => attempt(call('assistant:clear').then(() => set({ messages: [], heard: '' })))}>Empezar de nuevo</button>}
+      {!!messages.length && <button className="quiet" onClick={() => attempt(call('assistant:clear').then(() => set({ messages: [], heard: '' })))}>{t`Empezar de nuevo`}</button>}
       </div>
       <form className="row" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
-        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escribe una orden o una pregunta" aria-label="Mensaje" maxLength={8000} />
-        <button disabled={!text.trim()}>Enviar</button>
+        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={t`Escribe una orden o una pregunta`} aria-label={t`Mensaje`} maxLength={8000} />
+        <button disabled={!text.trim()}>{t`Enviar`}</button>
       </form>
     </div>
   )
@@ -77,52 +78,52 @@ function Engine({ id }: { id: ProviderId }) {
   const model = settings.model[id] || p.model || ''
   const local = isLocal(url)
   const groups: [string, ProviderId[]][] = [
-    ['En este ordenador', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
-    ['Agentes', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => PROVIDERS[k].agent)],
-    ['Servicios externos', (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => !isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
+    [t`En este ordenador`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
+    [t`Agentes`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => PROVIDERS[k].agent)],
+    [t`Servicios externos`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => !isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
   ]
   const download = wanted.trim() || model
   return (
     <div className="stack">
-      <label>Motor
+      <label>{t`Motor`}
         <select value={id} onChange={(e) => void patch({ ai: { provider: e.target.value as ProviderId } })}>
           {groups.map(([label, ids]) => <optgroup key={label} label={label}>{ids.map((k) => <option key={k} value={k}>{PROVIDERS[k].label}</option>)}</optgroup>)}
         </select>
       </label>
-      {!local && <p className="warning">Con este motor, lo que digas, los recuerdos relacionados y los resultados de las herramientas salen de tu ordenador hacia {p.label}. Puede tener coste.</p>}
-      {p.agent && <p className="note">{p.label} usa sus propias herramientas y permisos. Las órdenes directas de JARVIS siguen funcionando.</p>}
-      <p className={ai?.modelReady ? 'good' : 'bad'} role="status">{ai ? ai.detail : 'Comprobando...'}</p>
-      <p className="note">{p.help}</p>
+      {!local && <p className="warning">{t`Con este motor, lo que digas, los recuerdos relacionados y los resultados de las herramientas salen de tu ordenador hacia ${p.label}. Puede tener coste.`}</p>}
+      {p.agent && <p className="note">{t`${p.label} usa sus propias herramientas y permisos. Las órdenes directas de JARVIS siguen funcionando.`}</p>}
+      <p className={ai?.modelReady ? 'good' : 'bad'} role="status">{ai ? ai.detail : t`Comprobando...`}</p>
+      <p className="note">{tr(p.help)}</p>
 
       {p.kind !== 'cli' && <>
-      <label>Modelo
+      <label>{t`Modelo`}
         {ai?.models.length
           ? <select value={model} onChange={(e) => void patch({ ai: { model: { [id]: e.target.value } } })}>
-              {!ai.models.includes(model) && <option value={model}>{model || 'Elige uno'}</option>}
+              {!ai.models.includes(model) && <option value={model}>{model || t`Elige uno`}</option>}
               {ai.models.map((m) => <option key={m}>{m}</option>)}
             </select>
           : <input defaultValue={model} key={id + model} onBlur={(e) => e.target.value !== model && void patch({ ai: { model: { [id]: e.target.value.trim() } } })} />}
       </label>
       {id === 'ollama' && ai?.online && (
         <div className="row">
-          <label className="grow">Descargar otro<input value={wanted} onChange={(e) => setWanted(e.target.value)} placeholder={model} /></label>
-          <button disabled={!!pull} onClick={() => (set({ pull: { model: download, status: '', percent: 0 } }), void call('ai:pull', download).catch((e) => (set({ pull: null }), fail(errorText(e)))))}>Descargar</button>
+          <label className="grow">{t`Descargar otro`}<input value={wanted} onChange={(e) => setWanted(e.target.value)} placeholder={model} /></label>
+          <button disabled={!!pull} onClick={() => (set({ pull: { model: download, status: '', percent: 0 } }), void call('ai:pull', download).catch((e) => (set({ pull: null }), fail(errorText(e)))))}>{t`Descargar`}</button>
         </div>
       )}
       {pull && <Meter label={`${pull.model}: ${pull.status || 'conectando'}`} value={pull.percent / 100} text={`${pull.percent} %`} />}
 
       <form className="row" onSubmit={(e) => (e.preventDefault(), void patch({ ai: { baseUrl: { [id]: draft.trim() === p.baseUrl ? '' : draft.trim() } } }))}>
-        <label className="grow">Dirección<input value={draft} onChange={(e) => setDraft(e.target.value)} type="url" /></label>
-        <button disabled={draft === url}>Guardar</button>
+        <label className="grow">{t`Dirección`}<input value={draft} onChange={(e) => setDraft(e.target.value)} type="url" /></label>
+        <button disabled={draft === url}>{t`Guardar`}</button>
       </form>
       {id !== 'ollama' && (
         <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).origin, key).then(() => setKey('')).then(refreshAi)))}>
-          <label className="grow">Clave {ai?.hasKey ? '(guardada y cifrada)' : p.needsKey ? '(necesaria)' : '(opcional)'}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
-          <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? 'Guardar' : 'Borrar'}</button>
+          <label className="grow">{ai?.hasKey ? t`Clave (guardada y cifrada)` : p.needsKey ? t`Clave (necesaria)` : t`Clave (opcional)`}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
+          <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? t`Guardar` : t`Borrar`}</button>
         </form>
       )}
       </>}
-      <button className="quiet" onClick={() => attempt(refreshAi())}>Comprobar conexión</button>
+      <button className="quiet" onClick={() => attempt(refreshAi())}>{t`Comprobar conexión`}</button>
     </div>
   )
 }
@@ -134,11 +135,11 @@ function MemoryRow({ m }: { m: Memory }) {
   const save = (done = m.done) => attempt(call('memory:update', m.id, text, done))
   return (
     <li className={m.done ? 'done' : ''}>
-      {m.category === 'tarea' && <input type="checkbox" checked={m.done} onChange={(e) => save(e.target.checked)} aria-label={`Completar: ${m.text}`} />}
+      {m.category === 'tarea' && <input type="checkbox" checked={m.done} onChange={(e) => save(e.target.checked)} aria-label={t`Completar: ${m.text}`} />}
       <input value={text} onChange={(e) => setText(e.target.value)} onBlur={() => (text.trim() ? text !== m.text && save() : setText(m.text))} aria-label={CATEGORIES[m.category]} maxLength={1000} />
       {sure
-        ? <><button className="danger" onClick={() => attempt(call('memory:remove', m.id))}>Borrar</button><button onClick={() => setSure(false)}>No</button></>
-        : <button className="quiet" onClick={() => setSure(true)}>Olvidar</button>}
+        ? <><button className="danger" onClick={() => attempt(call('memory:remove', m.id))}>{t`Borrar`}</button><button onClick={() => setSure(false)}>{t`No`}</button></>
+        : <button className="quiet" onClick={() => setSure(true)}>{t`Olvidar`}</button>}
     </li>
   )
 }
@@ -152,31 +153,31 @@ function MemoryPanel() {
   return (
     <div className="stack">
       <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(call('memory:save', category, text).then(() => setText(''))))}>
-        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder="Algo que deba recordar" aria-label="Nuevo recuerdo" maxLength={1000} />
-        <select value={category} onChange={(e) => setCategory(e.target.value as Category)} aria-label="Categoría">{Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <button disabled={!text.trim()}>Guardar</button>
+        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={t`Algo que deba recordar`} aria-label={t`Nuevo recuerdo`} maxLength={1000} />
+        <select value={category} onChange={(e) => setCategory(e.target.value as Category)} aria-label={t`Categoría`}>{Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <button disabled={!text.trim()}>{t`Guardar`}</button>
       </form>
-      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar en la memoria" aria-label="Buscar en la memoria" maxLength={200} />
-      {memories?.length === 0 && <p className="empty">{query ? 'Nada coincide con la búsqueda.' : 'Todavía no guardo nada. Las conversaciones no se graban: solo recuerdo lo que me pidas.'}</p>}
+      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t`Buscar en la memoria`} aria-label={t`Buscar en la memoria`} maxLength={200} />
+      {memories?.length === 0 && <p className="empty">{query ? t`Nada coincide con la búsqueda.` : t`Todavía no guardo nada. Las conversaciones no se graban: solo recuerdo lo que me pidas.`}</p>}
       {(Object.keys(CATEGORIES) as Category[]).map((c) => {
         const list = memories?.filter((m) => m.category === c) ?? []
         return list.length > 0 && <section key={c}><h3>{CATEGORIES[c]}</h3><ul className="memories">{list.map((m) => <MemoryRow key={m.id} m={m} />)}</ul></section>
       })}
       {!!memories?.length && !query && (sure
-        ? <div className="row"><span className="grow">¿Borrar todos los recuerdos? No se puede deshacer.</span><button onClick={() => setSure(false)}>No</button><button className="danger" onClick={() => (setSure(false), attempt(call('memory:clear')))}>Borrar todo</button></div>
-        : <button className="quiet" onClick={() => setSure(true)}>Borrar toda la memoria</button>)}
+        ? <div className="row"><span className="grow">{t`¿Borrar todos los recuerdos? No se puede deshacer.`}</span><button onClick={() => setSure(false)}>{t`No`}</button><button className="danger" onClick={() => (setSure(false), attempt(call('memory:clear')))}>{t`Borrar todo`}</button></div>
+        : <button className="quiet" onClick={() => setSure(true)}>{t`Borrar toda la memoria`}</button>)}
     </div>
   )
 }
 
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(n > 1024 ** 4 / 10 ? 0 : 1)} GB`
 function SystemMeters({ info }: { info: SystemInfo | null }) {
-  if (!info) return <p className="empty">Midiendo...</p>
+  if (!info) return <p className="empty">{t`Midiendo...`}</p>
   return (
     <>
-      <Meter label="Procesador" value={info.cpuLoad / 100} text={`${info.cpuLoad} %`} />
-      <Meter label="Memoria" value={1 - info.memFree / info.memTotal} text={`${gb(info.memTotal - info.memFree)} de ${gb(info.memTotal)}`} />
-      <Meter label="Disco" value={1 - info.diskFree / info.diskTotal} text={`${gb(info.diskFree)} libres`} />
+      <Meter label={t`Procesador`} value={info.cpuLoad / 100} text={`${info.cpuLoad} %`} />
+      <Meter label={t`Memoria`} value={1 - info.memFree / info.memTotal} text={t`${gb(info.memTotal - info.memFree)} de ${gb(info.memTotal)}`} />
+      <Meter label={t`Disco`} value={1 - info.diskFree / info.diskTotal} text={t`${gb(info.diskFree)} libres`} />
     </>
   )
 }
@@ -185,7 +186,7 @@ function System() {
   return (
     <div className="stack">
       <SystemMeters info={info} />
-      {info && <Facts rows={[['Sistema', info.os], ['Equipo', info.host], ['Procesador', `${info.cpu}, ${info.cores} hilos`], ['Gráfica', info.gpu], ['Encendido', `${Math.floor(info.uptime / 3600)} h ${Math.floor((info.uptime % 3600) / 60)} min`]]} />}
+      {info && <Facts rows={[[t`Sistema`, info.os], [t`Equipo`, info.host], [t`Procesador`, t`${info.cpu}, ${info.cores} hilos`], [t`Gráfica`, info.gpu], [t`Encendido`, `${Math.floor(info.uptime / 3600)} h ${Math.floor((info.uptime % 3600) / 60)} min`]]} />}
     </div>
   )
 }
@@ -224,22 +225,22 @@ function CameraPanel() {
   const active = state === 'ACTIVE'
   return (
     <div className="stack">
-      <div ref={holder} className={`video ${active ? '' : 'off'}`}><canvas ref={overlay} />{!active && <p>{error || (state === 'DISABLED' ? 'La cámara está apagada' : 'Preparando la cámara...')}</p>}</div>
+      <div ref={holder} className={`video ${active ? '' : 'off'}`}><canvas ref={overlay} />{!active && <p>{error || (state === 'DISABLED' ? t`La cámara está apagada` : t`Preparando la cámara...`)}</p>}</div>
       <div className="row">
-        <button onClick={() => (active ? cameraOff() : attempt(cameraOn()))} disabled={!active && state !== 'DISABLED' && state !== 'ERROR'}>{active ? 'Apagar cámara' : 'Activar cámara'}</button>
-        <button disabled={!active} onClick={() => attempt(hands ? handsOff() : handsOn())}>{hands ? 'Desactivar manos' : 'Activar manos'}</button>
+        <button onClick={() => (active ? cameraOff() : attempt(cameraOn()))} disabled={!active && state !== 'DISABLED' && state !== 'ERROR'}>{active ? t`Apagar cámara` : t`Activar cámara`}</button>
+        <button disabled={!active} onClick={() => attempt(hands ? handsOff() : handsOn())}>{hands ? t`Desactivar manos` : t`Activar manos`}</button>
       </div>
-      {hands && <Facts rows={[['Análisis', `${stats.fps.toFixed(0)} por segundo`], ['Latencia', `${stats.ms.toFixed(0)} ms (${stats.delegate})`], ['Fotogramas descartados', stats.dropped]]} />}
-      <p className="note">La imagen se analiza en tu ordenador. No se guarda ni se envía.</p>
+      {hands && <Facts rows={[[t`Análisis`, t`${stats.fps.toFixed(0)} por segundo`], [t`Latencia`, `${stats.ms.toFixed(0)} ms (${stats.delegate})`], [t`Fotogramas descartados`, stats.dropped]]} />}
+      <p className="note">{t`La imagen se analiza en tu ordenador. No se guarda ni se envía.`}</p>
     </div>
   )
 }
 
-const USE: Record<Gesture, string> = {
+const USE: Record<Gesture, string> = texts({
   OPEN_PALM: 'Abre el menú de paneles', CLOSED_FIST: 'Cierra el menú o el panel activo', PINCH: 'Pulsa; si la mantienes, arrastra',
   HORIZONTAL_MOVE: 'Con la palma abierta, desplaza el panel', VERTICAL_MOVE: 'Con la palma abierta, desplaza el panel',
   TWO_HANDS_SPREAD: 'Amplía el panel activo', TWO_HANDS_CONTRACT: 'Reduce el panel activo',
-}
+})
 function Gestures() {
   const current = useApp((s) => s.gesture)
   const hands = useApp((s) => s.hands)
@@ -254,20 +255,20 @@ function Gestures() {
         const h = live.hands[0]
         if (h) seen.push(Math.hypot(h.points[4].x - h.points[8].x, h.points[4].y - h.points[8].y, h.points[4].z - h.points[8].z) / h.size)
       }
-      if (seen.length < 8) throw new Error('No he visto bien la mano. Acércala a la cámara y repite.')
+      if (seen.length < 8) throw new Error(t`No he visto bien la mano. Acércala a la cámara y repite.`)
       return seen.sort((a, b) => a - b)[Math.floor(seen.length / 2)]
     }
-    setMessage('Junta el pulgar y el índice y mantén la pinza...')
+    setMessage(t`Junta el pulgar y el índice y mantén la pinza...`)
     const closed = await sample(3)
-    setMessage('Ahora abre la mano, relajada...')
+    setMessage(t`Ahora abre la mano, relajada...`)
     const open = await sample(3)
-    if (open - closed < 0.25) throw new Error('La pinza y la mano abierta se parecen demasiado. Repite exagerando el gesto.')
+    if (open - closed < 0.25) throw new Error(t`La pinza y la mano abierta se parecen demasiado. Repite exagerando el gesto.`)
     await patch({ gestures: { pinchOn: closed + (open - closed) * 0.25 } })
-    setMessage('Calibrado para tu mano.')
+    setMessage(t`Calibrado para tu mano.`)
   }
   return (
     <div className="stack">
-      {!hands && <p className="empty">Activa la cámara para usar gestos.</p>}
+      {!hands && <p className="empty">{t`Activa la cámara para usar gestos.`}</p>}
       <ul className="gestures">
         {(Object.keys(GESTURES) as Gesture[]).map((g) => (
           <li key={g} className={current === g ? 'now' : ''}>
@@ -275,8 +276,8 @@ function Gestures() {
           </li>
         ))}
       </ul>
-      <button disabled={!hands} onClick={() => void calibrate().catch((e) => setMessage(errorText(e)))}>Calibrar la pinza</button>
-      <p className="note" role="status">{message || 'La sensibilidad y los tiempos están en Todos los ajustes.'}</p>
+      <button disabled={!hands} onClick={() => void calibrate().catch((e) => setMessage(errorText(e)))}>{t`Calibrar la pinza`}</button>
+      <p className="note" role="status">{message || t`La sensibilidad y los tiempos están en Todos los ajustes.`}</p>
     </div>
   )
 }
@@ -287,10 +288,10 @@ export function ActionLog() {
   const [actions, reload] = useLoad(() => call('actions:list'), [executing])
   return (
     <>
-      <h3>Últimas acciones</h3>
-      {actions?.length === 0 && <p className="empty">Aún no he ejecutado ninguna acción.</p>}
-      <ul className="log">{actions?.slice(0, 20).map((a) => <li key={a.id} className={a.ok ? 'ok' : 'error'}><time>{new Date(a.at).toLocaleTimeString('es-ES')}</time> <b>{a.tool}</b> {a.result.split('\n')[0]}</li>)}</ul>
-      {!!actions?.length && <button className="quiet" onClick={() => attempt(call('actions:clear').then(reload))}>Borrar el historial de acciones</button>}
+      <h3>{t`Últimas acciones`}</h3>
+      {actions?.length === 0 && <p className="empty">{t`Aún no he ejecutado ninguna acción.`}</p>}
+      <ul className="log">{actions?.slice(0, 20).map((a) => <li key={a.id} className={a.ok ? 'ok' : 'error'}><time>{new Date(a.at).toLocaleTimeString(locale())}</time> <b>{a.tool}</b> {a.result.split('\n')[0]}</li>)}</ul>
+      {!!actions?.length && <button className="quiet" onClick={() => attempt(call('actions:clear').then(reload))}>{t`Borrar el historial de acciones`}</button>}
     </>
   )
 }
@@ -300,8 +301,8 @@ function Tools() {
   return (
     <div className="stack">
       <ActionLog />
-      <h3>Lo que puedo hacer</h3>
-      <ul className="tools">{tools?.map((t) => <li key={t.name}>{t.description}{mayAsk(supervision, t) && <em>pide permiso</em>}</li>)}</ul>
+      <h3>{t`Lo que puedo hacer`}</h3>
+      <ul className="tools">{tools?.map((tool) => <li key={tool.name}>{tr(tool.description)}{mayAsk(supervision, tool) && <em>{t`pide permiso`}</em>}</li>)}</ul>
     </div>
   )
 }
@@ -310,8 +311,8 @@ export function AgentPermissions() {
   const config = useApp((s) => s.host?.config)
   return (
     <>
-      <label className="check"><input type="checkbox" checked={!!config?.allowEdits} onChange={(e) => attempt(host.allowEdits(e.target.checked).then(refreshHost))} />Pueden modificar archivos en su carpeta de trabajo</label>
-      <div className="row"><span className="grow path">{config?.workspace || 'Carpeta JARVIS de tu usuario'}</span><button onClick={() => attempt(host.pickWorkspace().then(refreshHost))}>Cambiar carpeta</button></div>
+      <label className="check"><input type="checkbox" checked={!!config?.allowEdits} onChange={(e) => attempt(host.allowEdits(e.target.checked).then(refreshHost))} />{t`Pueden modificar archivos en su carpeta de trabajo`}</label>
+      <div className="row"><span className="grow path">{config?.workspace || t`Carpeta JARVIS de tu usuario`}</span><button onClick={() => attempt(host.pickWorkspace().then(refreshHost))}>{t`Cambiar carpeta`}</button></div>
     </>
   )
 }
@@ -331,25 +332,25 @@ function AgentsPanel() {
   }
   return (
     <div className="stack">
-      {agents && !installed.length && <p className="empty">No encuentro ningún agente instalado. Instala uno de la lista e inicia sesión en él desde una terminal.</p>}
+      {agents && !installed.length && <p className="empty">{t`No encuentro ningún agente instalado. Instala uno de la lista e inicia sesión en él desde una terminal.`}</p>}
       {agent && (
         <form className="stack" onSubmit={(e) => (e.preventDefault(), run(call('agents:run', agent.id, task)))}>
-          <label>Agente<select value={agent.id} onChange={(e) => choose(e.target.value)}>{installed.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
-          <label>Tarea<textarea rows={4} value={task} onChange={(e) => setTask(e.target.value)} maxLength={8000} /></label>
+          <label>{t`Agente`}<select value={agent.id} onChange={(e) => choose(e.target.value)}>{installed.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
+          <label>{t`Tarea`}<textarea rows={4} value={task} onChange={(e) => setTask(e.target.value)} maxLength={8000} /></label>
           <div className="row">
-            <button disabled={busy || !task.trim()}>Encargar</button>
-            {busy && <button type="button" onClick={() => attempt(host.cancelAgents())}>Cancelar</button>}
+            <button disabled={busy || !task.trim()}>{t`Encargar`}</button>
+            {busy && <button type="button" onClick={() => attempt(host.cancelAgents())}>{t`Cancelar`}</button>}
             {agent.info.map((what) => <button type="button" key={what} disabled={busy} onClick={() => run(host.act('agent_info', { agent: agent.id, what }))}>{what[0].toUpperCase() + what.slice(1)}</button>)}
           </div>
         </form>
       )}
-      {(busy || output) && <pre className="output" role="status">{busy ? 'Trabajando...' : output}</pre>}
-      <h3>Permisos</h3>
+      {(busy || output) && <pre className="output" role="status">{busy ? t`Trabajando...` : output}</pre>}
+      <h3>{t`Permisos`}</h3>
       <AgentPermissions />
-      {agent?.ownPermissions && <p className="warning">{agent.label} ignora este ajuste: aplica los permisos de su propia configuración.</p>}
-      <h3>Compatibles</h3>
+      {agent?.ownPermissions && <p className="warning">{t`${agent.label} ignora este ajuste: aplica los permisos de su propia configuración.`}</p>}
+      <h3>{t`Compatibles`}</h3>
       <ul className="tools">{agents?.map((a) => <li key={a.id}>{a.label}<em>{a.installed ? 'instalado' : a.url.replace('https://', '')}</em></li>)}</ul>
-      <button className="quiet" onClick={() => attempt(refreshHost())}>Buscar de nuevo</button>
+      <button className="quiet" onClick={() => attempt(refreshHost())}>{t`Buscar de nuevo`}</button>
     </div>
   )
 }
@@ -360,13 +361,13 @@ function Status() {
   return (
     <div className="stack">
       <SystemMeters info={info} />
-      {s.infra.state !== 'online' && <button onClick={() => void start()} disabled={s.infra.state === 'starting'}>Reintentar</button>}
+      {s.infra.state !== 'online' && <button onClick={() => void start()} disabled={s.infra.state === 'starting'}>{t`Reintentar`}</button>}
       <Facts rows={[
-        ['Infraestructura', s.infra.state === 'online' ? 'En marcha' : s.infra.detail],
-        ['Inteligencia', s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : 'Comprobando...'],
-        ['Oído', s.mic === 'error' ? s.micError : !s.speech?.stt ? 'Falta Whisper' : s.mic === 'on' ? 'Escuchando la palabra de activación' : 'Micrófono apagado'],
-        ['Voz', !s.speech?.tts ? 'Falta Piper' : s.settings.mode === 'silencioso' ? 'En silencio' : 'Lista'],
-        ['Cámara', s.cameraError || (s.camera === 'ACTIVE' ? 'Activa' : 'Apagada')],
+        [t`Infraestructura`, s.infra.state === 'online' ? t`En marcha` : s.infra.detail],
+        [t`Inteligencia`, s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : t`Comprobando...`],
+        [t`Oído`, s.mic === 'error' ? s.micError : !s.speech?.stt ? t`Falta Whisper` : s.mic === 'on' ? t`Escuchando la palabra de activación` : t`Micrófono apagado`],
+        [t`Voz`, !s.speech?.tts ? t`Falta Piper` : s.settings.mode === 'silencioso' ? t`En silencio` : t`Lista`],
+        [t`Cámara`, s.cameraError || (s.camera === 'ACTIVE' ? t`Activa` : t`Apagada`)],
       ]} />
     </div>
   )
