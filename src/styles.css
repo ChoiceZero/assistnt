@@ -273,7 +273,8 @@ progress::-webkit-progress-value { background: rgb(var(--c)); }
 .cursor::after { content: ''; position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgb(var(--ink)); }
 .cursor.pinched::before { scale: 0.5; border-color: rgb(var(--hot)); background: rgb(var(--hot) / 0.6); }
 
-@media (max-width: 1240px) { .indicator b { display: none; } .menu { left: 84px; } }
+/* Out of sight, but still read aloud: the colour of the dot alone says nothing to a screen reader. */
+@media (max-width: 1240px) { .indicator b { position: absolute; clip-path: inset(50%); } .menu { left: 84px; } }
 @media (max-height: 760px) { .menu button { min-height: 40px; } .rail button { min-height: 46px; padding: 4px 2px; } }
 @media (prefers-reduced-motion: reduce) { .app { --motion: 0 !important; } }
 

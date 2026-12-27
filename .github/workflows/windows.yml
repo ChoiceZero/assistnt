@@ -30,7 +30,11 @@ jobs:
       # The healthcheck decides whether the core is really up. Ollama is only an image to download, so it is left out.
       - run: docker compose -f infra/compose.yml up -d --build --wait core searxng
       - run: |
-          docker compose -f infra/compose.yml exec -T core node -e "fetch(process.env.SEARCH_URL).then((r) => process.exit(r.ok ? 0 : 1))"
+          for i in $(seq 30); do # it has no healthcheck of its own, and takes a moment
+            docker compose -f infra/compose.yml exec -T core node -e "fetch(process.env.SEARCH_URL).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && exit
+            sleep 1
+          done
+          exit 1
       - if: failure()
         run: docker compose -f infra/compose.yml logs
 

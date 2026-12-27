@@ -53,13 +53,13 @@ export function closePanel(id: PanelId): void {
 }
 /** Height of the bar at the top. */
 const HEADER = 65
-/** Moves its centre without losing the title and the button that closes it, by which it is brought back. */
+/** Moves its centre without covering the side bar or losing the title and the button that closes it, by which it is brought back. */
 function place(id: PanelId, change: Partial<PanelLayout>): void {
   const { x, y, w, h } = { ...get().panels[id], ...change }
   const { scale } = get().settings.ui
   const right = Math.max(0.5, 1 - (w * scale) / 2 / stageWidth())
   const top = Math.min(0.5, (HEADER + (Math.min(h * scale, innerHeight - 140) / 2)) / innerHeight)
-  update(id, { ...change, x: clamp(x, 0.04, right), y: clamp(y, top, 0.92) })
+  update(id, { ...change, x: clamp(x, 1 - right, right), y: clamp(y, top, 0.92) })
 }
 export function movePanel(id: PanelId, dx: number, dy: number): void {
   const p = get().panels[id]

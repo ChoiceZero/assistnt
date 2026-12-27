@@ -50,6 +50,8 @@ configs:
         limiter: false
       search:
         formats: [html, json]
+      # Only its own web page uses them, and one downloads a list when starting: if that takes too long, the search does not start.
+      plugins: {}
 
 volumes:
   data:

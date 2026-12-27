@@ -1,6 +1,6 @@
 // A microphone playing a real voice, through the real Whisper and Piper. No AI engine is needed.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { check, finish, launch, profile, root, step, until } from './app.mjs'
 
@@ -11,10 +11,11 @@ mkdirSync(media, { recursive: true })
 function recording(lines, seconds) {
   const speech = join(root, 'resources/speech')
   const rate = 22050
+  const phrase = join(media, 'frase.wav') // a file, because on Windows Piper spoils what it writes to its output
   const pcm = new Int16Array(rate * seconds).map(() => Math.random() * 20 - 10)
   for (const [at, text] of lines) {
-    const r = spawnSync(join(speech, 'piper', process.platform === 'win32' ? 'piper.exe' : 'piper'), ['--quiet', '--model', 'voices/es_MX-ald-medium.onnx', '--espeak_data', 'piper/espeak-ng-data', '--output_file', '-'], { cwd: speech, input: `${text}\n`, maxBuffer: 1e8 })
-    const wav = new Uint8Array(r.stdout).buffer
+    spawnSync(join(speech, 'piper', process.platform === 'win32' ? 'piper.exe' : 'piper'), ['--quiet', '--model', 'voices/es_MX-ald-medium.onnx', '--espeak_data', 'piper/espeak-ng-data', '--output_file', phrase], { cwd: speech, input: `${text}\n` })
+    const wav = new Uint8Array(readFileSync(phrase)).buffer
     pcm.set(new Int16Array(wav, 44, (wav.byteLength - 44) >> 1), at * rate)
   }
   const head = Buffer.alloc(44)

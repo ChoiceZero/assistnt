@@ -24,6 +24,9 @@ export function Panel({ id, children }: { id: PanelId; children: ReactNode }) {
   const layout = useApp((s) => s.panels[id])
   const active = useApp(() => activePanel() === id)
   const z = useApp((s) => s.order.indexOf(id))
+  const scale = useApp((s) => s.settings.ui.scale)
+  // Inside the window however small it gets, without forgetting where it was. The heights are the ones in the styles.
+  const [half, tall] = [`min(${(layout.w * scale) / 2}px, 50%)`, `min(${(layout.h * scale) / 2}px, 50vh - 70px)`]
   const from = useRef<{ x: number; y: number } | null>(null)
 
   const drag = (step: (dx: number, dy: number) => void) => ({
@@ -55,7 +58,7 @@ export function Panel({ id, children }: { id: PanelId; children: ReactNode }) {
   return (
     <section
       data-panel={id} className={`panel ${active ? 'active' : ''}`} aria-label={PANELS[id]} onPointerDown={() => focusPanel(id)} onFocusCapture={() => focusPanel(id)}
-      style={{ left: `${layout.x * 100}%`, top: `${layout.y * 100}%`, width: layout.w, height: layout.h, zIndex: z + 1, '--turn': `${(0.5 - layout.x) * 14}deg` } as CSSProperties}
+      style={{ left: `clamp(${half}, ${layout.x * 100}%, 100% - ${half})`, top: `max(65px + ${tall}, ${layout.y * 100}%)`, width: layout.w, height: layout.h, zIndex: z + 1, '--turn': `${(0.5 - layout.x) * 14}deg` } as CSSProperties}
     >
       <header tabIndex={0} aria-label={t`Mover ${PANELS[id]} con las flechas`} onKeyDown={arrows((x, y) => movePanel(id, x * 0.02, y * 0.02))}
         {...drag((dx, dy) => movePanel(id, dx / stageWidth(), dy / innerHeight))}>

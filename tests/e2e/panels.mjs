@@ -47,6 +47,11 @@ await step('modelos locales: cambiar de voz desde el panel', async () => {
   // The smallest window: the title of a tall panel stays in reach.
   if (native) await page.setViewportSize({ width: 960, height: 640 })
   await page.screenshot({ path: join(shots, 'modelos-minimo.png') })
+  if (native) for (const id of ['conversacion', 'modelos']) { // seen at a slight angle, so give or take a little
+    const { x, width } = await page.locator(`[data-panel=${id}]`).boundingBox()
+    check(x > 84 - 8 && x + width < 960 + 8, `${id} se sale: de ${x} a ${x + width}`)
+  }
+  check((await page.locator('.indicator', { hasText: 'Cámara' }).innerText()).includes('Apagada'), 'el estado solo se ve por el color')
   await page.click('[data-panel=modelos] .close')
   if (native) await page.setViewportSize({ width: 1440, height: 900 })
 })

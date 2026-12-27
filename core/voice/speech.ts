@@ -186,7 +186,9 @@ export class Speech {
       clearTimeout(timer)
       this.speaking.splice(this.speaking.indexOf(name), 1)
     })
-    const wav = Buffer.concat(chunks)
+    const out = Buffer.concat(chunks)
+    // On Windows, Piper writes the sound as if it were text: a carriage return before each line feed.
+    const wav = process.platform === 'win32' ? Buffer.from(out.toString('latin1').replaceAll('\r\n', '\n'), 'latin1') : out
     if (code !== 0 || wav.length < 100) throw new Error(t`Piper ha fallado (${code}). ${err}`)
     return new Uint8Array(wav).buffer
   }
