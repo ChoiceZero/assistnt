@@ -2,218 +2,222 @@
 
 # J.A.R.V.I.S.
 
-Asistente personal para Windows 10 y 11 con voz, memoria, control del escritorio y del teléfono, gestos con la mano e interfaz holográfica. La voz, la visión, la memoria y la IA funcionan en tu ordenador; solo sale algo a Internet si eliges un servicio externo, haces una búsqueda, lees el correo o le encargas algo a un agente que lo use. El panel **Seguridad** muestra en cada momento qué puede salir.
+A personal assistant for Windows 10 and 11 with voice, memory, control of the desktop and the phone, hand gestures and a holographic interface. The voice, the vision, the memory and the AI run on your computer. Something only leaves for the Internet if you choose an external service, search the web, read your mail or give work to an agent that uses it. The **Security** panel shows at any time what can leave.
 
-La aplicación es una ventana de Tauri. Todo lo que no necesita Windows (la IA, la voz, la memoria y el buscador) va aparte, en contenedores de Docker que ella misma arranca.
+The application is a Tauri window. Everything that does not need Windows (the AI, the voice, the memory and the search) lives apart, in Docker containers that it starts by itself.
 
-## Instalarlo
+The interface speaks Spanish, English, Basque, Galician and Catalan. The other documents in this repository are in Spanish.
 
-1. Instala [Docker Desktop](https://www.docker.com/products/docker-desktop/) y ábrelo una vez para aceptar sus condiciones. Es gratis para uso personal; las empresas grandes necesitan una licencia de pago.
-2. Descarga de [Releases](https://github.com/ChoiceZero/assistnt/releases) el archivo para tu ordenador y ejecútalo:
+## Install it
 
-   | Sistema | Archivo |
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once to accept its terms. It is free for personal use; large companies need a paid licence.
+2. Download the file for your computer from [Releases](https://github.com/ChoiceZero/assistnt/releases) and run it:
+
+   | System | File |
    |---|---|
-   | Windows, procesador Intel o AMD | `JARVIS-<versión>-windows-x64.exe` |
-   | Windows, procesador ARM | `JARVIS-<versión>-windows-arm64.exe` |
-   | Linux, Intel o AMD | `JARVIS-<versión>-linux-x64.deb` o `.AppImage` |
-   | Linux, ARM | `JARVIS-<versión>-linux-arm64.deb` o `.AppImage` |
+   | Windows, Intel or AMD processor | `JARVIS-<version>-windows-x64.exe` |
+   | Windows, ARM processor | `JARVIS-<version>-windows-arm64.exe` |
+   | Linux, Intel or AMD | `JARVIS-<version>-linux-x64.deb` or `.AppImage` |
+   | Linux, ARM | `JARVIS-<version>-linux-arm64.deb` or `.AppImage` |
 
-   El instalador de Windows no está firmado, así que SmartScreen avisará: «Más información» y «Ejecutar de todas formas». Mientras no haya ninguna versión publicada, puedes [crear el instalador tú](#desarrollo).
-3. Abre JARVIS. Un asistente te pregunta tu nombre, el idioma, el micrófono y el modelo de IA; puedes saltártelo. La primera vez prepara los contenedores: descarga varios gigas y puede tardar varios minutos. Windows te preguntará si puede usar el micrófono y, cuando la enciendas, la cámara.
-4. Si no descargaste el modelo entonces, ve a **Todos > Inteligencia artificial** y pulsa **Descargar** (`qwen2.5:3b`, 1,9 GB).
+   The Windows installer is not signed, so SmartScreen will warn you: choose “More info” and then “Run anyway”. While no version has been published, you can [build the installer yourself](#development).
+3. Open JARVIS. An assistant asks for your name, the language, the microphone and the AI model; you can skip it. The first time, it prepares the containers: it downloads several gigabytes and can take several minutes. Windows will ask whether it may use the microphone and, when you turn it on, the camera.
+4. If you did not download the model then, go to **All > Artificial intelligence** and press **Download** (`qwen2.5:3b`, 1.9 GB).
 
-Ollama dentro de Docker usa el procesador. Si tienes una tarjeta gráfica y prefieres aprovecharla, instala [Ollama para Windows](https://ollama.com/download) y escribe `http://localhost:11434` como dirección en ese mismo panel.
+Ollama inside Docker uses the processor. If you have a graphics card and would rather use it, install [Ollama for Windows](https://ollama.com/download) and type `http://localhost:11434` as the address in that same panel.
 
-Al cerrar la ventana los contenedores siguen en marcha. Para pararlos usa Docker Desktop: el grupo se llama `jarvis`. Ahí están también tus recuerdos, en el volumen `jarvis_data`; desinstalar JARVIS no los borra.
+When you close the window the containers keep running. To stop them, use Docker Desktop: the group is called `jarvis`. Your memories are there too, in the `jarvis_data` volume; uninstalling JARVIS does not delete them.
 
-### Desde un terminal
+### From a terminal
 
-`jarvis-cli` hace lo mismo sin ventanas. Viene con la aplicación, y también suelto en [Releases](https://github.com/ChoiceZero/assistnt/releases) para instalarla con él:
+`jarvis-cli` does the same without windows. It comes with the application, and also on its own in [Releases](https://github.com/ChoiceZero/assistnt/releases) so that you can install the application with it:
 
-| Orden | Qué hace |
+| Command | What it does |
 |---|---|
-| `jarvis-cli install` | Comprueba si tienes Docker, descarga JARVIS y lo instala |
-| `jarvis-cli setup` | Pregunta el idioma, tu nombre, el micrófono y el modelo de IA. Arranca los contenedores si hace falta |
-| `jarvis-cli update` | Instala la última versión, si es más nueva. Cierra JARVIS si está abierto |
-| `jarvis-cli options` | Enseña todos los ajustes. `options voz` busca, y `options voice.rate` enseña uno y lo que admite |
-| `jarvis-cli options set voice.rate 1.2` | Cambia un ajuste. `options reset voice.rate` lo devuelve a su valor de fábrica |
-| `jarvis-cli status` | Dice si JARVIS y su servidor están en marcha |
-| `jarvis-cli start` | Arranca el servidor y abre JARVIS. Con `stop` se cierra todo y con `restart` se vuelve a arrancar. Añade `server` o `app` para solo uno de los dos |
-| `jarvis-cli power sleep` | Suspende el ordenador. También `lock`, `hibernate`, `signout`, `restart` y `shutdown`; estos tres últimos preguntan antes, salvo con `--yes` |
+| `jarvis-cli install` | Checks whether you have Docker, downloads JARVIS and installs it |
+| `jarvis-cli setup` | Asks for the language, your name, the microphone and the AI model. Starts the containers if needed |
+| `jarvis-cli update` | Installs the latest version, if it is newer. Closes JARVIS if it is open |
+| `jarvis-cli options` | Shows every setting. `options voice` searches, and `options voice.rate` shows one and what it accepts |
+| `jarvis-cli options set voice.rate 1.2` | Changes a setting. `options reset voice.rate` returns it to its factory value |
+| `jarvis-cli status` | Says whether JARVIS and its server are running |
+| `jarvis-cli start` | Starts the server and opens JARVIS. `stop` closes everything and `restart` starts it again. Add `server` or `app` for only one of the two |
+| `jarvis-cli power sleep` | Puts the computer to sleep. Also `lock`, `hibernate`, `signout`, `restart` and `shutdown`; these last three ask first, unless you add `--yes` |
 
-`install` y `update` admiten `--pre`, para las versiones de prueba, y `--yes`, para no preguntar. Las claves, el micrófono y la cámara concretos se eligen en la ventana.
+`install` and `update` accept `--pre`, for test versions, and `--yes`, to skip the questions. Keys, and which microphone and camera to use, are chosen in the window.
 
-En Windows está en `%LOCALAPPDATA%\JARVIS\jarvis-cli.exe`, que no se añade al PATH; en PowerShell, `& "$env:LOCALAPPDATA\JARVIS\jarvis-cli.exe" options`. En Linux, con el `.deb`, basta con `jarvis-cli`. El archivo suelto de Linux necesita antes `chmod +x`. Con el AppImage no viene incluido: usa el suelto.
+On Windows it is at `%LOCALAPPDATA%\JARVIS\jarvis-cli.exe`, which is not added to the PATH; in PowerShell, `& "$env:LOCALAPPDATA\JARVIS\jarvis-cli.exe" options`. On Linux, with the `.deb`, `jarvis-cli` is enough. The separate Linux file needs `chmod +x` first. The AppImage does not include it: use the separate file.
 
-### En Linux y en ARM
+### On Linux and on ARM
 
-JARVIS está pensado para Windows. En Linux basta con Docker Engine y su complemento Compose, y tu usuario tiene que poder usar `docker`. Allí no maneja ventanas, no abre los programas de Windows de su lista y no guarda claves, así que no sirven el correo, las imágenes ni los motores de IA con clave. Ollama, los agentes ya instalados, la memoria, las rutinas y los archivos sí funcionan. El micrófono y la cámara no se han probado.
+JARVIS is made for Windows. On Linux, Docker Engine and its Compose plugin are enough, and your user must be allowed to use `docker`. There it does not manage windows, does not open the Windows programs on its list and does not store keys, so mail, images and the AI engines that need a key do not work. Ollama, the agents you already have, the memory, the routines and the files do. The microphone and the camera have not been tried.
 
-En los procesadores ARM, Docker tiene que emular el contenedor del núcleo, porque Whisper y Piper no se publican para ellos. Nadie lo ha probado todavía.
+On ARM processors Docker has to emulate the core's container, because Whisper and Piper are not published for them. Nobody has tried it yet.
 
-## Usarlo
+## Use it
 
-Di «Jarvis» y la orden, o escríbela abajo.
+Say “Jarvis” and the order, or type it at the bottom.
 
-| Para | Ejemplos |
+The fixed orders below only exist in Spanish. In any other language the AI works out what you ask for and uses the same functions, so it needs a model that supports tools.
+
+| For | Examples |
 |---|---|
-| Programas y carpetas, que se ven en grande dentro de JARVIS | «abre el navegador», «abre el correo», «abre descargas», «crea una carpeta llamada Viajes en documentos» |
-| Archivos | «busca el archivo factura», «abre el archivo factura» |
-| Ventanas | «qué ventanas hay abiertas», «minimiza la ventana», «cambia a paint», «cierra la ventana» |
-| Dentro de una ventana | «mira la pantalla», «pulsa Guardar», «pulsa Archivo > Guardar», «escribe hola en la ventana», «pulsa Ctrl+S» |
-| Ordenador | «apaga el ordenador», «reinicia el ordenador», «suspende el ordenador», «bloquea la pantalla», «cancela el apagado» |
-| Servidor de JARVIS | «reinicia el servidor», «para el servidor», «cierra JARVIS», «apágate» (cierra todo) |
-| Memoria | «recuerda que mi hermana se llama Ana», «qué recuerdas de Ana», «olvida Ana» |
-| Tareas | «apunta la tarea comprar pan», «qué tareas tengo» |
-| Cámara | «activa cámara», «qué ves», «desactiva cámara» |
-| Internet | «busca en internet el tiempo en Bilbao» |
-| Correo | «lee mi correo», «busca correos de Marta» |
-| Imágenes | «crea una imagen de un faro de noche» |
-| Teléfono Android | «mira el móvil», «abre WhatsApp en el móvil», «toca Enviar en el móvil» |
-| Interfaz | «abre el panel de memoria», «cierra todos los paneles», «modo privacidad» |
-| Rutinas | «rutina buenos días», «todos los días a las 8 lee mi correo», «recuérdame llamar a Ana a las 17:30», «pausa la rutina buenos días» |
-| Agentes | «pide a Claude que resuma este proyecto», «estado de Hermes» |
-| Conversaciones | «nueva conversación», «guarda esta conversación», «abre la conversación sobre el viaje», «qué conversaciones tengo» |
-| T3 Code | «pide a T3 Code que revise las pruebas», «hilos de T3 Code», «cómo va el hilo pruebas de T3 Code», «dile al hilo pruebas de T3 Code que siga» |
+| Programs and folders, shown large inside JARVIS | «abre el navegador» (open the browser), «abre el correo» (open the mail), «abre descargas» (open downloads), «crea una carpeta llamada Viajes en documentos» (create a folder called Viajes in documents) |
+| Files | «busca el archivo factura» (find the file factura), «abre el archivo factura» (open it) |
+| Windows | «qué ventanas hay abiertas» (which windows are open), «minimiza la ventana» (minimise the window), «cambia a paint» (switch to Paint), «cierra la ventana» (close the window) |
+| Inside a window | «mira la pantalla» (look at the screen), «pulsa Guardar» (press Save), «pulsa Archivo > Guardar» (press File > Save), «escribe hola en la ventana» (type hello in the window), «pulsa Ctrl+S» (press Ctrl+S) |
+| Computer | «apaga el ordenador» (shut down), «reinicia el ordenador» (restart), «suspende el ordenador» (sleep), «bloquea la pantalla» (lock the screen), «cancela el apagado» (cancel the shutdown) |
+| JARVIS's server | «reinicia el servidor» (restart the server), «para el servidor» (stop the server), «cierra JARVIS» (close JARVIS), «apágate» (turn yourself off: closes everything) |
+| Memory | «recuerda que mi hermana se llama Ana» (remember that my sister is called Ana), «qué recuerdas de Ana» (what do you remember about Ana), «olvida Ana» (forget Ana) |
+| Tasks | «apunta la tarea comprar pan» (note the task buy bread), «qué tareas tengo» (which tasks do I have) |
+| Camera | «activa cámara» (turn on the camera), «qué ves» (what do you see), «desactiva cámara» (turn it off) |
+| Internet | «busca en internet el tiempo en Bilbao» (search the web for the weather in Bilbao) |
+| Mail | «lee mi correo» (read my mail), «busca correos de Marta» (find mail from Marta) |
+| Images | «crea una imagen de un faro de noche» (create an image of a lighthouse at night) |
+| Android phone | «mira el móvil» (look at the phone), «abre WhatsApp en el móvil» (open WhatsApp on the phone), «toca Enviar en el móvil» (tap Send on the phone) |
+| Interface | «abre el panel de memoria» (open the memory panel), «cierra todos los paneles» (close every panel), «modo privacidad» (privacy mode) |
+| Routines | «rutina buenos días» (good morning routine), «todos los días a las 8 lee mi correo» (every day at 8 read my mail), «recuérdame llamar a Ana a las 17:30» (remind me to call Ana at 17:30), «pausa la rutina buenos días» (pause the good morning routine) |
+| Agents | «pide a Claude que resuma este proyecto» (ask Claude to summarise this project), «estado de Hermes» (status of Hermes) |
+| Conversations | «nueva conversación» (new conversation), «guarda esta conversación» (keep this conversation), «abre la conversación sobre el viaje» (open the conversation about the trip), «qué conversaciones tengo» (which conversations do I have) |
+| T3 Code | «pide a T3 Code que revise las pruebas» (ask T3 Code to review the tests), «hilos de T3 Code» (T3 Code threads), «cómo va el hilo pruebas de T3 Code» (how is the thread pruebas going), «dile al hilo pruebas de T3 Code que siga» (tell the thread pruebas to go on) |
 
-Lo que no encaja en una orden fija lo interpreta la IA, que puede usar las mismas funciones.
+Whatever does not fit a fixed order is interpreted by the AI, which can use the same functions.
 
-Con la cámara encendida: mano abierta abre el menú, puño lo cierra, pinza pulsa o arrastra, mano en movimiento desplaza el panel activo, y separar o juntar las dos manos cambia su tamaño.
+With the camera on: an open hand opens the menu, a fist closes it, a pinch presses or drags, a moving hand scrolls the active panel, and moving both hands apart or together changes its size.
 
-## Rutinas y automatizaciones
+## Routines and automations
 
-Una rutina es una lista de órdenes, las mismas que dirías en voz alta, una por línea. Además, «di...» lee un texto y «espera 10 segundos» hace una pausa. Se crean en el panel **Rutinas** o hablando, y empiezan:
+A routine is a list of orders, the same ones you would say aloud, one per line. Besides, «di...» (say...) reads a text aloud and «espera 10 segundos» (wait 10 seconds) makes a pause. You create them in the **Routines** panel or by speaking, and they start:
 
-- cuando lo pides;
-- a una hora, un día suelto o los días de la semana que elijas;
-- cada cierto número de minutos;
-- al abrir JARVIS;
-- al llegar un correo, si has conectado tu cuenta (se mira cada cinco minutos);
-- al abrirse la ventana de un programa.
+- when you ask;
+- at a time, on a single day or on the days of the week you choose;
+- every so many minutes;
+- when JARVIS opens;
+- when mail arrives, if you have connected your account (it is checked every five minutes);
+- when a program's window opens.
 
-Solo funcionan con JARVIS abierto, y las horas que pasen con él cerrado no se recuperan. En el mismo panel puedes hacer que se abra al iniciar sesión en Windows. Cada rutina puede tener su propio nivel de supervisión.
+They only work while JARVIS is open, and the times that pass while it is closed are not made up for. In the same panel you can make it open when you sign in to Windows. Each routine can have its own level of supervision.
 
-## Supervisión
+## Supervision
 
-Tú decides en el panel **Supervisión** cuándo tiene que pedirte permiso. El indicador «Permisos» de arriba muestra siempre el nivel.
+In the **Supervision** panel you decide when it has to ask you for permission. The “Permissions” indicator at the top always shows the level.
 
-| Nivel | Qué pasa |
+| Level | What happens |
 |---|---|
-| Preguntar todo | Pregunta antes de cada función, también las inofensivas |
-| Preguntar solo algunas cosas | El de fábrica. Pregunta antes de borrar, cerrar ventanas, olvidar, encargar trabajo a un agente, enviar mensajes, tocar el teléfono, pulsar o escribir en una ventana, apagar el ordenador o parar el servidor. Puedes cambiarlo función por función |
-| Aceptar todo | No pregunta nunca |
+| Ask for everything | Asks before every function, even the harmless ones |
+| Ask for some things only | The factory level. Asks before deleting, closing windows, forgetting, giving work to an agent, sending messages, touching the phone, pressing or typing in a window, turning off the computer or stopping the server. You can change it function by function |
+| Accept everything | Never asks |
 
-Con «Aceptar todo», un malentendido de la IA o un texto malicioso en un correo o una página puede borrar archivos o enviar mensajes sin que lo veas antes. El nivel se cambia desde el panel o, confirmándolo en un terminal, con `jarvis-cli`: ni la voz ni la IA pueden hacerlo. Lo que pulsas tú en un panel se hace sin preguntar.
+With “Accept everything”, a misunderstanding by the AI or a malicious text in an email or a web page can delete files or send messages before you see it. The level is changed in the panel or, with a confirmation in a terminal, with `jarvis-cli`: neither the voice nor the AI can do it. What you press yourself in a panel is done without asking.
 
-## Ajustes
+## Settings
 
-**Configuración** reúne lo más habitual. **Todos los ajustes** los tiene todos, con un buscador, un filtro para ver solo los que has cambiado y un botón para devolver cada uno a su valor de fábrica.
+**Settings** has the most common ones. **All settings** has every one of them, with a search box, a filter to see only those you have changed and a button to return each one to its factory value.
 
-- **Idioma**: español, inglés, euskera, gallego y catalán. Las órdenes fijas, como «abre la calculadora», solo existen en español; en los demás idiomas interpreta la IA lo que pides. La voz de fábrica habla español; hay otras en **Modelos locales**.
-- **Aspecto**: oscuro, claro o el del sistema, y el color que quieras. El naranja queda para cuando JARVIS te atiende: te escucha, trabaja o te pregunta.
+- **Language**: Spanish, English, Basque, Galician and Catalan. The factory voice speaks Spanish; there are others in **Local models**.
+- **Look**: dark, light or the system's, and any colour you like. Orange is kept for when JARVIS is attending to you: listening, working or asking.
 
-El panel **Ayuda** responde a lo más habitual y los **Tutoriales** te guían en tres primeros usos. También se abren hablando: «abre el panel de ayuda».
+The **Help** panel answers the most common questions and the **Tutorials** guide you through three first uses.
 
-## Tus datos
+## Your data
 
-El panel **Tus datos** tiene tus estadísticas, los permisos del sistema y la política de privacidad, y permite exportar una copia, importarla y borrarlo todo. Las claves no van en la copia. JARVIS no envía estadísticas a nadie: [qué guarda y qué sale de tu ordenador](PRIVACY.md).
+The **Your data** panel has your statistics, the system permissions and the privacy policy, and lets you export a copy, import it and delete everything. Keys are not included in the copy. JARVIS sends statistics to nobody: [what it stores and what leaves your computer](PRIVACY.md).
 
-## Versiones nuevas
+## New versions
 
-JARVIS puede avisar cuando hay una versión nueva y enseñar qué trae. Pregunta a GitHub una vez al día como mucho, solo si lo aceptas. No descarga ni instala nada: tú decides.
+JARVIS can tell you when there is a new version and show what it brings. It asks GitHub once a day at most, and only if you accept. It does not download or install anything: you decide.
 
-Las versiones se llaman por año, mes y número dentro del mes, como `2026.12.1`. Las que terminan en `-nightly.1` son de prueba.
+Versions are named by year, month and number within the month, like `2026.12.1`. Those ending in `-nightly.1` are for testing.
 
-## Conexiones
+## Connections
 
-Todas son opcionales y se configuran en el panel **Conexiones**, salvo la búsqueda, que ya viene lista.
+All of them are optional and are set up in the **Connections** panel, except the search, which comes ready.
 
-| Conexión | Qué necesita | Límites |
+| Connection | What it needs | Limits |
 |---|---|---|
-| Búsqueda en Internet | Nada. Usa SearXNG, en su propio contenedor | Da títulos, resúmenes y direcciones; no abre las páginas |
-| Correo | Servidor IMAP y contraseña de aplicación | Solo lee la bandeja de entrada. Outlook.com no admite contraseñas y no funciona |
-| Imágenes | Clave de OpenAI, Gemini o xAI | De pago. Se guardan en Imágenes\JARVIS |
-| Manejar otras ventanas | Windows, o Linux con X11 o Wayland. En Wayland, el escritorio pide permiso para usar el teclado | Usa los nombres que cada programa da a sus botones: los juegos y los que dibujan los suyos no los dan. No escribe contraseñas, ni maneja terminales o programas abiertos como administrador |
-| Teléfono Android | `adb` en el ordenador y la depuración USB activada | Escribe solo texto sin acentos. No funciona con iPhone |
-| Voz de ElevenLabs | Clave y créditos | Apagada de fábrica. Si falla, JARVIS avisa y sigue con Piper |
+| Web search | Nothing. It uses SearXNG, in its own container | Gives titles, summaries and addresses; it does not open the pages |
+| Mail | IMAP server and an app password | Only reads the inbox. Outlook.com does not accept passwords and does not work |
+| Images | A key for OpenAI, Gemini or xAI | Paid. They are saved in the `JARVIS` folder inside your Pictures folder |
+| Using other windows | Windows, or Linux with X11 or Wayland. On Wayland, the desktop asks for permission to use the keyboard | Uses the names that each program gives its buttons: games and programs that draw their own do not give them. It does not type passwords, or use terminals or programs opened as administrator |
+| Android phone | `adb` on the computer and USB debugging turned on | Only types text without accents. Does not work with iPhone |
+| ElevenLabs voice | A key and credits | Off by default. If it fails, JARVIS says so and goes on with Piper |
 
-## Modelos locales
+## Local models
 
-El panel **Modelos locales** cambia lo que funciona en tu ordenador, sin reiniciar nada:
+The **Local models** panel changes what runs on your computer, without restarting anything:
 
-- **Inteligencia**: los modelos de Ollama, LM Studio, llama.cpp y vLLM que tengas, juntos. Los de Ollama se descargan y se borran desde ahí. Si uno no admite herramientas, el panel lo dice: conversa, pero no usa las funciones de JARVIS.
-- **Oído**: cuatro tamaños de Whisper, de 32 a 574 MB.
-- **Voz**: voces de Piper en español, catalán e inglés. No hay ninguna en euskera ni en gallego que funcione con esta versión de Piper.
+- **Intelligence**: the models you have in Ollama, LM Studio, llama.cpp and vLLM, together. Those of Ollama are downloaded and deleted from there. If one does not support tools, the panel says so: it can chat, but not use JARVIS's functions.
+- **Hearing**: four sizes of Whisper, from 32 to 574 MB.
+- **Voice**: Piper voices in Spanish, Catalan and English. There is none in Basque or Galician that works with this version of Piper.
 
-Con `jarvis-cli options` se elige entre los que ya están descargados.
+`jarvis-cli options` chooses among the ones already downloaded.
 
-## Otros motores de IA
+## Other AI engines
 
-En **Inteligencia artificial** puedes cambiar de motor. En tu equipo: Ollama, LM Studio, llama.cpp y vLLM. Externos, con tu propia clave: Claude, OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI y cualquier servidor compatible con OpenAI. Con **Claude Code (tu sesión)** o **Codex (tu sesión)** el cerebro es el programa que ya tienes instalado, sin clave aparte; tarda más y no puede usar las funciones de JARVIS, aunque las órdenes directas siguen funcionando.
+In **Artificial intelligence** you can change the engine. On your computer: Ollama, LM Studio, llama.cpp and vLLM. External, with your own key: Claude, OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI and any server compatible with OpenAI. With **Claude Code (your session)** or **Codex (your session)** the brain is the program you already have installed, with no separate key; it is slower and cannot use JARVIS's functions, although the fixed orders still work.
 
-Un motor externo recibe la conversación, los recuerdos relacionados y los resultados de las funciones que use, y suele ser de pago. La clave se guarda en el Administrador de credenciales de Windows y solo se envía al servidor para el que la escribiste. El modelo predeterminado de Claude, Claude Opus 5.6, exige que Anthropic conserve los datos 30 días.
+An external engine receives the conversation, the related memories and the results of the functions it uses, and is usually paid. The key is stored in the Windows Credential Manager and is only sent to the server you typed it for. The default Claude model, Claude Opus 5.6, requires Anthropic to keep the data for 30 days.
 
-## Hermes y Moltbot
+## Hermes and Moltbot
 
-Moltbot se llama ahora OpenClaw; JARVIS entiende los dos nombres. Con Hermes Agent u OpenClaw instalados en Windows puedes:
+Moltbot is now called OpenClaw; JARVIS understands both names. With Hermes Agent or OpenClaw installed on Windows you can:
 
-- **Usarlos como motor.** Hermes: `API_SERVER_ENABLED=true` y `API_SERVER_KEY` en `~/.hermes/.env`, y `hermes gateway`. OpenClaw: activa `gateway.http.endpoints.chatCompletions.enabled`. Pega la clave o el token en el panel.
-- **Encargarles tareas** y consultar su estado, habilidades y tareas programadas (y los destinos de mensajes, en Hermes) desde el panel **Agentes** o hablando.
-- **Enviar mensajes** por los canales que tengan conectados: Telegram, WhatsApp, Discord, Slack...
+- **Use them as the engine.** Hermes: `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in `~/.hermes/.env`, and `hermes gateway`. OpenClaw: turn on `gateway.http.endpoints.chatCompletions.enabled`. Paste the key or the token in the panel.
+- **Give them tasks** and check their status, skills and scheduled tasks (and the message destinations, in Hermes) from the **Agents** panel or by speaking.
+- **Send messages** through the channels they have connected: Telegram, WhatsApp, Discord, Slack...
 
-Hermes y OpenClaw aplican sus propios permisos. Lo que configures en ellos manda sobre el interruptor de JARVIS.
+Hermes and OpenClaw apply their own permissions. What you set up in them prevails over JARVIS's switch.
 
-## Claude Code, Codex y otros agentes
+## Claude Code, Codex and other agents
 
-JARVIS detecta los que tengas instalados y con la sesión iniciada: Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot CLI, Aider y Grok CLI. Trabajan en la carpeta que elijas en el panel **Agentes** (por defecto, `JARVIS` en tu carpeta personal) y empiezan en modo de solo lectura. El interruptor «Pueden modificar archivos» les permite escribir.
+JARVIS detects the ones you have installed and signed in to: Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot CLI, Aider and Grok CLI. They work in the folder you choose in the **Agents** panel (by default, `JARVIS` in your home folder) and start in read-only mode. The switch “They may change files in their working folder” lets them write.
 
-## Hilos
+## Threads
 
-El panel **Hilos** reúne tus conversaciones con JARVIS y los hilos de T3 Code.
+The **Threads** panel gathers your conversations with JARVIS and the threads of T3 Code.
 
-Cada conversación es un hilo aparte: la IA solo recuerda lo hablado en el que está abierto. Se olvidan al volver a abrir JARVIS, menos las que marques con **Conservar**. Si prefieres guardarlas todas, activa «Conservar todas las conversaciones en el disco» en Todos los ajustes.
+Each conversation is a separate thread: the AI only remembers what was said in the open one. They are forgotten when JARVIS opens again, except those you mark with **Keep**. If you would rather save them all, turn on “Keep every conversation on the disk” in All settings.
 
-Con [T3 Code](https://t3.codes) instalado y abierto, el panel muestra los hilos de la carpeta de trabajo de los agentes, cómo van y sus mensajes. Desde ahí puedes contestar, empezar uno nuevo o abrirlo en T3 Code. El trabajo sigue en T3 Code aunque cierres JARVIS. La primera vez, JARVIS añade esa carpeta a T3 Code como proyecto, y T3 Code necesita un modelo por defecto en sus ajustes. Los permisos son los de T3 Code: puede cambiar archivos sin preguntar, aunque el interruptor de JARVIS esté apagado.
+With [T3 Code](https://t3.codes) installed and open, the panel shows the threads of the agents' working folder, how they are going and their messages. From there you can answer, start a new one or open it in T3 Code. The work goes on in T3 Code even if you close JARVIS. The first time, JARVIS adds that folder to T3 Code as a project, and T3 Code needs a default model in its settings. The permissions are those of T3 Code: it can change files without asking, even if JARVIS's switch is off.
 
-## Ahorrar contexto con Headroom
+## Save context with Headroom
 
-Opcional. Con Python instalado: `pip install "headroom-ai[proxy]"` y `headroom proxy --port 8787`. Escribe `http://localhost:8787` en **Configuración > Compresión con Headroom**. Los resultados largos se comprimen conservando errores y datos atípicos. Si el servicio no responde, JARVIS los recorta y sigue.
+Optional. With Python installed: `pip install "headroom-ai[proxy]"` and `headroom proxy --port 8787`. Type `http://localhost:8787` in **Settings > Compression with Headroom**. Long results are compressed while keeping errors and unusual data. If the service does not answer, JARVIS shortens them and goes on.
 
-## Desarrollo
+## Development
 
-Requiere Node 24, Rust y Docker. En Windows, además, las herramientas de C++ de Visual Studio.
+It needs Node 24, Rust and Docker. On Windows, also the C++ tools of Visual Studio.
 
 ```
 npm ci
-npm run setup      # descarga MediaPipe
-npm run dev        # abre la aplicación y arranca los contenedores
-npm test           # pruebas; con node infra/engines.mjs antes, también con Whisper y Piper reales
+npm run setup      # downloads MediaPipe
+npm run dev        # opens the application and starts the containers
+npm test           # tests; after node infra/engines.mjs, also with the real Whisper and Piper
 npm run build && cargo test --manifest-path src-tauri/Cargo.toml
-npm run e2e        # maneja la interfaz completa en Chrome, con el núcleo real; la parte de voz necesita node infra/engines.mjs antes
-npm run dist       # instalador, en src-tauri/target/release/bundle/nsis
+npm run e2e        # drives the whole interface in Chrome, with the real core; the voice part needs node infra/engines.mjs first
+npm run dist       # installer, in src-tauri/target/release/bundle/nsis
 ```
 
-La arquitectura, las decisiones y **qué está probado y qué no** están en [docs/TECNICA.md](docs/TECNICA.md). Si quieres colaborar, lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md). Los fallos de seguridad, en privado: [SECURITY.md](SECURITY.md).
+The architecture, the decisions and **what has been tested and what has not** are in [docs/TECNICA.md](docs/TECNICA.md). If you want to help, read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Security problems, in private: [SECURITY.md](SECURITY.md).
 
-## Firma de código (Code signing policy)
+## Code signing policy
 
-Los instaladores todavía no están firmados. El proyecto pedirá la firma gratuita de SignPath para software libre cuando haya publicado su primera versión. Si la conceden: Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The installers are not signed yet. The project will ask for SignPath's free signature for open source software once it has published its first version. If it is granted: Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-- Quien confirma y revisa cambios (committers and reviewers): [ChoiceZero](https://github.com/ChoiceZero)
-- Quien aprueba cada firma (approvers): [ChoiceZero](https://github.com/ChoiceZero)
-- Privacidad (privacy policy): [PRIVACY.md](PRIVACY.md)
+- Committers and reviewers: [ChoiceZero](https://github.com/ChoiceZero)
+- Approvers: [ChoiceZero](https://github.com/ChoiceZero)
+- Privacy policy: [PRIVACY.md](PRIVACY.md)
 
-Solo se firmarán las versiones normales, creadas por GitHub Actions a partir de este repositorio. Las de prueba, no.
+Only normal versions, made by GitHub Actions from this repository, will be signed. Test versions will not.
 
-## Licencia
+## Licence
 
-[GPL-3.0-or-later](LICENSE): puedes usarlo, cambiarlo y compartirlo, y lo que publiques a partir de él tiene que ser libre también. Lo que JARVIS usa de otros proyectos está en [THIRD_PARTY.md](THIRD_PARTY.md), y los textos completos, en el panel **Acerca de**.
+[GPL-3.0-or-later](LICENSE): you can use it, change it and share it, and what you publish from it has to be free software too. What JARVIS uses from other projects is in [THIRD_PARTY.md](THIRD_PARTY.md), and the full texts are in the **About** panel.
 
-## Apoyar el proyecto
+## Support the project
 
-JARVIS es gratis. Si te sirve, puedes apoyarlo en [GitHub Sponsors](https://github.com/sponsors/ChoiceZero) o en [Buy Me a Coffee](https://buymeacoffee.com/choicezero).
+JARVIS is free. If it is useful to you, you can support it on [GitHub Sponsors](https://github.com/sponsors/ChoiceZero) or [Buy Me a Coffee](https://buymeacoffee.com/choicezero).
 
-## Colaboradores
+## Contributors
 
 - [ChoiceZero](https://github.com/ChoiceZero)
 - [markel2547](https://github.com/markel2547)
