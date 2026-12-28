@@ -60,7 +60,8 @@ function nativeSide(port, server) {
   let phone = false
   const t3 = [{ id: 'mcp:a', title: 'Pruebas lentas', status: 'completed', waiting: true, at: '2026-12-01T10:00:00Z', link: 'https://app.t3.codes/threads/x/mcp:a' }]
   const said = [{ role: 'user', content: 'mira las pruebas' }, { role: 'assistant', content: '¿Las arreglo?' }]
-  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude', 't3'], phone, secrets }) }).then(() => null)
+  const programs = ['Firefox', 'GIMP', 'Spotify']
+  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, installed: programs, agents: ['claude', 't3'], phone, secrets }) }).then(() => null)
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   const act = ({ function: fn, args }) => {
     acts.push([fn, args])
@@ -69,6 +70,12 @@ function nativeSide(port, server) {
       case 'window_list': return JSON.stringify(desktop.list)
       case 'window': if (args.action === 'close' && args.title !== '#1') desktop.list = desktop.list.filter((w) => w.id !== args.title); return 'Hecho.'
       case 'phone_look': return JSON.stringify({ elements: [{ label: 'Enviar', x: 1, y: 1 }], image: pixel })
+      case 'apps_list': return JSON.stringify({ apps: programs, sources: ['flatpak', 'snap'] })
+      case 'apps_manage':
+        if (args.action === 'buscar') return 'org.videolan.VLC  VLC'
+        if (args.action === 'instalar') programs.push('VLC')
+        if (args.action === 'quitar') programs.pop()
+        return `${args.source}: ${args.action} ${args.name}`
       case 'agent_extend': return args.action === 'listar' ? 'revisor@equipo 1.0' : `Instalado: ${args.name}`
       case 't3_list': return JSON.stringify(t3)
       case 't3_show': return JSON.stringify(said)
@@ -77,7 +84,7 @@ function nativeSide(port, server) {
       case 'pc_find': return JSON.stringify({ id: '#1', title: 'Informe: Word' })
       case 'pc_look': return JSON.stringify({ title: 'Informe: Word', elements: [{ label: 'Guardar', kind: 'botón', x: 1, y: 1 }] })
       case 'power': return args.action === 'cancelar' ? 'Cancelado. El ordenador sigue como estaba.' : 'Apagaré el ordenador en 15 segundos. Di «para» si cambias de idea.'
-      case 'open_app': return `He abierto ${args.name}.`
+      case 'open_app': case 'open_program': return `He abierto ${args.name}.`
       default: return 'Hecho.'
     }
   }
@@ -90,7 +97,7 @@ function nativeSide(port, server) {
       if (cmd === 'allow_edits') return void (config.allowEdits = a.on)
       if (cmd === 'autostart') return void (config.autostart = a.on)
       if (cmd === 'set_secret') a.value ? (secrets[a.provider] = { host: a.host, value: a.value }) : delete secrets[a.provider]
-      if (cmd === 'set_secret' || cmd === 'sync_core') return sync()
+      if (cmd === 'set_secret' || cmd === 'sync_core' || cmd === 'find_programs') return sync()
       // Stopping kills the core of the tests, like the containers; `core` starts another one.
       if (cmd === 'stop_infra') return server.stopped = true, await server.stop(), null
       if (cmd === 'start_infra') {
@@ -195,7 +202,7 @@ export async function launch(data, flags = [], setup = false) {
   const server = { starts: 0, stop: () => stop(core), start: async () => void (core = await startCore(data, port), server.starts++) }
   const app = await (exe ? inTauri(data, flags) : inChrome(data, port, flags, server))
   const { page } = app
-  page.setDefaultTimeout(exe ? 15_000 : 5000) // GitHub's Windows machines draw without a graphics card
+  page.setDefaultTimeout(exe ? 30_000 : 5000) // GitHub's Windows machines draw without a graphics card
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -253,7 +260,7 @@ export function check(ok, message) {
 }
 /** Waits until `read` returns something truthy, for up to `ms`. */
 export async function until(read, message, ms = 15_000) {
-  const end = Date.now() + ms
+  const end = Date.now() + ms * (exe ? 2 : 1) // the slowest of those machines hears a sentence with less than a second to spare
   for (;;) {
     const v = await read()
     if (v) return v

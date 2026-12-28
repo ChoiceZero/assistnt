@@ -14,6 +14,12 @@ El navegador, el correo, las carpetas y los demás programas aparecen dentro del
 
 En Linux esto funciona con X11 y con KDE Plasma 6. GNOME y otros escritorios con Wayland no dejan que un programa maneje las ventanas de otro: allí cada programa se abre en su sitio de siempre.
 
+## Abrir, instalar y quitar programas
+
+JARVIS abre cualquier programa instalado: di «abre» o «cierra» y su nombre. Si no está en tu lista de programas autorizados, pregunta antes. El panel Programas los enseña todos, y ahí se abren con un botón.
+
+En ese panel, o pidiéndolo, también los instala, los actualiza y los quita. Usa winget en Windows, y Flatpak o Snap en Linux, si los tienes. Busca primero el programa: para lo demás hace falta su identificador exacto. Al instalar uno aceptas las condiciones de su autor, y Windows o Linux pueden pedirte la contraseña o tu permiso.
+
 ## Usar los programas por mí
 
 JARVIS lee los nombres de los botones, los campos y los enlaces de la ventana que tienes delante, y usa el ratón y el teclado. Prueba:

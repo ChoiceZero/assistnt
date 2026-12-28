@@ -55,7 +55,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
   const store = new Store(db)
   let client: WebSocket | undefined
   /** Sent by the desktop application on every connection and change. Keys stay in memory only. */
-  let host: HostInfo = { apps: [], agents: [], phone: false, secrets: {} }
+  let host: HostInfo = { apps: [], installed: [], agents: [], phone: false, secrets: {} }
 
   const send = (m: unknown) => client?.send(JSON.stringify(m))
   const emit = (event: MainEvent) => send({ event })
@@ -202,15 +202,15 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     save(setOption(settings, speech.status(), path, value))
     return listOptions(settings, speech.status()).find((o) => o.path === path)!
   }
-  const list = catalog({ skills, aiStatus, speech: () => speech.status(), setOne, updates: () => updates(store, 'now', releases), store, threads, openThread, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
+  const list = catalog({ skills, aiStatus, speech: () => speech.status(), setOne, updates: () => updates(store, 'now', releases), store, threads, openThread, onHost, installed: () => host.agents, authorised: () => host.apps, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
   const tools = new Toolbox(list)
-  const shared = { store, settings: () => settings, apps: () => host.apps, skills: usable, brain, emit, confirm, log }
+  const shared = { store, settings: () => settings, apps: () => host.apps, programs: () => host.installed, skills: usable, brain, emit, confirm, log }
   const assistant = new Assistant({ ...shared, grew: () => threads.grew(), tools, routines: () => routines.all().map((r) => r.name) })
   assistant.open(threads.current.messages)
   const routines: Routines = new Routines({
     ...shared,
     // One cannot start or write others, nor change the conversation the user is in. Nor install anything or change the settings: it may run without anybody watching.
-    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones' && !['manage_skill', 'agent_plugins', 'set_option'].includes(tool.name))), level: () => routines.level }),
+    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones' && !['manage_skill', 'agent_plugins', 'manage_apps', 'set_option'].includes(tool.name))), level: () => routines.level }),
     connected: () => !!client,
     newestMail: async (about) => {
       const box = mailbox()
@@ -308,6 +308,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     'actions:clear': () => store.clearActions(),
     'tools:list': () => tools.list(),
     'agents:run': (agent, task) => byHand('delegate_to_agent', 'agent_run', { agent: text(agent, 40), task: text(task, 8000) }),
+    'apps:manage': (action, name, source) => byHand('manage_apps', 'apps_manage', { action: text(action, 20), name: text(name, 200).trim(), source: text(source, 20) }),
     'agents:extend': (agent, kind, action, name) => byHand('agent_plugins', 'agent_extend', { agent: text(agent, 40), kind: text(kind, 20), action: text(action, 20), name: text(name, 200).trim() }),
     'skills:list': () => skills.all(),
     'skills:save': (old, skill) => void skills.save(text(old, 100), skill),
@@ -412,7 +413,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
       if (req.url === '/call') return await answer(await body(req), (m) => end(200, JSON.stringify(m)))
       const h = JSON.parse(await body(req)) as HostInfo
       if (!Array.isArray(h.apps) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error(t`Dato no válido`)
-      host = h
+      host = { ...h, installed: Array.isArray(h.installed) ? h.installed : [] } // an older application does not send it
       end(204)
     } catch {
       end(400)

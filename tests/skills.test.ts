@@ -57,6 +57,8 @@ describe('órdenes con barra', () => {
     ['/options set voice.rate', { tool: 'app_info', args: { about: 'ajustes', text: 'voice.rate' } }],
     ['/skills off resumen', { tool: 'manage_skill', args: { action: 'pausar', name: 'resumen' } }],
     ['/plugins moltbot skills install @ana/x', { tool: 'agent_plugins', args: { agent: 'openclaw', kind: 'habilidad', action: 'instalar', name: '@ana/x' } }],
+    ['/apps updates flatpak', { tool: 'manage_apps', args: { action: 'novedades', source: 'flatpak' } }], ['/apps search snap', { tool: 'manage_apps', args: { action: 'buscar', name: 'snap' } }],
+    ['/apps', { tool: 'manage_apps', args: { action: 'listar' } }], ['/apps search editor de fotos', { tool: 'manage_apps', args: { action: 'buscar', name: 'editor de fotos' } }],
     ['/plugins claude', { tool: 'agent_plugins', args: { agent: 'claude', kind: 'plugin', action: 'listar' } }],
     ['/power sleep', { tool: 'power', args: { action: 'suspender' } }],
     ['/run', { ask: '¿Qué rutina ejecuto?', prefix: '/run ' }],

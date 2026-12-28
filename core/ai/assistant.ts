@@ -25,6 +25,8 @@ interface Deps {
   settings: () => Settings
   /** Names of the programs the user added. */
   apps: () => string[]
+  /** Every program of the computer, by name. */
+  programs?: () => string[]
   /** Names of the user's routines. */
   routines?: () => string[]
   /** The user's skills that are in use. */
@@ -73,10 +75,11 @@ export class Assistant {
     try {
       if (prefix && /^\W*(cancela|nada|ninguno|d[eé]jalo|olv[ií]dalo)\b/i.test(input)) return { text: t`De acuerdo, lo dejo.` }
       const apps = this.d.apps()
+      const programs = this.d.programs?.()
       // An answer to a question, unless it is a complete order by itself.
       const routines = this.d.routines?.()
       const slash = splitSlash(input)
-      const read = (text: string) => (splitSlash(text) ? parseSlash(text) : parseCommand(text, apps, routines))
+      const read = (text: string) => (splitSlash(text) ? parseSlash(text) : parseCommand(text, apps, routines, programs))
       const command = read(input) ?? (prefix && !slash ? read(prefix + input) : null)
       if (command && 'ask' in command) {
         this.pending = command.prefix

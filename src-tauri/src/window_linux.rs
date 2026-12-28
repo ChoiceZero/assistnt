@@ -50,7 +50,11 @@ fn choose(seen: &Seen, action: &str, title: Option<&str>) -> Res<Win> {
     let others = || seen.list.iter().filter(|w| w.pid != std::process::id());
     let found = match title {
         Some(t) if t.starts_with('#') => seen.list.iter().find(|w| w.id == t[1..]),
-        Some(t) => others().find(|w| fold(&w.title).contains(&fold(t)) || fold(&w.app).contains(&fold(t))),
+        Some(t) => others().find(|w| fold(&w.title).contains(&fold(t)) || fold(&w.app).contains(&fold(t))).or_else(|| {
+            let class = fold(&crate::apps::class(t)?);
+            // X11 programs often use only the last part of «org.gnome.Evince».
+            others().find(|w| !w.app.is_empty() && (fold(&w.app) == class || class.rsplit('.').next() == Some(fold(&w.app).as_str())))
+        }),
         None => {
             let open: Vec<_> = others().filter(|w| w.here && !w.minimized).collect();
             open.get(usize::from(action == "switch" && open.len() > 1 && open[0].id == seen.front)).copied()

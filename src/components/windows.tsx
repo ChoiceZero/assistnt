@@ -15,6 +15,7 @@ export function Launchers() {
   return (
     <div className="row">
       {[...APPS.filter((a) => a in APP_ALIASES), ...own].map((name) => <button key={name} onClick={() => attempt(host.act('open_app', { name }))}>{capital(tr(name))}</button>)}
+      <button className="quiet" onClick={() => openPanel('programas')}>{t`Todos los programas`}</button>
       <button className="quiet" onClick={() => openPanel('configuracion')}>{t`Añadir otra`}</button>
     </div>
   )

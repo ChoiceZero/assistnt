@@ -119,6 +119,7 @@ const rules: Rule[] = [
   [/^busca (?:un |el )?(?:archivo|fichero|documento)$/, () => ({ ask: '¿Cómo se llama el archivo?', prefix: 'busca un archivo llamado ' })],
   [/^busca(?:me)? (?:un |el |los )?(?:archivos?|ficheros?|documentos?) (?:llamados? |que se llamen? |con (?:el )?nombre |de )?(.+)$/, (m) => cmd('search_files', { query: m[1] })],
 
+  [/^(?:lista (?:los |las )?|muestra (?:los |las )?|que )(?:programas|aplicaciones)(?: (?:hay|tengo))?(?: instalad[oa]s)?$/, () => cmd('manage_apps', { action: 'listar' })],
   [/^(?:lista|muestra|que) (?:las )?ventanas(?: (?:hay )?abiertas)?$/, () => cmd('window', { action: 'list' })],
   [/^minimiza (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'minimize', title: m[1] } : { action: 'minimize' })],
   [/^maximiza (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'maximize', title: m[1] } : { action: 'maximize' })],
@@ -163,12 +164,13 @@ const rules: Rule[] = [
 /** What follows is typed as it is. */
 const TYPED = /^[\s¿¡]*(?:(?:por favor|oye|vale|puedes|quiero que)[, ]+)?teclea\s+/i
 
-export function parseCommand(input: string, customApps: string[] = [], routines: string[] = []): Command | null {
-  const text = input
+export function parseCommand(input: string, customApps: string[] = [], routines: string[] = [], programs: string[] = []): Command | null {
+  const clean = (ends: RegExp) => input
     .normalize('NFC')
-    .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
+    .replace(ends, '')
     .replace(/^(?:por favor|oye|vale|puedes|quiero que)[, ]+/i, '')
     .replace(/[, ]+por favor$/i, '')
+  const text = clean(/^[\s¿¡]+|[\s.,;!?…]+$/g)
   const folded = fold(text)
   // The name of a routine is an order by itself: «buenos días».
   const routine = routines.find((name) => fold(name) === folded)
@@ -176,8 +178,12 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
   // Also how it ends.
   const typed = TYPED.test(input) && input.normalize('NFC').replace(TYPED, '').replace(/[, ]+por favor[\s.!]*$/i, '').trim()
   if (typed) return cmd('pc_act', { action: 'escribir', target: typed })
-  const app = /^abre (?:el |la |los |las )?(.+)$/.exec(folded)?.[1]
-  const custom = app && customApps.find((name) => fold(name) === app)
+  /** The program that is named after the verb. «Los Sims» has an article of its own, and «osu!» a mark. */
+  const named = (verb: string, names: string[]) => [clean(/^[\s¿¡]+|\s+$/g), text]
+    .flatMap((said) => (fold(said).startsWith(`${verb} `) ? [fold(said).slice(verb.length + 1)] : []))
+    .flatMap((said) => [said, said.replace(/^(?:el |la |los |las )?(?:(?:programa|aplicacion) )?/, '')])
+    .map((said) => names.find((name) => fold(name) === said)).find(Boolean)
+  const custom = named('abre', customApps)
   if (custom) return cmd('open_app', { name: custom })
   for (const [pattern, build] of rules) {
     const m = new RegExp(pattern.source, 'd').exec(folded)
@@ -186,7 +192,9 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
     const command = build(groups)
     if (command) return command
   }
-  return null
+  // Last, so that a program cannot take the place of an order.
+  const [opens, closes] = [named('abre', programs), named('cierra', programs)]
+  return opens ? cmd('open_app', { name: opens }) : closes ? cmd('window', { action: 'close', title: closes }) : null
 }
 
 const SPOKEN = [

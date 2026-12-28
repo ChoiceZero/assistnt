@@ -14,6 +14,7 @@
 | Rutinas y automatizaciones | Sí | Sí: horas, intervalos, inicio, ventanas y pausas, con un reloj simulado; crear y ejecutar una, en la interfaz. La llegada de correo, contra un servidor IMAP real de pruebas | Pendiente |
 | Órdenes con «/» y habilidades | Sí | Sí, en Chrome y contra el núcleo real. Que un modelo elija bien cuándo usar una habilidad, no | Pendiente |
 | Plugins de los agentes | Sí. Claude Code y OpenCode, según la ayuda de sus programas; Codex, Gemini CLI, Copilot, Hermes y OpenClaw, según su documentación | Con programas simulados | Pendiente: no se ha instalado ninguno de verdad |
+| Abrir cualquier programa, e instalarlos, actualizarlos y quitarlos | Sí | Sí. En un Windows real de GitHub: lista del menú Inicio, abrir cuatro programas y comprobar sus ventanas, y buscar, instalar y quitar un programa con winget. En Linux, con la aplicación real: abrir y cerrar por el nombre, e instalar, actualizar y quitar un programa con Flatpak. Con winget no había ninguna versión nueva que instalar, y con Flatpak tampoco. Con Snap no se ha instalado nada: solo se ha leído lo que responde | Pendiente |
 | Supervisión (preguntar todo, algunas cosas o nada) | Sí | Sí | Pendiente |
 | Abrir JARVIS al iniciar sesión | Sí | Solo en Linux: la aplicación real crea y quita su entrada de inicio. En Windows, pendiente | Pendiente |
 | Paneles, barra lateral, ratón, teclado | Sí | Sí, en Chrome con la parte nativa simulada | Pendiente |
@@ -79,6 +80,7 @@ src-tauri/src/  Lo que toca el ordenador (Rust)
   screen_linux.rs  Lo mismo en Linux: AT-SPI, y el portal RemoteDesktop para el teclado en Wayland
   power.rs      Apagar, suspender y demás
   agents.rs     Agentes de terminal
+  apps.rs       Programas instalados, y winget, Flatpak y Snap
   phone.rs      Android con adb
   secrets.rs    Claves
   infra.rs      Arranque y parada de los contenedores
@@ -99,7 +101,7 @@ Una orden hablada recorre este camino: detección de voz en la interfaz, Whisper
 
 Para añadir una función basta una entrada en `core/tools/catalog.ts`. Para añadir un ajuste, su valor de fábrica en `shared/settings.ts` y una fila en `shared/fields.ts`, de donde salen los dos paneles de ajustes; una prueba falla si falta. Para añadir un motor, una en `shared/providers.ts`. Para añadir un agente, una en `src-tauri/src/agents.rs` y su nombre en `shared/host.ts`.
 
-Las órdenes con «/» están en `shared/slash.ts` y acaban en las mismas funciones que usa la IA, con sus permisos. Las habilidades se guardan en la base de datos (`core/skills.ts`): el modelo recibe la lista de nombres y descripciones, y lee las instrucciones completas con `use_skill`, que no se recortan como los demás resultados. Los plugins de cada agente se manejan con sus propios programas; qué admite cada uno está en la tabla `extend` de `agents.rs`.
+Las órdenes con «/» están en `shared/slash.ts` y acaban en las mismas funciones que usa la IA, con sus permisos. Las habilidades se guardan en la base de datos (`core/skills.ts`): el modelo recibe la lista de nombres y descripciones, y lee las instrucciones completas con `use_skill`, que no se recortan como los demás resultados. Los plugins de cada agente se manejan con sus propios programas; qué admite cada uno está en la tabla `extend` de `agents.rs`. Los de los programas del ordenador, winget, Flatpak y Snap, en la de `apps.rs`.
 
 T3 Code se maneja con su propio programa, `t3 thread` y `t3 project`, en la carpeta de los agentes. `agents.rs` reduce su JSON a lo que usa el panel, y el texto de los mensajes va por la entrada estándar.
 
@@ -117,13 +119,13 @@ En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa 
 - El núcleo solo escucha en 127.0.0.1 y no hace nada hasta recibir una clave aleatoria que la aplicación crea en cada ordenador. Una página web abierta en el navegador no puede usarlo.
 - El contenedor del núcleo funciona sin privilegios, en solo lectura y sin acceso a tus archivos.
 - Las claves se guardan en el Administrador de credenciales de Windows, o con el Secret Service en Linux, y llegan al núcleo sin pasar por la interfaz. Allí están solo en memoria.
-- Los programas salen de una lista cerrada; los tuyos solo se añaden desde el diálogo del sistema. Nunca se ejecuta texto de un modelo en una consola.
+- Los programas autorizados salen de una lista cerrada; los tuyos solo se añaden desde el diálogo del sistema. Los demás tienen que estar instalados, se abren sin argumentos y JARVIS pregunta antes. Para instalar solo se acepta un identificador, nunca una dirección ni un archivo. Nunca se ejecuta texto de un modelo en una consola.
 - Los archivos se limitan a tus carpetas personales, sin ocultas ni enlaces que salgan de ellas. No se abren ejecutables ni scripts como documentos.
 - Borrar envía a la papelera. Las acciones delicadas piden permiso, salvo que elijas «Aceptar todo» o las marques como «Nunca» en el panel Supervisión. Si no contestas a tiempo (55 segundos de fábrica), la respuesta es no.
 - `jarvis-cli` habla con el núcleo por HTTP (`POST /call`) con la misma clave que la ventana, y no la desconecta. Los ajustes de supervisión exigen un terminal y una confirmación. Para cerrar la aplicación abierta ejecuta `jarvis --quit`, que se lo pide a esa.
 - Parar el servidor a propósito deja `server-stopped` en la carpeta de datos, para que una ventana abierta no lo arranque sola al perder la conexión. Arrancarlo lo borra.
 - Antes de pulsar en una ventana se comprueba que ese punto es suyo. No se usa la tecla Windows ni se manejan terminales: ahí escribir es ejecutar.
-- Ninguna función ni orden de voz puede cambiar el nivel de supervisión, las direcciones a las que van los datos ni el permiso de la cámara. Una rutina no puede crear ni ejecutar otras, guardar habilidades ni instalar plugins.
+- Ninguna función ni orden de voz puede cambiar el nivel de supervisión, las direcciones a las que van los datos ni el permiso de la cámara. Una rutina no puede crear ni ejecutar otras, guardar habilidades ni instalar plugins o programas.
 - La cámara arranca apagada y un aviso la señala mientras está encendida. El modo privacidad apaga cámara y micrófono.
 - El audio se transcribe en el equipo y no se guarda. Los registros del núcleo se ven con `docker logs jarvis-core-1`.
 - Cada clave se ata al servidor para el que se escribió.

@@ -60,7 +60,7 @@ async function client(act: (fn: string, args: Record<string, string>) => string 
   return { ws, call, events, waiting }
 }
 const tell = (host: object, key = token) => fetch(`http://127.0.0.1:${core.port}/host`, {
-  method: 'POST', headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ apps: [], agents: [], phone: false, secrets: {}, ...host }),
+  method: 'POST', headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ apps: [], installed: [], agents: [], phone: false, secrets: {}, ...host }),
 }).then((r) => r.status)
 
 describe('puerta del contenedor', () => {
@@ -476,6 +476,54 @@ describe('habilidades, ajustes y plugins al pedirlos', () => {
     const c = await client(act, 'no')
     expect((await c.call('assistant:send', '/plugins claude install x@y')).text).toContain('Cancelado')
     expect(act).not.toHaveBeenCalled()
+    await tell({})
+  })
+})
+
+describe('programas del ordenador', () => {
+  it('abre cualquiera por su nombre, y pregunta por el que no está autorizado', async () => {
+    await tell({ apps: ['Mi editor'], installed: ['Spotify', 'Calculadora', 'VLC', 'VLC skins'] })
+    const act = vi.fn((fn: string, args: Record<string, string>) => {
+      if (fn === 'apps_list') return JSON.stringify({ apps: ['Spotify', 'VLC', 'VLC skins', 'VideoVLC'], sources: ['flatpak', 'snap'] })
+      return fn.startsWith('open_') ? `He abierto ${args.name}.` : 'Hecho.'
+    })
+    const asked: string[] = []
+    const c = await client(act)
+    c.ws.on('message', (raw) => {
+      const { event } = JSON.parse(String(raw))
+      if (event?.name === 'confirm') asked.push(event.arg)
+    })
+    const say = async (text: string) => (await c.call('assistant:send', text)).text as string
+    expect(await say('abre la calculadora')).toBe('He abierto calculadora.')
+    expect(await say('abre mi editor')).toBe('He abierto Mi editor.')
+    expect(act).toHaveBeenLastCalledWith('open_app', { name: 'Mi editor' }) // which only opens the authorised ones
+    expect(asked).toEqual([])
+    expect(await say('abre Spotify')).toBe('He abierto Spotify.')
+    expect(act).toHaveBeenLastCalledWith('open_program', { name: 'Spotify' })
+    expect(asked).toEqual(['¿Abro «Spotify»? No está en tu lista de programas autorizados.'])
+    expect(await say('qué programas tengo instalados')).toBe('Hay 4 programas instalados.\nSpotify\nVLC\nVLC skins\nVideoVLC')
+    expect(await say('/apps updates')).toBe('Hecho.')
+    expect(asked).toHaveLength(1)
+    expect(await say('/apps install')).toContain('Falta')
+    await say('/apps install snap vlc')
+    expect(asked.at(-1)).toContain('¿Instalo «vlc» (snap)? Aceptas las condiciones')
+    expect(act).toHaveBeenLastCalledWith('apps_manage', { action: 'instalar', name: 'vlc', source: 'snap' })
+    await tell({})
+  })
+  it('una aplicación anterior, que no dice qué programas hay, sigue sirviendo', async () => {
+    expect(await tell({ installed: undefined, apps: ['Mi editor'] })).toBe(204)
+    const c = await client(() => 'Abierto.')
+    expect((await c.call('assistant:send', 'abre mi editor')).text).toBe('Abierto.')
+    await tell({})
+  })
+  it('sin permiso no instala, ni abre lo que no existe', async () => {
+    await tell({ installed: ['VLC'] })
+    const act = vi.fn((_fn: string) => JSON.stringify({ apps: [], sources: [] }))
+    const c = await client(act, 'no')
+    expect((await c.call('assistant:send', '/apps remove vlc')).text).toContain('Cancelado')
+    expect(act).not.toHaveBeenCalled()
+    expect((await c.call('assistant:send', 'abre vlc')).text).toContain('No encuentro ningún programa')
+    expect(act.mock.calls.map(([fn]) => fn)).toEqual(['apps_list'])
     await tell({})
   })
 })

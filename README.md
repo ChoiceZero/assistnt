@@ -67,6 +67,7 @@ The fixed orders below only exist in Spanish. In any other language the AI works
 | For | Examples |
 |---|---|
 | Programs and folders, shown large inside JARVIS | «abre el navegador» (open the browser), «abre el correo» (open the mail), «abre descargas» (open downloads), «crea una carpeta llamada Viajes en documentos» (create a folder called Viajes in documents) |
+| Any other program | «abre spotify» (open Spotify), «cierra spotify» (close it), «qué programas tengo» (which programs do I have), or in your own words: “install VLC” |
 | Files | «busca el archivo factura» (find the file factura), «abre el archivo factura» (open it) |
 | Windows | «qué ventanas hay abiertas» (which windows are open), «minimiza la ventana» (minimise the window), «cambia a paint» (switch to Paint), «cierra la ventana» (close the window) |
 | Inside a window | «mira la pantalla» (look at the screen), «pulsa Guardar» (press Save), «pulsa Archivo > Guardar» (press File > Save), «escribe hola en la ventana» (type hello in the window), «pulsa Ctrl+S» (press Ctrl+S) |
@@ -89,6 +90,12 @@ Whatever does not fit a fixed order is interpreted by the AI, which can use the 
 
 With the camera on: an open hand opens the menu, a fist closes it, a pinch presses or drags, a moving hand scrolls the active panel, and moving both hands apart or together changes its size.
 
+## Programs
+
+JARVIS opens any installed program by its name. The ones on your list of authorised programs open at once; for the rest it asks first. The **Programs** panel shows them all.
+
+It also installs, updates and removes programs, in that panel or by asking. It uses winget on Windows, and Flatpak or Snap on Linux, whichever you have, always with the exact identifier that a search gives. An order or the AI needs your permission for each one; the buttons of the panel act at once, and removing takes a second press. Installing accepts the terms of the author of the program, and the system may ask for your password. Routines cannot install or remove anything.
+
 ## Commands and skills
 
 Type `/` where you give orders and the list appears. These commands are the same in every language and work without any AI. The ones that `jarvis-cli` also has are called the same.
@@ -98,6 +105,7 @@ Type `/` where you give orders and the list appears. These commands are the same
 | `/panel`, `/mode`, `/help` | Open a panel, change the mode, open the help |
 | `/options`, `/model`, `/status`, `/update` | See or change the settings and the AI model, see what is running, look for a new version |
 | `/new`, `/threads`, `/keep` | Start, find or keep a conversation |
+| `/apps` | Search, install, update or remove programs: `/apps search vlc` |
 | `/skills`, `/plugins` | Manage your skills and the plugins of your agents |
 | `/routines`, `/run`, `/tasks` | Your routines and pending tasks |
 | `/power`, `/restart`, `/stop`, `/quit` | The computer, the server and JARVIS itself |
