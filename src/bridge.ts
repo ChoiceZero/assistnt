@@ -56,6 +56,8 @@ export const host = {
   dockWindow: (id: string, place: [number, number, number, number] | null) => invoke<void>('dock_window', { id, place }),
   token: () => invoke<string>('core_token'),
   sync: () => invoke<void>('sync_core'),
+  /** Tells the core which programs there are. */
+  findPrograms: () => invoke<void>('find_programs'),
   /** Builds and starts the containers. With `again`, it answers false and does nothing if they were stopped on purpose. */
   startInfra: (again: boolean, onLine: (line: string) => void) => {
     const lines = new Channel<string>()

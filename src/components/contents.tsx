@@ -16,6 +16,7 @@ import { Help } from './help'
 import { download, Models, Pulling } from './models'
 import { RoutinesPanel } from './routines'
 import { AllSettings, Settings } from './Settings'
+import { AppsPanel } from './apps'
 import { SkillsPanel } from './skills'
 import { Supervision } from './supervision'
 import { ThreadsPanel } from './threads'
@@ -437,6 +438,6 @@ function Status() {
 
 export const CONTENT: Record<PanelId, ComponentType> = {
   conversacion: Conversation, ventanas: Windows, hilos: ThreadsPanel, ia: Brain, modelos: Models, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
-  herramientas: Tools, agentes: AgentsPanel, habilidades: SkillsPanel, estado: Status, configuracion: Settings,
+  herramientas: Tools, agentes: AgentsPanel, habilidades: SkillsPanel, programas: AppsPanel, estado: Status, configuracion: Settings,
   escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, datos: Data, ayuda: Help, acerca: About,
 }

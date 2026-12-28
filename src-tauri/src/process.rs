@@ -33,8 +33,9 @@ pub fn which(bin: &str) -> Option<PathBuf> {
 pub fn runs(file: &Path) -> bool {
     #[cfg(unix)]
     return file.metadata().is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0);
+    // winget is an alias of the Microsoft Store, a link that cannot be followed.
     #[cfg(windows)]
-    file.is_file()
+    fs::symlink_metadata(file).is_ok_and(|m| !m.is_dir())
 }
 
 pub fn command(file: &PathBuf) -> Command {

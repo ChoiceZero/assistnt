@@ -68,6 +68,7 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   camara: panel(0.82, 0.55, 420, 420),
   gestos: panel(0.8, 0.5, 400, 540),
   herramientas: panel(0.76, 0.5, 460, 540),
+  programas: panel(0.74, 0.5, 480, 620),
   agentes: panel(0.74, 0.5, 480, 580),
   habilidades: panel(0.74, 0.5, 480, 620),
   configuracion: panel(0.72, 0.5, 500, 620),

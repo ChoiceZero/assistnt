@@ -119,6 +119,7 @@ const rules: Rule[] = [
   [/^busca (?:un |el )?(?:archivo|fichero|documento)$/, () => ({ ask: '¿Cómo se llama el archivo?', prefix: 'busca un archivo llamado ' })],
   [/^busca(?:me)? (?:un |el |los )?(?:archivos?|ficheros?|documentos?) (?:llamados? |que se llamen? |con (?:el )?nombre |de )?(.+)$/, (m) => cmd('search_files', { query: m[1] })],
 
+  [/^(?:lista (?:los |las )?|muestra (?:los |las )?|que )(?:programas|aplicaciones)(?: (?:hay|tengo))?(?: instalad[oa]s)?$/, () => cmd('manage_apps', { action: 'listar' })],
   [/^(?:lista|muestra|que) (?:las )?ventanas(?: (?:hay )?abiertas)?$/, () => cmd('window', { action: 'list' })],
   [/^minimiza (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'minimize', title: m[1] } : { action: 'minimize' })],
   [/^maximiza (?:la |esta )?ventana(?: (?:de |del )?(.+))?$/, (m) => cmd('window', m[1] ? { action: 'maximize', title: m[1] } : { action: 'maximize' })],
@@ -163,7 +164,7 @@ const rules: Rule[] = [
 /** What follows is typed as it is. */
 const TYPED = /^[\s¿¡]*(?:(?:por favor|oye|vale|puedes|quiero que)[, ]+)?teclea\s+/i
 
-export function parseCommand(input: string, customApps: string[] = [], routines: string[] = []): Command | null {
+export function parseCommand(input: string, customApps: string[] = [], routines: string[] = [], programs: string[] = []): Command | null {
   const text = input
     .normalize('NFC')
     .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
@@ -186,6 +187,10 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
     const command = build(groups)
     if (command) return command
   }
+  // Last, so that a program cannot take the place of an order.
+  const [, verb, name] = /^(abre|cierra) (?:el |la |los |las )?(?:(?:programa|aplicacion) )?(.+)$/.exec(folded) ?? []
+  const program = name && programs.find((p) => fold(p) === name)
+  if (program) return verb === 'abre' ? cmd('open_app', { name: program }) : cmd('window', { action: 'close', title: program })
   return null
 }
 

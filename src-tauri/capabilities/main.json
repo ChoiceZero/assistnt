@@ -4,7 +4,7 @@
   "windows": ["main"],
   "permissions": [
     "allow-host-state", "allow-act", "allow-cancel-agents", "allow-cancel-chat", "allow-power-failure", "allow-allow-edits", "allow-autostart", "allow-pick-workspace", "allow-add-app",
-    "allow-remove-app", "allow-set-secret", "allow-core-token", "allow-sync-core", "allow-start-infra", "allow-stop-infra", "allow-quit", "allow-open-link", "allow-opened-window", "allow-dock-window",
+    "allow-remove-app", "allow-set-secret", "allow-core-token", "allow-sync-core", "allow-find-programs", "allow-start-infra", "allow-stop-infra", "allow-quit", "allow-open-link", "allow-opened-window", "allow-dock-window",
     "allow-save-export", "allow-clear-computer", "allow-ask-again"
   ]
 }

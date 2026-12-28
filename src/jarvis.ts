@@ -506,6 +506,7 @@ export async function start(again = false): Promise<void> {
     await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, SYSTEM)
     set({ infra: { state: 'online', detail: '' }, speech: await call('speech:status') })
     if (first) set({ setup: await call('setup:pending') })
+    void host.findPrograms().catch(() => {}) // slow on some computers, and nothing waits for it
     applySettings(await call('settings:get'), true)
     if (first) restorePanels()
     if (first) await call('app:opened')

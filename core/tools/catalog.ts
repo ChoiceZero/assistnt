@@ -1,7 +1,7 @@
 import { locale, t, texts, tr } from '../../shared/i18n'
 import { FOLDER_ALIASES } from '../../shared/commands'
-import { CATEGORIES, MODES, PANELS, type AiStatus, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type Option, type PanelId, type Settings, type SpeechStatus, type PcScreen, type PhoneScreen, type SystemInfo, type T3Thread, type Turn, type UiCommand, type Updates } from '../../shared/types'
-import { AGENTS, APPS, EXTENDS, INFO, t3Status } from '../../shared/host'
+import { CATEGORIES, MODES, PANELS, type AiStatus, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type Option, type PanelId, type Settings, type SpeechStatus, type PcScreen, type PhoneScreen, type Programs, type SystemInfo, type T3Thread, type Turn, type UiCommand, type Updates } from '../../shared/types'
+import { AGENTS, APPS, EXTENDS, INFO, SOURCES, t3Status } from '../../shared/host'
 import { APP } from '../../shared/app'
 import { PROVIDERS } from '../../shared/providers'
 import { cleanSkill, LIMITS, type Skill } from '../../shared/skills'
@@ -30,6 +30,8 @@ interface Deps {
   onHost: (fn: HostFunction, args?: Record<string, string>) => Promise<string>
   /** Agents found on that computer. */
   installed: () => string[]
+  /** Programs the user has added to the authorised ones. */
+  authorised: () => string[]
   /** Undefined while the user has not set each one up. */
   phone: () => boolean
   search: () => string | undefined
@@ -62,8 +64,9 @@ const query = (description: string) => ({ description, max: 200 })
 const BY_HAND = /^(?:supervision\.|ai\.(?:provider|baseUrl|headroomUrl|keepThreads)|voice\.engine|images\.provider|email\.server|camera\.voiceControl)/
 const EXTEND: Record<string, string> = texts({ listar: 'Consulto', buscar: 'Busco', instalar: 'Instalo', activar: 'Dejo activo', desactivar: 'Desactivo', quitar: 'Quito', origen: 'Añado como origen de plugins' })
 const EXTENSION: Record<string, string> = texts({ plugin: 'el plugin', habilidad: 'la habilidad' })
+const APP_ACTIONS: Record<string, string> = texts({ listar: 'Consulto los programas', buscar: 'Busco', instalar: 'Instalo', actualizar: 'Actualizo', quitar: 'Quito', novedades: 'Busco actualizaciones' })
 
-export function catalog({ skills, aiStatus, speech, setOne, updates, store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
+export function catalog({ skills, aiStatus, speech, setOne, updates, store, threads, openThread, onHost, installed, authorised, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
   const ACTIONS: Record<string, string> = texts({ list: 'Consultando las ventanas abiertas', minimize: 'Minimizando', maximize: 'Maximizando', switch: 'Cambiando de ventana', close: 'Cerrando' })
   const cameraByVoice = () => {
     if (!settings().camera.voiceControl) throw new Error(t`El control de la cámara por órdenes está desactivado en los ajustes.`)
@@ -101,6 +104,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
   }
   /** The one shown in each confirmation, so that is the one saved. */
   const lesson = new WeakMap<object, { old: string; skill: Skill }>()
+  const programs = async () => (JSON.parse(await onHost('apps_list')) as Programs).apps
   const hasT3 = () => installed().includes('t3')
   /** The same for the thread of T3 Code. */
   const picked = new WeakMap<object, T3Thread>()
@@ -115,9 +119,40 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
 
   return [
     {
-      name: 'open_app', description: 'Abre una aplicación autorizada del ordenador', group: 'escritorio',
-      params: { name: { description: `Una de: ${APPS.join(', ')}, o una añadida por el usuario`, max: 80 } },
-      say: (a) => t`Abriendo ${a.name}`, run: (a) => onHost('open_app', a),
+      name: 'open_app', description: 'Abre un programa del ordenador', group: 'escritorio',
+      params: { name: { description: `Una de: ${APPS.join(', ')}, o el nombre de un programa instalado`, max: 200 } },
+      say: (a) => t`Abriendo ${a.name}`,
+      confirm: async (a) => {
+        if ([...APPS, ...authorised()].some((name) => fold(name) === fold(a.name))) return undefined
+        const all = await programs()
+        const same = all.filter((name) => fold(name) === fold(a.name))
+        const found = same.length ? same : all.filter((name) => fold(name).includes(fold(a.name)))
+        if (!found.length) throw new Error(t`No encuentro ningún programa que se llame «${a.name}» en este ordenador. Puedes añadirlo en Configuración.`)
+        if (found.length > 1) throw new Error(`${t`Hay ${found.length} programas con «${a.name}». Dime cuál.`}\n${found.slice(0, 20).join('\n')}`)
+        a.name = found[0]
+        return t`¿Abro «${a.name}»? No está en tu lista de programas autorizados.`
+      },
+      run: (a) => onHost('open_app', a),
+    },
+    {
+      name: 'manage_apps', description: 'Gestiona los programas del ordenador: lista los instalados, busca otros, los instala, actualiza o quita, o dice cuáles tienen una versión nueva. Para instalar, actualizar o quitar hace falta el identificador exacto que da «buscar». El permiso lo pide JARVIS, no tú', group: 'escritorio',
+      params: {
+        action: oneOf(Object.keys(APP_ACTIONS)), name: { description: 'Texto que buscar o, para lo demás, el identificador', max: 200, optional: true },
+        source: { ...oneOf(SOURCES), optional: true },
+      },
+      say: (a) => (a.name ? `${APP_ACTIONS[a.action]} «${a.name}»` : APP_ACTIONS[a.action]),
+      confirm: (a) => {
+        if (['listar', 'novedades'].includes(a.action)) return undefined
+        if (!a.name) throw new Error(t`Falta «name».`)
+        if (a.action === 'buscar') return undefined
+        const question = t`¿${APP_ACTIONS[a.action]} «${a.name}»${a.source ? ` (${a.source})` : ''}?`
+        return a.action === 'instalar' ? `${question} ${t`Aceptas las condiciones de su autor, y funcionará con tus permisos.`}` : question
+      },
+      run: async (a) => {
+        if (a.action !== 'listar') return onHost('apps_manage', a)
+        const all = (await programs()).filter((name) => fold(name).includes(fold(a.name ?? '')))
+        return all.length ? `${all.length === 1 ? t`Hay un programa instalado.` : t`Hay ${all.length} programas instalados.`}\n${all.join('\n')}` : t`No encuentro ningún programa instalado.`
+      },
     },
     {
       name: 'open_folder', description: 'Abre una carpeta del usuario en el explorador', group: 'escritorio',

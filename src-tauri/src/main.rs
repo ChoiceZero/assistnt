@@ -2,6 +2,7 @@
 //! The part of JARVIS that owns the computer: files, programs, windows, agents, the phone and the keys.
 
 mod agents;
+mod apps;
 mod desktop;
 mod infra;
 mod phone;
@@ -47,6 +48,8 @@ struct Host {
     token: String,
     /// JARVIS_CORE_TOKEN is set: whoever set it runs the core, so Docker is left alone.
     external: bool,
+    /// The names of the programs, as last seen.
+    installed: Mutex<Vec<String>>,
     /// The windows there were before the last thing opened.
     before: Mutex<window::Before>,
     /// The one shown inside JARVIS and its place, measured from the corner of our window.
@@ -107,11 +110,16 @@ impl Host {
             desktop::launch(p.path.as_os_str())?;
             return Ok(format!("He abierto {}.", p.name));
         }
-        let target = desktop::program(&wanted).ok_or_else(|| if wanted == "correo" {
+        let known = desktop::program(&wanted);
+        // The core asks before opening one that is not authorised.
+        if let (None, Some(opened)) = (&known, apps::open(name)) {
+            return opened;
+        }
+        let target = known.ok_or_else(|| if wanted == "correo" {
             "No hay ningún programa de correo predeterminado. Prueba «abre gmail» o «abre outlook», o añade el tuyo en Configuración.".into()
         } else if cfg!(not(windows)) && desktop::NAMES.contains(&wanted.as_str()) {
             format!("No encuentro ningún programa de «{name}» en este ordenador. Puedes añadir el tuyo en Configuración.")
-        } else { format!("«{name}» no está en la lista de aplicaciones autorizadas. Puedes añadirla en Configuración.") })?;
+        } else { format!("No encuentro ningún programa que se llame «{name}» en este ordenador. Puedes añadirlo en Configuración.") })?;
         desktop::launch(OsStr::new(&target))?;
         Ok(format!("He abierto {wanted}."))
     }
@@ -159,6 +167,15 @@ impl Host {
         }
         match function {
             "open_app" => self.open_app(need("name")?),
+            "apps_list" => Ok(apps::json(self.programs())),
+            "apps_manage" => {
+                let action = need("action")?;
+                let said = apps::manage(action, maybe("name"), maybe("source"), &self.stop);
+                if matches!(action, "instalar" | "quitar") {
+                    self.programs();
+                }
+                said
+            }
             "open_folder" => d.open_folder(need("name")?),
             "open_file" => d.open_file(need("name")?),
             "search_files" => d.search(need("query")?).and_then(|(found, partial)| json(serde_json::json!({ "found": found, "partial": partial }))),
@@ -203,10 +220,18 @@ impl Host {
         last.clone_from(&secrets);
         infra::tell(&self.token, &serde_json::json!({
             "apps": config.programs.iter().map(|p| &p.name).collect::<Vec<_>>(),
+            "installed": *self.installed.lock().unwrap(),
             "agents": agents::list().iter().filter(|a| a.installed).map(|a| a.id).collect::<Vec<_>>(),
             "phone": process::which("adb").is_some(),
             "secrets": secrets,
         }).to_string())
+    }
+    /// Looks for the programs, and tells the core the names it understands without any AI. Windows may take seconds, so `sync` does not wait for it.
+    fn programs(&self) -> Vec<String> {
+        let names: Vec<_> = apps::list().into_iter().map(|a| a.name).collect();
+        *self.installed.lock().unwrap() = names.clone();
+        let _ = self.sync();
+        names
     }
 }
 
@@ -417,6 +442,10 @@ fn core_token(host: State<Host>) -> String {
 async fn sync_core(app: tauri::AppHandle) -> Res<()> {
     work(app, |h| h.sync()).await
 }
+#[tauri::command]
+async fn find_programs(app: tauri::AppHandle) -> Res<()> {
+    work(app, |h| Ok(drop(h.programs()))).await
+}
 /// With `again`, it is the window trying to recover the connection: false if it was stopped on purpose.
 #[tauri::command]
 async fn start_infra(app: tauri::AppHandle, again: bool, lines: Channel<String>) -> Res<bool> {
@@ -494,6 +523,7 @@ fn main() {
                 chat: process::Stop::default(),
                 countdown: Arc::default(),
                 external: external.is_some(),
+                installed: Mutex::default(),
                 before: Mutex::default(),
                 docked: Mutex::default(),
                 token: external.map_or_else(|| infra::token(&dir), Ok)?,
@@ -529,7 +559,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            host_state, act, cancel_agents, cancel_chat, power_failure, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, start_infra, stop_infra, quit, open_link, opened_window, dock_window, save_export, clear_computer, ask_again
+            host_state, act, cancel_agents, cancel_chat, power_failure, allow_edits, autostart, pick_workspace, add_app, remove_app, set_secret, core_token, sync_core, find_programs, start_infra, stop_infra, quit, open_link, opened_window, dock_window, save_export, clear_computer, ask_again
         ])
         .run(tauri::generate_context!())
         .expect("JARVIS no ha podido arrancar");

@@ -3,7 +3,7 @@ import { check, finish, launch, profile, shots, step, talk, until } from './app.
 
 const PANELS = {
   ventanas: 'Ventanas', hilos: 'Hilos', ia: 'Inteligencia artificial', modelos: 'Modelos locales', memoria: 'Memoria', sistema: 'Sistema', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
-  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', habilidades: 'Habilidades', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', datos: 'Tus datos', ayuda: 'Ayuda', acerca: 'Acerca de',
+  programas: 'Programas', estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', habilidades: 'Habilidades', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', datos: 'Tus datos', ayuda: 'Ayuda', acerca: 'Acerca de',
 }
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'])
 await core.call('settings:patch', { voice: { wakeEnabled: false } })
@@ -147,6 +147,31 @@ if (native) await step('plugins de un agente: verlos, instalar con el botón y p
   await page.click('dialog.confirm button:has-text("No")')
   await answer
   check(!native.acts.some(([fn, a]) => fn === 'agent_extend' && a.name === 'nuevo@equipo'), 'instala sin permiso')
+})
+if (native) await step('programas: verlos, abrirlos, instalar y quitar', async () => {
+  await talk(() => page).ask('abre el panel de programas')
+  const p = page.locator('[data-panel=programas]')
+  await p.getByLabel('Filtrar por nombre').fill('gi')
+  check((await p.locator('.tools li').count()) === 1, 'no filtra')
+  await p.getByRole('button', { name: 'Abrir GIMP' }).click()
+  await until(() => native.acts.some(([fn, a]) => fn === 'open_app' && a.name === 'GIMP'), 'no lo abre')
+  await p.getByLabel('Filtrar por nombre').fill('')
+  await p.getByLabel('Nombre o identificador').fill('org.videolan.VLC')
+  await p.getByRole('button', { name: 'Buscar' }).click()
+  await p.getByText('org.videolan.VLC  VLC').waitFor()
+  await p.getByRole('button', { name: 'Instalar' }).click()
+  await p.getByText('flatpak: instalar org.videolan.VLC').waitFor()
+  await p.getByRole('button', { name: 'Abrir VLC' }).waitFor()
+  await page.screenshot({ path: join(shots, 'programas.png') })
+  await p.getByRole('button', { name: 'Quitar' }).click()
+  check(!native.acts.some(([fn, a]) => fn === 'apps_manage' && a.action === 'quitar'), 'quita sin confirmar')
+  await p.getByRole('button', { name: 'Quitar' }).click()
+  await p.getByRole('button', { name: 'Abrir VLC' }).waitFor({ state: 'detached' })
+  const answer = talk(() => page).ask('abre spotify')
+  await page.locator('dialog.confirm', { hasText: '¿Abro «Spotify»?' }).waitFor()
+  await page.click('dialog.confirm button:has-text("No")')
+  await answer
+  check(!native.acts.some(([fn, a]) => fn === 'open_app' && a.name === 'Spotify'), 'lo abre sin permiso')
 })
 await step('sin errores en la consola', async () => {
   const real = errors.filter((e) => !/Failed to load resource/.test(e))
