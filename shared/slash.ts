@@ -1,4 +1,5 @@
 import { AGENT_ALIASES, type Command } from './commands'
+import { SOURCES } from './host'
 import { texts } from './i18n'
 import { fold } from './text'
 import { MODES, PANELS } from './types'
@@ -17,6 +18,7 @@ export const SLASH = texts({
   update: 'Mira si hay una versión nueva',
   skills: 'Tus habilidades. Con on, off o remove y un nombre, la activa, la pausa o la borra',
   plugins: 'Los plugins de un agente: claude, claude install nombre, hermes skills...',
+  apps: 'Los programas del ordenador: search, install, update o remove y un nombre, o updates',
   routines: 'Tus rutinas',
   run: 'Ejecuta una rutina',
   tasks: 'Tus tareas pendientes',
@@ -34,6 +36,7 @@ const cmd = (tool: string, args: Record<string, string> = {}): Command => ({ too
 const pick = (table: Record<string, string>, said: string) => Object.keys(table).find((id) => [id, fold(table[id])].includes(fold(said))) ?? said
 const POWER: Record<string, string> = { lock: 'bloquear', sleep: 'suspender', hibernate: 'hibernar', signout: 'cerrar sesion', restart: 'reiniciar', shutdown: 'apagar', cancel: 'cancelar' }
 const PLUGIN: Record<string, string> = { list: 'listar', search: 'buscar', install: 'instalar', enable: 'activar', disable: 'desactivar', remove: 'quitar', source: 'origen' }
+const APP: Record<string, string> = { list: 'listar', search: 'buscar', install: 'instalar', update: 'actualizar', remove: 'quitar', updates: 'novedades' }
 const SKILL: Record<string, string> = { on: 'activar', off: 'pausar', remove: 'borrar' }
 
 const ORDERS: Record<SlashName, (rest: string) => Command> = {
@@ -62,6 +65,11 @@ const ORDERS: Record<SlashName, (rest: string) => Command> = {
     const kind = /^skills?$/i.test(words[0] ?? '') ? (words.shift(), 'habilidad') : 'plugin'
     const [action = 'list', ...name] = words
     return cmd('agent_plugins', { agent: AGENT_ALIASES[fold(agent)] ?? agent, kind, action: PLUGIN[action.toLowerCase()] ?? action, ...(name.length ? { name: name.join(' ') } : {}) })
+  },
+  apps: (rest) => {
+    const [action = 'list', ...words] = rest.split(/\s+/).filter(Boolean)
+    const source = words.length > 1 && SOURCES.includes(words[0].toLowerCase()) ? words.shift()!.toLowerCase() : ''
+    return cmd('manage_apps', { action: APP[action.toLowerCase()] ?? action, ...(words.length ? { name: words.join(' ') } : {}), ...(source ? { source } : {}) })
   },
   routines: () => cmd('list_routines'),
   run: (rest) => (rest ? cmd('run_routine', { name: rest }) : { ask: '¿Qué rutina ejecuto?', prefix: '/run ' }),

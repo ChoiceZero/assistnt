@@ -49,6 +49,7 @@ export const PANELS = texts({
   herramientas: 'Herramientas',
   agentes: 'Agentes',
   habilidades: 'Habilidades',
+  programas: 'Programas',
   estado: 'Estado general',
   escritorio: 'Escritorio',
   telefono: 'Teléfono',
@@ -150,12 +151,14 @@ export interface Settings {
 }
 
 /** What belongs to this computer and never leaves the desktop application. */
+/** The programs of the computer, by name, and the package managers it has. */
+export interface Programs { apps: string[]; sources: string[] }
 export interface HostConfig { workspace: string; allowEdits: boolean; apps: string[]; autostart: boolean }
 /** What the application tells the core about the computer. */
-export interface HostInfo { apps: string[]; agents: string[]; phone: boolean; secrets: Record<string, { host: string; value: string }> }
+export interface HostInfo { apps: string[]; /** Every program there is, authorised or not. */ installed: string[]; agents: string[]; phone: boolean; secrets: Record<string, { host: string; value: string }> }
 /** Everything the core may ask the application to do on the computer. */
 export type HostFunction =
-  | 'open_app' | 'open_folder' | 'open_file' | 'search_files' | 'create_folder' | 'locate' | 'trash'
+  | 'open_app' | 'apps_list' | 'apps_manage' | 'open_folder' | 'open_file' | 'search_files' | 'create_folder' | 'locate' | 'trash'
   | 'window' | 'window_find' | 'window_list' | 'system_info' | 'agent_run' | 'agent_chat' | 'agent_info' | 'agent_extend' | 'agent_send'
   | 't3_list' | 't3_show' | 't3_send' | 't3_start'
   | 'phone_look' | 'phone_act' | 'pc_find' | 'pc_look' | 'pc_act' | 'power' | 'save_image'
@@ -290,6 +293,7 @@ export interface CoreApi {
   'agents:run': (id: string, task: string) => string
   /** Plugins and skills of an agent, with its own commands. */
   'agents:extend': (id: string, kind: string, action: string, name: string) => string
+  'apps:manage': (action: string, name: string, source: string) => string
   'skills:list': () => Skill[]
   /** `old` is the name of the one it replaces, or empty for a new one. */
   'skills:save': (old: string, skill: Skill) => void

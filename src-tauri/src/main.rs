@@ -2,6 +2,7 @@
 //! The part of JARVIS that owns the computer: files, programs, windows, agents, the phone and the keys.
 
 mod agents;
+mod apps;
 mod desktop;
 mod infra;
 mod phone;
@@ -107,11 +108,16 @@ impl Host {
             desktop::launch(p.path.as_os_str())?;
             return Ok(format!("He abierto {}.", p.name));
         }
-        let target = desktop::program(&wanted).ok_or_else(|| if wanted == "correo" {
+        let known = desktop::program(&wanted);
+        // The core asks before opening one that is not authorised.
+        if let (None, Some(opened)) = (&known, apps::open(name)) {
+            return opened;
+        }
+        let target = known.ok_or_else(|| if wanted == "correo" {
             "No hay ningún programa de correo predeterminado. Prueba «abre gmail» o «abre outlook», o añade el tuyo en Configuración.".into()
         } else if cfg!(not(windows)) && desktop::NAMES.contains(&wanted.as_str()) {
             format!("No encuentro ningún programa de «{name}» en este ordenador. Puedes añadir el tuyo en Configuración.")
-        } else { format!("«{name}» no está en la lista de aplicaciones autorizadas. Puedes añadirla en Configuración.") })?;
+        } else { format!("No encuentro ningún programa que se llame «{name}» en este ordenador. Puedes añadirlo en Configuración.") })?;
         desktop::launch(OsStr::new(&target))?;
         Ok(format!("He abierto {wanted}."))
     }
@@ -159,6 +165,15 @@ impl Host {
         }
         match function {
             "open_app" => self.open_app(need("name")?),
+            "apps_list" => Ok(apps::json()),
+            "apps_manage" => {
+                let action = need("action")?;
+                let said = apps::manage(action, maybe("name"), maybe("source"), &self.stop);
+                if matches!(action, "instalar" | "quitar") {
+                    let _ = self.sync(); // the names it understands without any AI
+                }
+                said
+            }
             "open_folder" => d.open_folder(need("name")?),
             "open_file" => d.open_file(need("name")?),
             "search_files" => d.search(need("query")?).and_then(|(found, partial)| json(serde_json::json!({ "found": found, "partial": partial }))),
@@ -201,6 +216,7 @@ impl Host {
         let secrets: HashMap<&String, secrets::Secret> = config.secrets.iter().filter_map(|id| Some((id, secrets::get(id)?))).collect();
         infra::tell(&self.token, &serde_json::json!({
             "apps": config.programs.iter().map(|p| &p.name).collect::<Vec<_>>(),
+            "installed": apps::list().iter().map(|a| &a.name).collect::<Vec<_>>(),
             "agents": agents::list().iter().filter(|a| a.installed).map(|a| a.id).collect::<Vec<_>>(),
             "phone": process::which("adb").is_some(),
             "secrets": secrets,

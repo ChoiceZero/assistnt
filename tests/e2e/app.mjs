@@ -60,7 +60,8 @@ function nativeSide(port, server) {
   let phone = false
   const t3 = [{ id: 'mcp:a', title: 'Pruebas lentas', status: 'completed', waiting: true, at: '2026-12-01T10:00:00Z', link: 'https://app.t3.codes/threads/x/mcp:a' }]
   const said = [{ role: 'user', content: 'mira las pruebas' }, { role: 'assistant', content: '¿Las arreglo?' }]
-  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, agents: ['claude', 't3'], phone, secrets }) }).then(() => null)
+  const programs = ['Firefox', 'GIMP', 'Spotify']
+  const sync = () => fetch(`http://127.0.0.1:${port}/host`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ apps: config.apps, installed: programs, agents: ['claude', 't3'], phone, secrets }) }).then(() => null)
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   const act = ({ function: fn, args }) => {
     acts.push([fn, args])
@@ -69,6 +70,12 @@ function nativeSide(port, server) {
       case 'window_list': return JSON.stringify(desktop.list)
       case 'window': if (args.action === 'close' && args.title !== '#1') desktop.list = desktop.list.filter((w) => w.id !== args.title); return 'Hecho.'
       case 'phone_look': return JSON.stringify({ elements: [{ label: 'Enviar', x: 1, y: 1 }], image: pixel })
+      case 'apps_list': return JSON.stringify({ apps: programs, sources: ['flatpak', 'snap'] })
+      case 'apps_manage':
+        if (args.action === 'buscar') return 'org.videolan.VLC  VLC'
+        if (args.action === 'instalar') programs.push('VLC')
+        if (args.action === 'quitar') programs.pop()
+        return `${args.source}: ${args.action} ${args.name}`
       case 'agent_extend': return args.action === 'listar' ? 'revisor@equipo 1.0' : `Instalado: ${args.name}`
       case 't3_list': return JSON.stringify(t3)
       case 't3_show': return JSON.stringify(said)

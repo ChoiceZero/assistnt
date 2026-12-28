@@ -253,9 +253,15 @@ fn mail() -> Option<String> {
     if !id.ends_with(".desktop") || ["chrom", "firefox", "brave", "opera", "vivaldi", "edge", "epiphany", "falkon"].iter().any(|b| id.to_lowercase().contains(b)) {
         return None;
     }
+    data_dirs().map(|d| d.join("applications").join(&id)).find(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned())
+}
+
+/// The user's one first, which wins.
+#[cfg(not(windows))]
+pub fn data_dirs() -> impl Iterator<Item = PathBuf> {
     let own = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join(".local/share")));
     let shared = std::env::var_os("XDG_DATA_DIRS").filter(|d| !d.is_empty()).unwrap_or("/usr/local/share:/usr/share".into());
-    own.into_iter().chain(std::env::split_paths(&shared)).map(|d| d.join("applications").join(&id)).find(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned())
+    own.into_iter().chain(std::env::split_paths(&shared).collect::<Vec<_>>())
 }
 
 #[cfg(windows)]

@@ -27,7 +27,9 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         dirs.extend([home().join(".opencode/bin"), home().join(".t3/bin"), home().join("Android/Sdk/platform-tools"), "/usr/local/bin".into()]);
     }
     let names: Vec<String> = if cfg!(windows) { ["exe", "cmd", "bat"].iter().map(|e| format!("{bin}.{e}")).collect() } else { vec![bin.into()] };
-    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.is_file())
+    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.is_file()
+        // winget is an alias of the Microsoft Store, a link that cannot be followed.
+        || cfg!(windows) && fs::symlink_metadata(f).is_ok_and(|m| !m.is_dir()))
 }
 
 pub fn command(file: &PathBuf) -> Command {
