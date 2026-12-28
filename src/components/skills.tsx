@@ -55,8 +55,8 @@ function Plugins() {
   return (
     <>
       <div className="row">
-        <label className="grow">{t`Agente`}<select value={agent.id} onChange={(e) => (choose(e.target.value), setOutput(''))}>{agents!.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
-        {kinds.length > 1 && <label className="grow">{t`Tipo`}<select value={kind} onChange={(e) => (want(e.target.value), setOutput(''))}>{kinds.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select></label>}
+        <label className="grow">{t`Agente`}<select disabled={busy} value={agent.id} onChange={(e) => (choose(e.target.value), setOutput(''))}>{agents!.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
+        {kinds.length > 1 && <label className="grow">{t`Tipo`}<select disabled={busy} value={kind} onChange={(e) => (want(e.target.value), setOutput(''))}>{kinds.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select></label>}
       </div>
       <button disabled={busy} onClick={() => run('listar')}>{t`Ver los instalados`}</button>
       <label>{t`Nombre, o dirección del origen`}<input value={name} onChange={(e) => setName(e.target.value)} placeholder="plugin@origen" maxLength={200} /></label>

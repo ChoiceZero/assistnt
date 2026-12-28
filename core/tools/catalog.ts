@@ -59,7 +59,7 @@ const SERVER_ASKS: Record<string, string> = texts({
 const query = (description: string) => ({ description, max: 200 })
 
 /** Who watches JARVIS, where what is said goes and what turns the camera on: only a person changes that, in the panels or in a terminal. */
-const BY_HAND = /^(?:supervision\.|ai\.(?:baseUrl|headroomUrl)|email\.server|camera\.voiceControl)/
+const BY_HAND = /^(?:supervision\.|ai\.(?:provider|baseUrl|headroomUrl)|voice\.engine|images\.provider|email\.server|camera\.voiceControl)/
 const EXTEND: Record<string, string> = texts({ listar: 'Consulto', buscar: 'Busco', instalar: 'Instalo', activar: 'Dejo activo', desactivar: 'Desactivo', quitar: 'Quito', origen: 'Añado como origen de plugins' })
 
 export function catalog({ skills, aiStatus, speech, setOne, updates, store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
@@ -236,10 +236,12 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
         const o = option(a.setting)
         if (BY_HAND.test(o.path)) throw new Error(t`Ese ajuste solo se cambia a mano, en los paneles.`)
         a.setting = o.path
+        if (o.path === 'ai.model') a.engine = settings().ai.provider // each one has its own model
         setOption(settings(), speech(), o.path, a.value ?? null) // what is not valid is said before asking
         return a.value ? t`¿Cambio «${tr(o.label)}» de «${o.value}» a «${a.value}»?` : t`¿Devuelvo «${tr(o.label)}» a su valor de fábrica?`
       },
       run: (a) => {
+        if (a.engine && a.engine !== settings().ai.provider) throw new Error(t`El motor de IA ha cambiado mientras preguntaba. No he tocado el modelo.`)
         const o = setOne(a.setting, a.value ?? null)
         return t`Ajuste cambiado. ${tr(o.label)}: ${o.value}`
       },

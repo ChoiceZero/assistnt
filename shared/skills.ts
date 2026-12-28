@@ -29,7 +29,7 @@ export function parseSkill(file: string): Skill {
   const [, head, body] = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(file) ?? []
   if (head === undefined) throw new Error(t`Ese archivo no es una habilidad: le falta la cabecera con «name» y «description».`)
   const field = (key: string) => {
-    const text = (new RegExp(`^${key}:[ \\t]*(.*(?:\\r?\\n[ \\t]+.*)*)`, 'm').exec(head)?.[1] ?? '').replace(/^[|>][+-]?[ \t]*(?=\r?\n)/, '').replace(/\s+/g, ' ').trim()
+    const text = (new RegExp(`^${key}:[ \\t]*(.*(?:\\r?\\n(?:[ \\t]+.*|(?=\\r?\\n)))*)`, 'm').exec(head)?.[1] ?? '').replace(/^[|>][+-]?[ \t]*(?=\r?\n)/, '').replace(/\s+/g, ' ').trim()
     return /^".*"$/.test(text) ? text.slice(1, -1).replace(/\\(["\\])/g, '$1') : /^'.*'$/.test(text) ? text.slice(1, -1).replace(/''/g, "'") : text
   }
   return cleanSkill({ name: field('name'), description: field('description'), body })

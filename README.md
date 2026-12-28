@@ -97,7 +97,7 @@ Type `/` where you give orders and the list appears. These commands are the same
 | `/routines`, `/run`, `/tasks` | Your routines and pending tasks |
 | `/power`, `/restart`, `/stop`, `/quit` | The computer, the server and JARVIS itself |
 
-You can also ask the AI for any of this in your own words. It asks for permission before changing a setting. The level of supervision, the addresses your data goes to and the voice control of the camera are only changed by hand.
+You can also ask the AI for any of this in your own words. It asks for permission before changing a setting. The level of supervision, the engines and addresses your data goes to and the voice control of the camera are only changed by hand.
 
 A **skill** is a set of instructions for one kind of task, for example how you like your weekly summary. You create it in the **Skills** panel, open a `SKILL.md` file there, or ask for it: “save a skill that sums up my week in three sentences”. The AI uses it when it fits what you ask, or you type `/` and its name. Only the text of a `SKILL.md` is used: the scripts that may come with it do not run.
 

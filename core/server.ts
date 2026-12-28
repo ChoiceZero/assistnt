@@ -222,12 +222,15 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
 
   /** What is asked for from a panel, in the same history as the rest. */
   async function byHand(tool: string, fn: HostFunction, args: Record<string, string>): Promise<string> {
+    const { wipes } = store
+    // What was running when the user erased everything must not leave a trace afterwards.
+    const note = (ok: boolean, result: string) => void (wipes === store.wipes && store.logAction(tool, args, ok, result))
     try {
       const out = await onHost(fn, args)
-      store.logAction(tool, args, true, out)
+      note(true, out)
       return out
     } catch (e) {
-      store.logAction(tool, args, false, (e as Error).message)
+      note(false, (e as Error).message)
       throw e
     }
   }

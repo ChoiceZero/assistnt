@@ -16,6 +16,9 @@ let actions = 0
 /** Numbers what the interface shows as in progress. */
 export const nextAction = () => ++actions
 
+/** What the model reads for «/name rest». */
+const order = (skill: Skill, rest: string, contextTokens: number) => `${brief(skill, contextTokens)}\n\n${rest || 'Adelante.'}`
+
 interface Deps {
   store: Store
   tools: Toolbox
@@ -89,7 +92,7 @@ export class Assistant {
       if (slash && !skill) return { text: t`No conozco «/${slash.name}». Escribe «/» para ver las órdenes y tus habilidades.`, error: true }
       let asked = input
       if (skill) try {
-        asked = `${brief(skill, this.d.settings().ai.contextTokens)}\n\n${slash!.rest || 'Adelante.'}`
+        asked = order(skill, slash!.rest, this.d.settings().ai.contextTokens)
       } catch (e) {
         return { text: (e as Error).message, error: true }
       }
@@ -121,10 +124,22 @@ export class Assistant {
     const memories = [...new Map([...this.d.store.list('preferencia').slice(0, s.ai.memories), ...this.d.store.search(input, s.ai.memories)].map((m) => [m.id, m])).values()]
     // Rough budget: three characters per token, half the window for history.
     let room = s.ai.contextTokens * 1.5
-    const history = talk.slice(-s.ai.historyMessages)
-    const past = history.filter((_, i, all) => (room -= all[all.length - 1 - i].content.length) > 0).length
+    const start: Msg[] = []
+    // The conversation keeps «/name» as it was written. The instructions go again where the skill was last used, or they would only count for one answer.
+    const told = new Set([splitSlash(input)?.name])
+    for (const m of talk.slice(-s.ai.historyMessages).reverse()) {
+      let { content } = m
+      const slash = m.role === 'user' ? splitSlash(content) : null
+      const skill = slash && !told.has(slash.name) && this.d.skills?.().find((x) => x.name === slash.name)
+      if (skill && skill.body.length < room) {
+        told.add(skill.name)
+        const whole = order(skill, slash.rest, s.ai.contextTokens)
+        if (whole.length < room) content = whole
+      }
+      if ((room -= content.length) <= 0) break
+      start.unshift({ ...m, content } as Msg)
+    }
     const turn: Msg[] = [{ role: 'user', content: `[${context(s.mode, s.userName, memories)}]\n\n${asked}` }]
-    const start = history.slice(history.length - past)
     while (start.length && start[0].role !== 'user') start.shift()
 
     const system = persona() + (tools.some((tool) => tool.name === 'use_skill') ? menu(this.d.skills?.() ?? [], s.ai.contextTokens) : '')

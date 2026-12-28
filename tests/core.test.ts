@@ -177,7 +177,10 @@ it('lo que esperaba una respuesta siempre termina: si no vale, si se cancela o s
   expect((await other.call('actions:list'))[0]).toMatchObject({ tool: 'open_app', ok: false, result: 'Cancelado.' })
 })
 
-it('lo que estaba en marcha al borrarlo todo no deja rastro', async () => {
+it.each([
+  ['por una orden', 'assistant:send', ['abre la calculadora']], ['desde un panel', 'agents:extend', ['claude', 'plugin', 'listar', '']],
+])('lo que estaba en marcha al borrarlo todo no deja rastro: %s', async (_, channel, args) => {
+  await tell({ agents: ['claude'] })
   const c = await client()
   c.ws.removeAllListeners('message')
   let asked = (_: { id: number }) => {}
@@ -187,7 +190,7 @@ it('lo que estaba en marcha al borrarlo todo no deja rastro', async () => {
     if (m.event.type === 'command') asked(m.event)
   })
   const question = new Promise<{ id: number }>((ok) => (asked = ok))
-  const reply = c.call('assistant:send', 'abre la calculadora')
+  const reply = c.call(channel, ...args)
   const { id } = await question
   await c.call('data:clear')
   await c.call('ui:result', id, true, 'Abierta.')
@@ -438,7 +441,8 @@ describe('habilidades, ajustes y plugins al pedirlos', () => {
     expect(await say('/options reset voice.rate')).toContain('Velocidad: 1')
     const questions = asked.length
     expect(await say('/options set voice.rate 9')).toContain('no es un valor válido')
-    for (const path of ['supervision.level aceptar', 'Supervision.Level aceptar', 'ai.baseUrl http://x', 'ai.headroomUrl http://x', 'email.server x', 'camera.voiceControl si']) expect(await say(`/options set ${path}`)).toContain('a mano')
+    for (const path of ['supervision.level aceptar', 'Supervision.Level aceptar', 'ai.baseUrl http://x', 'ai.headroomUrl http://x', 'ai.provider claude', 'voice.engine elevenlabs', 'images.provider openai', 'email.server x', 'camera.voiceControl si']) expect(await say(`/options set ${path}`)).toContain('a mano')
+    expect(await say('/options reset ai.provider')).toContain('a mano')
     expect(asked).toHaveLength(questions)
 
     expect(await say('/plugins claude')).toBe('Hecho.')
@@ -448,6 +452,18 @@ describe('habilidades, ajustes y plugins al pedirlos', () => {
     expect(act).toHaveBeenLastCalledWith('agent_extend', { agent: 'claude', kind: 'plugin', action: 'instalar', name: 'x@y' })
     expect(await say('/status')).toContain('Inteligencia: Ollama')
     await tell({})
+  })
+  it('el modelo confirmado es solo para el motor de entonces', async () => {
+    const c = await client()
+    c.ws.removeAllListeners('message')
+    c.ws.on('message', (raw) => {
+      const m = JSON.parse(String(raw))
+      if (!m.event) return c.waiting.get(m.id)?.(m)
+      if (m.event.name === 'confirm') void c.call('settings:patch', { ai: { provider: 'lmstudio' } }).then(() => c.call('ui:result', m.event.id, true, 'yes'))
+    })
+    expect((await c.call('assistant:send', '/options set ai.model x')).text).toContain('ha cambiado')
+    expect((await c.call('settings:get')).ai.model.lmstudio).not.toBe('x')
+    await c.call('settings:patch', { ai: { provider: 'ollama' } })
   })
   it('sin permiso no instala nada', async () => {
     await tell({ agents: ['claude'] })

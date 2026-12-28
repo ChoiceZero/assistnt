@@ -18,6 +18,7 @@ describe('habilidades', () => {
   it('lee un SKILL.md, también con la descripción en varias líneas', () => {
     expect(parseSkill('---\nname: pdf\ndescription: "Lee \\"PDF\\""\nlicense: MIT\n---\n# Pasos\n---\nfin')).toEqual({ name: 'pdf', description: 'Lee "PDF"', body: '# Pasos\n---\nfin', enabled: true })
     expect(parseSkill('\uFEFF---\r\nname: pdf\r\ndescription: >-\r\n  Lee archivos\r\n  PDF: todos\r\nmetadata:\r\n  description: otra\r\n---\r\nPasos')).toMatchObject({ description: 'Lee archivos PDF: todos', body: 'Pasos' })
+    expect(parseSkill('---\ndescription: |\n  Uno.\n\n  Dos.\n\nname: pdf\n---\nPasos')).toMatchObject({ name: 'pdf', description: 'Uno. Dos.' })
     expect(() => parseSkill('# Sin cabecera')).toThrow('cabecera')
   })
   it('rechaza lo que no se podría usar', () => {
@@ -89,8 +90,14 @@ it('una habilidad llega al modelo al escribirla, y en la conversación queda lo 
   expect(seen[0].messages.at(-1).content).toMatch(/Tres frases\.\n\nsolo lo urgente$/)
   await assistant.handle('gracias')
   expect(seen[1].messages[0].content).toContain('- resumen-semanal: Resume la semana')
-  expect(seen[1].messages[1].content).toBe('/resumen-semanal solo lo urgente')
+  // What comes next still follows the skill, as it is now; the instructions go once, and only while it exists.
+  expect(seen[1].messages[1].content).toMatch(/Tres frases\.\n\nsolo lo urgente$/)
+  await assistant.handle('/resumen-semanal')
+  expect(JSON.stringify(seen[2].messages).split('Tres frases.')).toHaveLength(2)
+  skills.remove('resumen-semanal')
+  await assistant.handle('gracias')
+  expect(seen[3].messages[1].content).toBe('/resumen-semanal solo lo urgente')
   expect(await assistant.handle('/nada')).toMatchObject({ error: true, text: expect.stringContaining('/nada') })
-  expect(seen).toHaveLength(2)
+  expect(seen).toHaveLength(4)
   server.close()
 })
