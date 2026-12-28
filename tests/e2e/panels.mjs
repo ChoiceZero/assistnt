@@ -102,8 +102,10 @@ await step('órdenes con «/»: la lista, el teclado y lo que hacen', async () =
   await input.press('Tab')
   check((await input.inputValue()) === '/panel ', 'no la completa')
   await input.pressSequentially('habilidades')
+  const answers = await page.locator('.chat .jarvis').count()
   await input.press('Enter')
   await page.waitForSelector('[data-panel=habilidades]')
+  await until(async () => (await page.locator('.chat .jarvis').count()) > answers, 'no dice que lo ha abierto') // it comes after the panel, and is not the answer to the next one
   check((await ask('/options voice.rate')).includes('voice.rate'), 'no enseña el ajuste')
   const answer = ask('/options set voice.rate 1.2')
   await page.click('dialog.confirm button.danger')
