@@ -2,7 +2,7 @@
 use crate::desktop::Res;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Secret {
     /// A server name, or for AI providers the whole origin: the same machine without encryption is another place.
     pub host: String,
@@ -12,8 +12,13 @@ pub struct Secret {
 fn entry(id: &str) -> Res<keyring::Entry> {
     keyring::Entry::new("com.choicezero.jarvis", id).map_err(|e| format!("No puedo usar el almacén de claves del sistema: {e}"))
 }
-pub fn get(id: &str) -> Option<Secret> {
-    serde_json::from_str(&entry(id).ok()?.get_password().ok()?).ok()
+/// None if there is no such key, which is not the same as not being able to read it.
+pub fn get(id: &str) -> Res<Option<Secret>> {
+    match entry(id)?.get_password() {
+        Ok(text) => Ok(serde_json::from_str(&text).ok()),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("No puedo usar el almacén de claves del sistema: {e}")),
+    }
 }
 pub fn set(id: &str, secret: Option<Secret>) -> Res<()> {
     let e = entry(id)?;
@@ -30,9 +35,9 @@ mod tests {
     #[cfg_attr(not(windows), ignore = "needs an open keyring, and writes in it")]
     fn guarda_y_borra() {
         set("prueba", Some(Secret { host: "h".into(), value: "ñ".into() })).unwrap();
-        assert_eq!(get("prueba").unwrap().value, "ñ");
+        assert_eq!(get("prueba").unwrap().unwrap().value, "ñ");
         set("prueba", None).unwrap();
         set("prueba", None).unwrap();
-        assert!(get("prueba").is_none());
+        assert!(get("prueba").unwrap().is_none());
     }
 }

@@ -3,7 +3,7 @@ use crate::desktop::Res;
 use std::{
     env, fs,
     io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicU64, Ordering},
     thread,
@@ -27,7 +27,14 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         dirs.extend([home().join(".opencode/bin"), home().join(".t3/bin"), home().join("Android/Sdk/platform-tools"), "/usr/local/bin".into()]);
     }
     let names: Vec<String> = if cfg!(windows) { ["exe", "cmd", "bat"].iter().map(|e| format!("{bin}.{e}")).collect() } else { vec![bin.into()] };
-    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.is_file())
+    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| runs(f))
+}
+/// Whether it is a program and not a document. Windows tells them apart by the name.
+pub fn runs(file: &Path) -> bool {
+    #[cfg(unix)]
+    return file.metadata().is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0);
+    #[cfg(windows)]
+    file.is_file()
 }
 
 pub fn command(file: &PathBuf) -> Command {
@@ -153,9 +160,15 @@ mod tests {
         let first = env::split_paths(&path).next().unwrap();
         let mut c = Command::new("/bin/sh");
         outside(&mut c, first.to_str().unwrap());
-        let given = c.get_envs().find(|(k, _)| *k == "PATH").unwrap().1.unwrap().to_str().unwrap();
-        assert!(!env::split_paths(given).any(|p| p.starts_with(&first)) && !given.is_empty());
+        let given = c.get_envs().find(|(k, _)| *k == "PATH").unwrap().1; // none if that was the only folder
+        assert!(given.is_none_or(|v| !v.is_empty() && !env::split_paths(v).any(|p| p.starts_with(&first))));
         assert!(c.get_envs().any(|(k, v)| k == "GDK_BACKEND" && v.is_none()));
+    }
+    #[test]
+    fn un_documento_no_es_un_programa() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("x"), "").unwrap();
+        assert!(runs(Path::new("/bin/sh")) && !runs(&dir.path().join("x")) && !runs(dir.path()));
     }
     #[test]
     fn lo_que_deja_un_lanzador_no_alarga_el_plazo() {

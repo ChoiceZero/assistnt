@@ -16,7 +16,7 @@ type Id = isize;
 type Id = String;
 /// What there was just before opening something, to recognise what appears.
 #[derive(Clone, Default)]
-pub struct Before { all: Vec<Id>, front: Id }
+pub struct Before { all: Vec<Id>, front: Id, #[cfg(not(windows))] urgent: Vec<Id>, /** Whether it could look. */ #[cfg(not(windows))] known: bool }
 /// Left, top, width and height, in pixels.
 pub type Place = [i32; 4];
 

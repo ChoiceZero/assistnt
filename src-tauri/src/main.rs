@@ -195,10 +195,12 @@ impl Host {
 
     fn sync(&self) -> Res<()> {
         // One at a time, or an older list could arrive last and bring back a deleted key.
-        static ORDER: Mutex<()> = Mutex::new(());
-        let _guard = ORDER.lock();
+        static LAST: Mutex<BTreeMap<String, secrets::Secret>> = Mutex::new(BTreeMap::new());
+        let mut last = LAST.lock().unwrap();
         let config = self.config();
-        let secrets: HashMap<&String, secrets::Secret> = config.secrets.iter().filter_map(|id| Some((id, secrets::get(id)?))).collect();
+        // While the keyring does not answer, a key it gave before goes on working.
+        let secrets: BTreeMap<_, _> = config.secrets.iter().filter_map(|id| Some((id.clone(), secrets::get(id).unwrap_or_else(|_| last.get(id).cloned())?))).collect();
+        last.clone_from(&secrets);
         infra::tell(&self.token, &serde_json::json!({
             "apps": config.programs.iter().map(|p| &p.name).collect::<Vec<_>>(),
             "agents": agents::list().iter().filter(|a| a.installed).map(|a| a.id).collect::<Vec<_>>(),
@@ -295,6 +297,9 @@ async fn set_secret(app: tauri::AppHandle, provider: String, host: String, value
         return Err("Dato no válido.".into());
     }
     work(app, move |h| {
+        // Saving and erasing the same key at once could leave it on the list and not in the keyring.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _guard = ONE.lock();
         let known = h.config().secrets.contains(&provider);
         secrets::set(&provider, (!value.trim().is_empty()).then(|| secrets::Secret { host, value: value.trim().into() }))?;
         let noted = h.change(|c| {

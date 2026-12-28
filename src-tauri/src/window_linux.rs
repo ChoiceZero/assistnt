@@ -65,10 +65,14 @@ pub fn find(title: Option<&str>) -> Res<(String, String)> {
 }
 
 pub fn before() -> Before {
-    see().map(|s| Before { all: s.list.into_iter().map(|w| w.id).collect(), front: s.front }).unwrap_or_default()
+    see().map(|s| Before { known: true, urgent: s.list.iter().filter(|w| w.urgent).map(|w| w.id.clone()).collect(), all: s.list.into_iter().map(|w| w.id).collect(), front: s.front }).unwrap_or_default()
 }
 /// The window that whatever was just opened has shown, or none if nothing suitable appears in ten seconds.
 pub fn opened(before: &Before) -> Option<Window> {
+    // Everything would seem new.
+    if !before.known {
+        return None;
+    }
     // One search at a time, and each window for one alone: two programs opened together must not be taken for the same.
     static FOUND: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let mut taken = FOUND.lock().unwrap();
@@ -79,7 +83,7 @@ pub fn opened(before: &Before) -> Option<Window> {
         let fit = || seen.list.iter().filter(|w| w.pid != std::process::id() && w.resizable && !w.minimized);
         let found = fit().find(|w| !before.all.contains(&w.id) && !taken.contains(&w.id))
             // A program that was already open only comes to the front, or asks for attention if the desktop does not let it.
-            .or_else(|| fit().find(|w| (w.id == seen.front && seen.front != before.front || w.urgent) && start.elapsed() > Duration::from_secs(1)));
+            .or_else(|| fit().find(|w| (w.id == seen.front && seen.front != before.front || w.urgent && !before.urgent.contains(&w.id)) && start.elapsed() > Duration::from_secs(1)));
         if let Some(w) = found {
             sleep(Duration::from_millis(400)); // many go first to where they were the last time
             taken.push(w.id.clone());

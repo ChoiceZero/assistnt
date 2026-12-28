@@ -50,6 +50,8 @@ export function detector(reply: (m: FromWorker) => void) {
         landmarker.detectForVideo(blank.transferToImageBitmap(), 0)
         return reply({ type: 'ready', delegate })
       } catch (e) {
+        landmarker?.close()
+        landmarker = undefined
         if (delegate === 'CPU') throw e
       }
     }

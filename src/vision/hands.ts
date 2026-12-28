@@ -56,7 +56,10 @@ export class HandTrackingService {
     if (this.worker !== worker) return false
     if (!able) {
       worker.terminate()
-      const other = await inPage()
+      const other = await (worker.inPage ? Promise.reject(new Error(t`No se ha podido cargar MediaPipe.`)) : inPage()).catch((e) => {
+        if (this.worker === worker) this.stop()
+        throw e
+      })
       return this.worker === worker && this.run(other, video, options, onHands, onError)
     }
 

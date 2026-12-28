@@ -313,7 +313,8 @@ fn get(first: bool, mut trials: bool, sure: bool) -> Res<()> {
     if let Some(version) = &version {
         if parse(version) >= parse(&tag) {
             println!("{}", t("Ya tienes la última versión, {0}.", &[version]));
-            return Ok(());
+            // The menu may have failed the last time.
+            return image.filter(|_| current.is_none()).map_or(Ok(()), |i| menu_entry(&i));
         }
         println!("{}", t("Tienes la versión {0}. Al actualizar se cierra JARVIS si está abierto.", &[version]));
     }
