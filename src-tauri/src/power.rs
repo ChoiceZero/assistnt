@@ -67,7 +67,7 @@ pub fn act(action: &str) -> Res<()> {
             _ => SetSuspendState(action == "hibernar", false, false),
         };
         if !done {
-            return Err(format!("El ordenador no ha obedecido: {}", windows::core::Error::from_win32().message()));
+            return Err(format!("El ordenador no ha obedecido: {}", windows::core::Error::from_thread().message()));
         }
     }
     Ok(())

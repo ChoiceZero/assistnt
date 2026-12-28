@@ -5,15 +5,18 @@ use crate::{desktop::Res, phone::pick, text::fold};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    future::poll_fn,
+    num::NonZeroUsize,
+    pin::Pin,
     sync::{Mutex, atomic::{AtomicU32, Ordering}},
     thread::sleep,
     time::{Duration, Instant},
 };
 use zbus::{
-    MatchRule,
-    blocking::{Connection, MessageIterator, connection},
+    Connection, MatchRule, Message, MessageStream, OwnedObjectPath, OwnedVariant, Variant, block_on, connection,
+    export::futures_core::Stream,
     message::Type::Signal,
-    zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Type, Value},
+    zvariant::{DynamicType, Type},
 };
 
 /// The program on the accessibility bus, and one thing it shows.
@@ -52,15 +55,19 @@ fn kind(role: u32, editable: bool) -> Option<&'static str> {
 }
 
 fn call<R: for<'d> Deserialize<'d> + Type>(bus: &Connection, (name, path): &Node, interface: &str, method: &str, body: &(impl Serialize + DynamicType)) -> zbus::Result<R> {
-    let answer = bus.call_method(Some(name.as_str()), path, Some(interface), method, body)?;
+    let answer = block_on(bus.call_method(Some(name.as_str()), path, Some(interface), method, body))?;
     let body = answer.body();
     body.deserialize()
 }
-fn property<T: TryFrom<OwnedValue>>(bus: &Connection, node: &Node, interface: &str, name: &str) -> Option<T> {
-    call::<OwnedValue>(bus, node, "org.freedesktop.DBus.Properties", "Get", &(interface, name)).ok()?.try_into().ok()
+fn property<T: TryFrom<OwnedVariant>>(bus: &Connection, node: &Node, interface: &str, name: &str) -> Option<T> {
+    call::<OwnedVariant>(bus, node, "org.freedesktop.DBus.Properties", "Get", &(interface, name)).ok()?.try_into().ok()
 }
 fn node(name: &str, path: &str) -> Node {
     (name.into(), OwnedObjectPath::try_from(path).expect("path"))
+}
+
+fn next(messages: &mut MessageStream) -> Option<zbus::Result<Message>> {
+    block_on(poll_fn(|cx| Pin::new(&mut *messages).poll_next(cx)))
 }
 
 /// The window that was last in front, not counting ours: whoever types an order has JARVIS in front.
@@ -73,19 +80,20 @@ fn bus() -> Res<Connection> {
         return Ok(bus.clone());
     }
     let open = || -> zbus::Result<Connection> {
-        let (session, status) = (Connection::session()?, node("org.a11y.Bus", "/org/a11y/bus"));
+        let (session, status) = (block_on(Connection::session())?, node("org.a11y.Bus", "/org/a11y/bus"));
         let address: String = call(&session, &status, "org.a11y.Bus", "GetAddress", &())?;
         // Until somebody asks, most programs say nothing, so as not to waste time.
         if property::<bool>(&session, &status, "org.a11y.Status", "IsEnabled") != Some(true) {
-            call::<()>(&session, &status, "org.freedesktop.DBus.Properties", "Set", &("org.a11y.Status", "IsEnabled", Value::from(true)))?;
+            call::<()>(&session, &status, "org.freedesktop.DBus.Properties", "Set", &("org.a11y.Status", "IsEnabled", Variant::from(true)))?;
             sleep(Duration::from_millis(1500));
         }
-        let bus = connection::Builder::address(address.as_str())?.method_timeout(Duration::from_secs(2)).build()?;
-        let rule = MatchRule::builder().msg_type(Signal).interface("org.a11y.atspi.Event.Window")?.member("Activate")?.build();
-        let events = MessageIterator::for_match_rule(rule, &bus, Some(16))?;
+        let bus = block_on(connection::Builder::address(address.as_str()).method_timeout(Duration::from_secs(2)).build())?;
+        let rule = MatchRule::builder().msg_type(Signal).interface("org.a11y.atspi.Event.Window").member("Activate").build()?;
+        let mut events = block_on(MessageStream::for_match_rule(rule, &bus, NonZeroUsize::new(16)))?;
         call::<()>(&bus, &node(REGISTRY, "/org/a11y/atspi/registry"), REGISTRY, "RegisterEvent", &("window:activate"))?;
         let ours = bus.clone();
-        std::thread::spawn(move || for event in events.flatten() {
+        std::thread::spawn(move || while let Some(event) = next(&mut events) {
+            let Ok(event) = event else { continue };
             let header = event.header();
             if let (Some(from), Some(path)) = (header.sender(), header.path()) && pid(&ours, from) != std::process::id() {
                 *LAST.lock().unwrap() = Some((from.to_string(), path.to_owned().into()));
@@ -108,7 +116,7 @@ fn has(states: u64, one: u32) -> bool {
     states >> one & 1 == 1
 }
 fn parent(bus: &Connection, node: &Node) -> Option<Node> {
-    property::<OwnedValue>(bus, node, ACCESSIBLE, "Parent")?.try_into().ok()
+    property::<OwnedVariant>(bus, node, ACCESSIBLE, "Parent")?.try_into().ok()
 }
 fn role(bus: &Connection, node: &Node) -> u32 {
     call(bus, node, ACCESSIBLE, "GetRole", &()).unwrap_or(0)
@@ -296,7 +304,7 @@ fn walk(bus: &Connection, node: &Node, step: &[i32]) -> Res<bool> {
 
 /// KWin says that the number of each answer has no sign and then sends it with one, so both are tried.
 fn matches<Kind: for<'d> Deserialize<'d> + Type>(session: &Connection, runner: &Node, title: &str) -> zbus::Result<Vec<String>> {
-    let found: Vec<(String, String, String, Kind, f64, HashMap<String, OwnedValue>)> = call(session, runner, "org.kde.krunner1", "Match", &(title))?;
+    let found: Vec<(String, String, String, Kind, f64, HashMap<String, OwnedVariant>)> = call(session, runner, "org.kde.krunner1", "Match", &(title))?;
     Ok(found.into_iter().map(|one| one.0).collect())
 }
 
@@ -308,7 +316,7 @@ fn activate(bus: &Connection, w: &Win) -> Res<()> {
     }
     // KDE's own search box can switch windows, and answers to anybody.
     let runner = node("org.kde.KWin", "/WindowsRunner");
-    if let Ok(session) = connection::Builder::session().and_then(|b| b.method_timeout(Duration::from_secs(2)).build()) {
+    if let Ok(session) = block_on(connection::Builder::session().method_timeout(Duration::from_secs(2)).build()) {
         let found = matches::<i32>(&session, &runner, &w.title).or_else(|_| matches::<u32>(&session, &runner, &w.title)).unwrap_or_default();
         // Each window comes several times, once for each thing that can be done. The ones that start with 0 switch to it.
         let mut found = found.iter().filter(|id| id.starts_with("0_"));
@@ -338,17 +346,17 @@ fn portal() -> Node {
     node(PORTAL, "/org/freedesktop/portal/desktop")
 }
 /// The portal answers later, once the user has decided, with a signal whose path is known beforehand.
-fn ask<B: Serialize + DynamicType>(bus: &Connection, method: &str, body: impl FnOnce(HashMap<&'static str, Value<'static>>) -> B) -> zbus::Result<HashMap<String, OwnedValue>> {
+fn ask<B: Serialize + DynamicType>(bus: &Connection, method: &str, body: impl FnOnce(HashMap<&'static str, Variant<'static>>) -> B) -> zbus::Result<HashMap<String, OwnedVariant>> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let token = format!("jarvis{}", COUNT.fetch_add(1, Ordering::Relaxed));
     let me = bus.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).unwrap_or_default();
     let path = format!("/org/freedesktop/portal/desktop/request/{me}/{token}");
-    let rule = MatchRule::builder().msg_type(Signal).interface("org.freedesktop.portal.Request")?.member("Response")?.path(path)?.build();
-    let mut answers = MessageIterator::for_match_rule(rule, bus, None)?;
+    let rule = MatchRule::builder().msg_type(Signal).interface("org.freedesktop.portal.Request").member("Response").path(path).build()?;
+    let mut answers = block_on(MessageStream::for_match_rule(rule, bus, None))?;
     call::<OwnedObjectPath>(bus, &portal(), REMOTE, method, &body(HashMap::from([("handle_token", token.into())])))?;
-    let answer = answers.next().ok_or_else(|| zbus::Error::Failure("portal".into()))??;
+    let answer = next(&mut answers).ok_or_else(|| zbus::Error::Failure("portal".into()))??;
     let body = answer.body();
-    let (code, results): (u32, HashMap<String, OwnedValue>) = body.deserialize()?;
+    let (code, results): (u32, HashMap<String, OwnedVariant>) = body.deserialize()?;
     // Anything else is that the user has said no.
     if code == 0 { Ok(results) } else { Err(zbus::Error::Failure(method.into())) }
 }
@@ -361,7 +369,7 @@ fn keyboard() -> Res<Keyboard> {
         return Ok(open.clone());
     }
     let open = || -> zbus::Result<Keyboard> {
-        let bus = Connection::session()?;
+        let bus = block_on(Connection::session())?;
         let session = ask(&bus, "CreateSession", |mut o| { o.insert("session_handle_token", "jarvis".into()); (o,) })?;
         let session: String = session.get("session_handle").and_then(|v| v.try_clone().ok()?.try_into().ok()).ok_or_else(|| zbus::Error::Failure("session_handle".into()))?;
         let session = OwnedObjectPath::try_from(session)?;
@@ -393,7 +401,7 @@ fn press(bus: &Connection, symbols: &[i32]) -> Res<()> {
     if wayland() {
         let (session_bus, session) = keyboard()?;
         for (symbol, down) in steps {
-            let sent: zbus::Result<()> = call(&session_bus, &portal(), REMOTE, "NotifyKeyboardKeysym", &(&session, HashMap::<&str, Value>::new(), symbol, u32::from(down)));
+            let sent: zbus::Result<()> = call(&session_bus, &portal(), REMOTE, "NotifyKeyboardKeysym", &(&session, HashMap::<&str, Variant>::new(), symbol, u32::from(down)));
             if let Err(e) = sent {
                 *KEYBOARD.lock().unwrap() = None; // the user has taken the permission back
                 return Err(format!("El escritorio no me deja usar el teclado: {e}"));
