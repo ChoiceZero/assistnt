@@ -53,6 +53,11 @@
       "../infra/licencias.md": "infra/licencias.md",
       "../LICENSE": "LICENSE"
     },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
     "windows": {
       "nsis": {
         "languages": [
