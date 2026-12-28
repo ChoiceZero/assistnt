@@ -7,14 +7,14 @@ import { check, finish, launch, profile, root, step, until } from './app.mjs'
 const media = join(root, 'out/e2e/media')
 mkdirSync(media, { recursive: true })
 
-/** One recording with every phrase at a known second. Piper is the one the app ships. */
+/** One recording with every phrase at a known second. Piper is the one the app ships, without its randomness: some takes are misheard. */
 function recording(lines, seconds) {
   const speech = join(root, 'resources/speech')
   const rate = 22050
   const phrase = join(media, 'frase.wav') // a file, because on Windows Piper spoils what it writes to its output
   const pcm = new Int16Array(rate * seconds).map(() => Math.random() * 20 - 10)
   for (const [at, text] of lines) {
-    spawnSync(join(speech, 'piper', process.platform === 'win32' ? 'piper.exe' : 'piper'), ['--quiet', '--model', 'voices/es_MX-ald-medium.onnx', '--espeak_data', 'piper/espeak-ng-data', '--output_file', phrase], { cwd: speech, input: `${text}\n` })
+    spawnSync(join(speech, 'piper', process.platform === 'win32' ? 'piper.exe' : 'piper'), ['--quiet', '--model', 'voices/es_MX-ald-medium.onnx', '--espeak_data', 'piper/espeak-ng-data', '--noise_scale', '0', '--noise_w', '0', '--output_file', phrase], { cwd: speech, input: `${text}\n` })
     const wav = new Uint8Array(readFileSync(phrase)).buffer
     pcm.set(new Int16Array(wav, 44, (wav.byteLength - 44) >> 1), at * rate)
   }
