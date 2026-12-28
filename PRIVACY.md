@@ -22,6 +22,7 @@ Con los ajustes de fábrica, solo salen las búsquedas que pides y las descargas
 
 - Búsquedas en Internet: el texto de la búsqueda llega, desde tu conexión, a los buscadores que consulta SearXNG.
 - Motor de IA externo: la conversación, los recuerdos relacionados, tus habilidades y los resultados de las funciones van al proveedor que elijas.
+- Compresión con Headroom: si un resultado es largo, la conversación entera, también tus habilidades, pasa antes por el servidor que hayas escrito en los ajustes.
 - Agentes, como Claude Code, Codex o T3 Code: reciben la tarea y los archivos que lean, y aplican las condiciones de su proveedor. T3 Code guarda sus hilos por su cuenta.
 - Plugins y habilidades de los agentes: cuando los buscas o los instalas, el agente los descarga de su origen, que ve la dirección IP de tu conexión.
 - Correo: JARVIS se conecta a tu servidor para leer. Si usas un motor externo, los correos leídos también le llegan.

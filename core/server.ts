@@ -209,8 +209,8 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
   assistant.open(threads.current.messages)
   const routines: Routines = new Routines({
     ...shared,
-    // One cannot start or write others, nor change the conversation the user is in. Nor install anything: it may run without anybody watching.
-    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones' && tool.name !== 'manage_skill' && tool.name !== 'agent_plugins')), level: () => routines.level }),
+    // One cannot start or write others, nor change the conversation the user is in. Nor install anything or change the settings: it may run without anybody watching.
+    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones' && !['manage_skill', 'agent_plugins', 'set_option'].includes(tool.name))), level: () => routines.level }),
     connected: () => !!client,
     newestMail: async (about) => {
       const box = mailbox()

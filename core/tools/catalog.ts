@@ -223,7 +223,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
           const ai = await aiStatus()
           const { stt, tts } = speech()
           return [`JARVIS ${APP.version}`, `${t`Inteligencia`}: ${PROVIDERS[ai.provider].label}, ${ai.model || t`sin modelo`}. ${ai.detail}`, ...(ai.models.length ? [`${t`Modelos`}: ${ai.models.slice(0, 20).join(', ')}`] : []),
-            `${t`Oído`}: ${stt ? t`Listo` : t`Falta Whisper`}`, `${t`Voz`}: ${tts ? t`Lista` : t`Falta Piper`}`].join('\n')
+            `${t`Oído`}: ${stt ? t`Listo` : t`Falta Whisper`}`, `${t`Voz`}: ${settings().voice.engine === 'elevenlabs' ? 'ElevenLabs' : tts ? t`Lista` : t`Falta Piper`}`].join('\n')
         }
         const wanted = fold(a.text ?? '')
         const found = listOptions(settings(), speech()).filter((o) => [o.path, tr(o.group), tr(o.label)].some((x) => fold(x).includes(wanted)))

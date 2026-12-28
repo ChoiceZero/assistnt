@@ -419,7 +419,7 @@ function Status() {
         [t`Infraestructura`, s.infra.state === 'online' ? t`En marcha` : s.infra.detail],
         [t`Inteligencia`, s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : t`Comprobando...`],
         [t`Oído`, s.mic === 'error' ? s.micError : !s.speech?.stt ? t`Falta Whisper` : s.mic === 'on' ? t`Escuchando la palabra de activación` : t`Micrófono apagado`],
-        [t`Voz`, !s.speech?.tts ? t`Falta Piper` : s.settings.mode === 'silencioso' ? t`En silencio` : t`Lista`],
+        [t`Voz`, !s.speech?.tts && s.settings.voice.engine === 'piper' ? t`Falta Piper` : s.settings.mode === 'silencioso' ? t`En silencio` : t`Lista`],
         [t`Cámara`, s.cameraError || (s.camera === 'ACTIVE' ? t`Activa` : t`Apagada`)],
       ]} />
       <h3>{t`Servidor de JARVIS`}</h3>
