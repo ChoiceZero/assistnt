@@ -7,7 +7,7 @@ import { get, set } from './store'
 export async function adopt(): Promise<void> {
   if (!get().settings.ui.dock) return
   const w = await host.openedWindow().catch(() => null)
-  if (!w) return // it did not show any, or it is not Windows
+  if (!w) return // it did not show any, or the desktop does not say it
   const { windows } = get()
   set({ windows: windows.some((o) => o.id === w.id) ? windows : [...windows, w], shown: w.id })
   openPanel('ventanas')
@@ -33,5 +33,5 @@ export function release(id: string): void {
   // After the panel has let go of it, which sends it behind.
   setTimeout(() => void host.act('window', { action: 'switch', title: id }).catch(() => {}), 200)
 }
-/** Windows may refuse to move it, as with programs running as administrator. */
+/** The desktop may refuse to move it, as Windows with programs running as administrator. */
 export const refused = drop

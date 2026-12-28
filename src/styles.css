@@ -234,7 +234,8 @@ progress::-webkit-progress-value { background: rgb(var(--c)); }
 .video { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid rgb(var(--c) / 0.3); background: rgb(var(--shade)); }
 .video video { width: 100%; height: 100%; object-fit: fill; scale: -1 1; }
 .video canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.video.off video, .video.off canvas { display: none; }
+.video.off video, .video.off canvas { visibility: hidden; }
+body > video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .video p { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: rgb(var(--ink) / 0.72); }
 
 .app > footer { position: absolute; inset: auto 0 0 84px; z-index: 40; display: grid; grid-template-columns: 1fr minmax(320px, 620px) 1fr; align-items: center; gap: 16px; padding: 16px 20px; }

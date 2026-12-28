@@ -15,6 +15,12 @@ export class CameraManager {
     this.video.onpause = () => {
       if (this.stream) this.video.play().catch(() => {})
     }
+    this.park()
+  }
+
+  /** Back out of sight, when no panel shows it. The one of Linux only plays a video that is in the page. */
+  park(): void {
+    document.body.append(this.video)
   }
 
   private set(state: CameraState, error = ''): void {

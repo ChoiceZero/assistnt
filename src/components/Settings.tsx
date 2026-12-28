@@ -24,7 +24,7 @@ function useDevices(kind: MediaDeviceKind): Options {
     navigator.mediaDevices.addEventListener('devicechange', load)
     return () => navigator.mediaDevices.removeEventListener('devicechange', load)
   }, [])
-  return [['', t`El predeterminado de Windows`], ...list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d, i): [string, string] => [d.deviceId, d.label || t`Dispositivo ${i + 1}`])]
+  return [['', t`El predeterminado del sistema`], ...list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d, i): [string, string] => [d.deviceId, d.label || t`Dispositivo ${i + 1}`])]
 }
 const names = (files: string[] = []): Options => files.map((f) => [f, f.replace(/^ggml-|\.(bin|onnx)$/g, '')])
 
@@ -102,7 +102,7 @@ function Programs() {
 }
 export function Autostart() {
   const on = useApp((s) => !!s.host?.config.autostart)
-  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => attempt(host.autostart(e.target.checked).then(refreshHost))} />{t`Abrir JARVIS al iniciar sesión en Windows`}</label>
+  return <label className="check"><input type="checkbox" checked={on} onChange={(e) => attempt(host.autostart(e.target.checked).then(refreshHost))} />{t`Abrir JARVIS al iniciar sesión en el ordenador`}</label>
 }
 function Reset() {
   const [sure, setSure] = useState(false)

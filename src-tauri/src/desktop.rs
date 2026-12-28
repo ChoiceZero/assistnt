@@ -172,13 +172,41 @@ impl Desktop {
         }
         (self.trash)(&path)?;
         if path.exists() {
-            return Err("El archivo sigue en su sitio: Windows no lo ha movido.".into());
+            return Err("El archivo sigue en su sitio: el sistema no lo ha movido.".into());
         }
         Ok(format!("He enviado {} a la papelera.", base(&path)))
     }
 }
 
+/// Those that depend on what each Linux has installed.
+pub const NAMES: &[&str] = &["calculadora", "ajustes", "bloc de notas", "paint", "administrador de tareas", "recortes"];
 /// Authorised programs. The names are the ones in shared/host.ts.
+#[cfg(not(windows))]
+pub fn program(name: &str) -> Option<String> {
+    let first = |programs: &[&str]| {
+        let mut programs = programs.to_vec();
+        // The ones of KDE go first in each list.
+        if !std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.to_uppercase().contains("KDE")) {
+            programs.rotate_left(1);
+        }
+        programs.iter().find_map(|p| crate::process::which(p)).map(|p| p.to_string_lossy().into_owned())
+    };
+    match name {
+        "calculadora" => first(&["kcalc", "gnome-calculator", "mate-calc", "galculator", "qalculate-gtk"]),
+        "explorador" => std::env::home_dir().map(|d| d.to_string_lossy().into_owned()),
+        "ajustes" => first(&["systemsettings", "gnome-control-center", "cinnamon-settings", "xfce4-settings-manager", "mate-control-center", "cosmic-settings"]),
+        "navegador" => Some("https://duckduckgo.com".into()),
+        "correo" => mail(),
+        "gmail" => Some("https://mail.google.com".into()),
+        "outlook" => Some("https://outlook.live.com/mail/".into()),
+        "bloc de notas" => first(&["kwrite", "gnome-text-editor", "gedit", "xed", "mousepad", "pluma", "featherpad", "cosmic-edit", "kate"]),
+        "paint" => first(&["kolourpaint", "drawing", "pinta", "mtpaint", "krita", "gimp"]),
+        "administrador de tareas" => first(&["plasma-systemmonitor", "gnome-system-monitor", "resources", "mate-system-monitor", "xfce4-taskmanager", "ksysguard"]),
+        "recortes" => first(&["spectacle", "gnome-screenshot", "xfce4-screenshooter", "mate-screenshot", "flameshot", "ksnip"]),
+        _ => None,
+    }
+}
+#[cfg(windows)]
 pub fn program(name: &str) -> Option<String> {
     let system = |exe: &str| format!("{}\\System32\\{exe}", std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()));
     Some(match name {
@@ -220,7 +248,14 @@ fn mail() -> Option<String> {
 }
 #[cfg(not(windows))]
 fn mail() -> Option<String> {
-    None
+    let out = crate::process::command(&crate::process::which("xdg-mime")?).args(["query", "default", "x-scheme-handler/mailto"]).output().ok()?;
+    let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !id.ends_with(".desktop") || ["chrom", "firefox", "brave", "opera", "vivaldi", "edge", "epiphany", "falkon"].iter().any(|b| id.to_lowercase().contains(b)) {
+        return None;
+    }
+    let own = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join(".local/share")));
+    let shared = std::env::var_os("XDG_DATA_DIRS").filter(|d| !d.is_empty()).unwrap_or("/usr/local/share:/usr/share".into());
+    own.into_iter().chain(std::env::split_paths(&shared)).map(|d| d.join("applications").join(&id)).find(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned())
 }
 
 #[cfg(windows)]
@@ -236,7 +271,50 @@ pub fn shell_open(target: &OsStr) -> Res<()> {
 }
 #[cfg(not(windows))]
 pub fn shell_open(target: &OsStr) -> Res<()> {
-    std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(|e| format!("No se ha podido abrir: {e}"))
+    hand_over("xdg-open", &[target])
+}
+/// These only pass it on to the right program, so they end at once, and say whether they found one.
+#[cfg(not(windows))]
+fn hand_over(program: &str, args: &[&OsStr]) -> Res<()> {
+    let failed = |e: String| format!("No se ha podido abrir: {e}");
+    let file = crate::process::which(program).ok_or_else(|| format!("Falta el programa {program} en este ordenador."))?;
+    let mut child = quiet(crate::process::command(&file).args(args)).spawn().map_err(|e| failed(e.to_string()))?;
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) {
+        match child.try_wait().map_err(|e| failed(e.to_string()))? {
+            Some(status) if status.success() => return Ok(()),
+            Some(status) => return Err(failed(format!("{program}, {status}"))),
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    // Without a desktop it knows, xdg-open stays as long as the program does.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+#[cfg(not(windows))]
+fn quiet(c: &mut std::process::Command) -> &mut std::process::Command {
+    use std::process::Stdio;
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+}
+
+/// An authorised program. What is not one, like a page or a folder, is opened with its own.
+#[cfg(windows)]
+pub fn launch(target: &OsStr) -> Res<()> {
+    shell_open(target)
+}
+#[cfg(not(windows))]
+pub fn launch(target: &OsStr) -> Res<()> {
+    let file = PathBuf::from(target);
+    if file.extension().is_some_and(|e| e == "desktop") {
+        return hand_over("gio", &["launch".as_ref(), target]);
+    }
+    let runs = fs::metadata(&file).is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0);
+    if !runs {
+        return shell_open(target);
+    }
+    let mut child = quiet(&mut crate::process::command(&file)).spawn().map_err(|e| format!("No se ha podido abrir: {e}"))?;
+    std::thread::spawn(move || child.wait()); // or it would stay in the list of processes once closed
+    Ok(())
 }
 
 pub fn shell_trash(path: &Path) -> Res<()> {
@@ -353,9 +431,24 @@ mod tests {
         assert!(!Path::new(&old).exists());
         assert!(d.to_trash(&d.folders["documentos"].to_string_lossy()).unwrap_err().contains("principales"));
     }
+    #[cfg(unix)]
+    #[test]
+    fn ejecuta_un_programa_pero_no_un_documento() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (file, trace) = (dir.path().join("programa"), dir.path().join("rastro"));
+        fs::write(&file, format!("#!/bin/sh\ntouch '{}'\n", trace.display())).unwrap();
+        let _ = shell_open(file.as_os_str()); // nor when opened as a file, whatever its permissions
+        fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
+        assert!(!trace.exists());
+        launch(file.as_os_str()).unwrap();
+        assert!((0..50).any(|_| trace.exists() || { std::thread::sleep(Duration::from_millis(50)); false }));
+    }
     #[test]
     fn solo_conoce_programas_autorizados() {
+        #[cfg(windows)]
         assert!(program("calculadora").unwrap().ends_with("calc.exe"));
+        assert_eq!(program("gmail").unwrap(), "https://mail.google.com");
         assert!(program("cmd.exe").is_none());
     }
 }

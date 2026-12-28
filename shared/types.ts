@@ -43,7 +43,7 @@ export const PANELS = texts({
   ia: 'Inteligencia artificial',
   modelos: 'Modelos locales',
   memoria: 'Memoria',
-  sistema: 'Sistema Windows',
+  sistema: 'Sistema',
   camara: 'Cámara',
   gestos: 'Gestos',
   herramientas: 'Herramientas',
