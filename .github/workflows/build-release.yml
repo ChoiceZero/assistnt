@@ -62,9 +62,10 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       PLATFORM: ${{ matrix.name }}
-      SIGN: ${{ inputs.channel == 'stable' && startsWith(matrix.name, 'windows') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      # Not just SIGN: the tool that makes the AppImage takes that name as an order to sign it, whatever its value.
+      SIGN_WINDOWS: ${{ inputs.channel == 'stable' && startsWith(matrix.name, 'windows') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
-      - if: inputs.channel == 'stable' && runner.os == 'Windows' && env.SIGN != 'true'
+      - if: inputs.channel == 'stable' && runner.os == 'Windows' && env.SIGN_WINDOWS != 'true'
         run: echo "::warning::The installer is not signed, SIGNPATH_ORGANIZATION_ID has no value. See docs/TECNICA.md."
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -83,13 +84,13 @@ jobs:
       - run: npx tauri build --no-bundle
       # First the program and then the installer that carries it.
       - id: program
-        if: env.SIGN == 'true'
+        if: env.SIGN_WINDOWS == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-program-${{ matrix.name }}
           path: src-tauri/target/release/jarvis*.exe
           if-no-files-found: error
-      - if: env.SIGN == 'true'
+      - if: env.SIGN_WINDOWS == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -101,10 +102,10 @@ jobs:
             version: "${{ env.VERSION }}"
           wait-for-completion-timeout-in-seconds: 9000
           output-artifact-directory: signed
-      - if: env.SIGN == 'true'
+      - if: env.SIGN_WINDOWS == 'true'
         run: mv -f signed/jarvis*.exe src-tauri/target/release/
       # Without the patch, which would break the signature of a program that is already signed.
-      # Without --verbose the AppImage fails here, and Tauri hides why: https://github.com/tauri-apps/tauri/issues/14796
+      # And with --verbose, or Tauri hides why the AppImage fails.
       - run: npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }} --verbose
       - name: Name the files after their platform
         run: |
@@ -114,13 +115,13 @@ jobs:
           done
           ls -l dist
       - id: installer
-        if: env.SIGN == 'true'
+        if: env.SIGN_WINDOWS == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-installer-${{ matrix.name }}
           path: dist/*.exe
           if-no-files-found: error
-      - if: env.SIGN == 'true'
+      - if: env.SIGN_WINDOWS == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -132,7 +133,7 @@ jobs:
             version: "${{ env.VERSION }}"
           wait-for-completion-timeout-in-seconds: 9000
           output-artifact-directory: signed
-      - if: env.SIGN == 'true'
+      - if: env.SIGN_WINDOWS == 'true'
         shell: pwsh
         run: |
           Move-Item -Force signed/JARVIS-*.exe dist/
