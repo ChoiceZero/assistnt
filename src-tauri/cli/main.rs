@@ -418,17 +418,17 @@ fn setup() -> Res<()> {
 
     // Ollama takes a moment after its container starts. Ten seconds in all: one that hangs takes several to say so.
     let start = Instant::now();
-    let mut ai = core.call("ai:status", json!([]))?;
-    while ai["provider"] == "ollama" && ai["online"] != true {
-        sleep(Duration::from_secs(1));
-        let left = Duration::from_secs(10).saturating_sub(start.elapsed());
-        if left.is_zero() {
-            break;
-        }
-        match core.call_within("ai:status", json!([]), left) {
+    let left = || Duration::from_secs(10).saturating_sub(start.elapsed());
+    let mut ai = json!({ "provider": settings["ai"]["provider"] });
+    while !left().is_zero() {
+        match core.call_within("ai:status", json!([]), left()) {
             Ok(now) => ai = now,
             Err(_) => break,
         }
+        if ai["provider"] != "ollama" || ai["online"] == true {
+            break;
+        }
+        sleep(left().min(Duration::from_secs(1)));
     }
     let model = ai["model"].as_str().unwrap_or("");
     if ai["provider"] == "ollama" && ai["online"] == true && ai["modelReady"] != true && yes(&t("Descargar ahora el modelo de IA ({0}, 1,9 GB)", &[model]), true)? {
@@ -449,7 +449,7 @@ fn setup() -> Res<()> {
         }
     }
     if ai["online"] != true {
-        println!("{} {}", ai["detail"].as_str().unwrap_or(""), t("Cuando funcione, elige o descarga el modelo en el panel Inteligencia artificial.", &[]));
+        println!("{}", format!("{} {}", ai["detail"].as_str().unwrap_or(""), t("Cuando funcione, elige o descarga el modelo en el panel Inteligencia artificial.", &[])).trim());
     }
     println!("{}", t("Listo. Ya puedes abrir JARVIS.", &[]));
     Ok(())
