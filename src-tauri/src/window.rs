@@ -1,38 +1,23 @@
 //! The windows on the desktop.
+#[cfg(windows)]
 use crate::desktop::Res;
 
-#[cfg(not(windows))]
-pub fn act(_: &str, _: Option<&str>) -> Res {
-    Err("La gestión de ventanas solo funciona en Windows.".into())
-}
-#[cfg(not(windows))]
-pub fn find(_: Option<&str>) -> Res<(String, String)> {
-    Err("La gestión de ventanas solo funciona en Windows.".into())
-}
-#[cfg(not(windows))]
-pub fn list() -> Res<Vec<Window>> {
-    Err("La gestión de ventanas solo funciona en Windows.".into())
-}
-#[cfg(not(windows))]
-pub fn before() -> Before {
-    Before::default()
-}
-#[cfg(not(windows))]
-pub fn opened(_: &Before) -> Option<Window> {
-    None
-}
-#[cfg(not(windows))]
-pub fn dock(_: &str, _: isize, _: Option<Place>) -> Res<()> {
-    Err("La gestión de ventanas solo funciona en Windows.".into())
-}
 #[cfg(windows)]
 pub use real::{Win, act, before, choose, dock, find, list, opened, popups};
+#[cfg(not(windows))]
+#[path = "window_linux.rs"]
+mod linux;
+#[cfg(not(windows))]
+pub use linux::{act, before, dock, find, list, opened};
 
+#[cfg(windows)]
+type Id = isize;
+#[cfg(not(windows))]
+type Id = String;
 /// What there was just before opening something, to recognise what appears.
 #[derive(Clone, Default)]
-#[cfg_attr(not(windows), allow(dead_code))]
-pub struct Before { all: Vec<isize>, front: isize }
-/// Pixels of the screen: left, top, width and height.
+pub struct Before { all: Vec<Id>, front: Id, #[cfg(not(windows))] urgent: Vec<Id>, /** Whether it could look. */ #[cfg(not(windows))] known: bool }
+/// Left, top, width and height, in pixels.
 pub type Place = [i32; 4];
 
 #[derive(serde::Serialize)]

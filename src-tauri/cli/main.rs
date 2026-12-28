@@ -126,6 +126,17 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// An AppImage does not appear in the menu of the desktop by itself, and the .deb does.
+fn menu_entry(image: &Path) -> Res<()> {
+    let icon = data()?.join("icon.png");
+    let folder = env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| Some(env::home_dir()?.join(".local/share"))).ok_or("HOME")?.join("applications");
+    // What means something inside the quotes of an entry. The bar goes twice: the file reads it once before.
+    let program = image.display().to_string().replace('\\', "\\\\\\\\").replace('"', "\\\\\"").replace('`', "\\\\`").replace('$', "\\\\$").replace('%', "%%");
+    let entry = format!("[Desktop Entry]\nType=Application\nName=JARVIS\nExec=\"{program}\"\nIcon={}\nTerminal=false\nCategories=Utility;\n", icon.display());
+    fs::write(&icon, include_bytes!("../icons/128x128.png")).and_then(|_| fs::create_dir_all(&folder)).and_then(|_| fs::write(folder.join("jarvis.desktop"), entry))
+        .map_err(|e| format!("{}: {e}", folder.display()))
+}
+
 /// The folder for the containers and the version. An AppImage has neither at hand, so it does not count.
 fn installed() -> Option<(PathBuf, String)> {
     let infra = |dir: &Path| dir.join(if cfg!(windows) { "infra" } else { "../lib/JARVIS/infra" });
@@ -302,7 +313,8 @@ fn get(first: bool, mut trials: bool, sure: bool) -> Res<()> {
     if let Some(version) = &version {
         if parse(version) >= parse(&tag) {
             println!("{}", t("Ya tienes la última versión, {0}.", &[version]));
-            return Ok(());
+            // The menu may have failed the last time.
+            return image.filter(|_| current.is_none()).map_or(Ok(()), |i| menu_entry(&i));
         }
         println!("{}", t("Tienes la versión {0}. Al actualizar se cierra JARVIS si está abierto.", &[version]));
     }
@@ -348,6 +360,7 @@ fn get(first: bool, mut trials: bool, sure: bool) -> Res<()> {
             fs::copy(&file, &part).and_then(|_| fs::rename(&part, &to)).map_err(|e| format!("{}: {e}", to.display()))?;
             let (note, size) = image_note(&to)?;
             fs::write(&note, format!("{tag}{size}")).map_err(|e| format!("{}: {e}", note.display()))?;
+            menu_entry(&to)?;
             println!("{}", to.display());
         }
         let _ = fs::remove_dir_all(&folder);

@@ -77,8 +77,10 @@ export const refreshSpeech = async (): Promise<void> => set({ speech: await call
 
 const sameAudio = (a: Settings, b: Settings) => a.voice.micEnabled === b.voice.micEnabled && a.voice.micId === b.voice.micId && (a.mode === 'privacidad') === (b.mode === 'privacidad')
 
+/** A Linux without a language says «C», which no date nor translation understands. */
+const SYSTEM = navigator.language.length > 1 ? navigator.language : 'es-ES'
 export function applyLanguage(): void {
-  const language = setLanguage(get().settings.ui.language, navigator.language)
+  const language = setLanguage(get().settings.ui.language, SYSTEM)
   document.documentElement.lang = language
   set({ language })
 }
@@ -501,7 +503,7 @@ export async function start(again = false): Promise<void> {
         }
       }
     }
-    await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language)
+    await call('app:hello', Intl.DateTimeFormat().resolvedOptions().timeZone, SYSTEM)
     set({ infra: { state: 'online', detail: '' }, speech: await call('speech:status') })
     if (first) set({ setup: await call('setup:pending') })
     applySettings(await call('settings:get'), true)

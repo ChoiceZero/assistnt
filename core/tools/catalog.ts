@@ -395,6 +395,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
       name: 'set_mode', description: 'Cambia el modo de funcionamiento', group: 'interfaz', params: { mode: oneOf(Object.keys(MODES)) },
       say: (a) => t`Cambiando a modo ${MODES[a.mode as Mode]}`,
       run: (a) => {
+        if (a.mode === 'vision' || a.mode === 'holografico') cameraByVoice() // they turn it on
         patch({ mode: a.mode as Mode })
         return ui('apply_mode', a.mode)
       },

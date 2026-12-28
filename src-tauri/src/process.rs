@@ -3,7 +3,7 @@ use crate::desktop::Res;
 use std::{
     env, fs,
     io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicU64, Ordering},
     thread,
@@ -27,7 +27,14 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         dirs.extend([home().join(".opencode/bin"), home().join(".t3/bin"), home().join("Android/Sdk/platform-tools"), "/usr/local/bin".into()]);
     }
     let names: Vec<String> = if cfg!(windows) { ["exe", "cmd", "bat"].iter().map(|e| format!("{bin}.{e}")).collect() } else { vec![bin.into()] };
-    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| f.is_file())
+    dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|f| runs(f))
+}
+/// Whether it is a program and not a document. Windows tells them apart by the name.
+pub fn runs(file: &Path) -> bool {
+    #[cfg(unix)]
+    return file.metadata().is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0);
+    #[cfg(windows)]
+    file.is_file()
 }
 
 pub fn command(file: &PathBuf) -> Command {
@@ -36,7 +43,23 @@ pub fn command(file: &PathBuf) -> Command {
     std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // no console window
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    #[cfg(unix)]
+    if let Some(own) = env::var_os("APPDIR") {
+        outside(&mut c, &own.to_string_lossy());
+    }
     c
+}
+/// An AppImage points the system at the libraries it carries, and with those other programs break.
+#[cfg(unix)]
+fn outside(c: &mut Command, own: &str) {
+    for (name, value) in env::vars_os().filter_map(|(k, v)| Some((k, v.into_string().ok()?))) {
+        if value.contains(own) {
+            let rest = value.split(':').filter(|part| !part.is_empty() && !part.starts_with(own)).collect::<Vec<_>>().join(":");
+            if rest.is_empty() { c.env_remove(name) } else { c.env(name, rest) };
+        }
+    }
+    // Its own start-up script chooses these.
+    c.env_remove("GDK_BACKEND").env_remove("GTK_THEME");
 }
 
 /// The launcher starts other processes: stop the whole tree.
@@ -131,6 +154,22 @@ pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn otros_programas_no_reciben_las_bibliotecas_del_appimage() {
+        let path = env::var("PATH").unwrap();
+        let first = env::split_paths(&path).next().unwrap();
+        let mut c = Command::new("/bin/sh");
+        outside(&mut c, first.to_str().unwrap());
+        let given = c.get_envs().find(|(k, _)| *k == "PATH").unwrap().1; // none if that was the only folder
+        assert!(given.is_none_or(|v| !v.is_empty() && !env::split_paths(v).any(|p| p.starts_with(&first))));
+        assert!(c.get_envs().any(|(k, v)| k == "GDK_BACKEND" && v.is_none()));
+    }
+    #[test]
+    fn un_documento_no_es_un_programa() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("x"), "").unwrap();
+        assert!(runs(Path::new("/bin/sh")) && !runs(&dir.path().join("x")) && !runs(dir.path()));
+    }
     #[test]
     fn lo_que_deja_un_lanzador_no_alarga_el_plazo() {
         let mut c = command(&PathBuf::from("/bin/sh"));

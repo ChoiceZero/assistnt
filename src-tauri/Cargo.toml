@@ -1,7 +1,7 @@
 [package]
 name = "jarvis"
 version = "0.1.0"
-description = "Asistente personal para Windows con voz, memoria, gestos e interfaz holográfica"
+description = "Asistente personal para Windows y Linux con voz, memoria, gestos e interfaz holográfica"
 authors = ["ChoiceZero"]
 license = "GPL-3.0-or-later"
 edition = "2024"
@@ -43,6 +43,9 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+webkit2gtk = "3"
+x11rb = "0.13"
 zbus = "6"
 
 [dev-dependencies]

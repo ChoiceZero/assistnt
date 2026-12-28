@@ -445,6 +445,11 @@ describe('habilidades, ajustes y plugins al pedirlos', () => {
     expect(await say('/options reset ai.provider')).toContain('a mano')
     expect(asked).toHaveLength(questions)
 
+    // A mode that turns the camera on obeys the same choice as the order that does.
+    await c.call('settings:patch', { camera: { voiceControl: false } })
+    expect(await say('/mode vision')).toContain('desactivado en los ajustes')
+    expect((await c.call('settings:get')).mode).toBe('normal')
+
     expect(await say('/plugins claude')).toBe('Hecho.')
     expect(asked).toHaveLength(questions)
     await say('/plugins claude install x@y')

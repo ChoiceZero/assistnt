@@ -26,8 +26,10 @@ export function Setup() {
     openPanel('ayuda')
     if (missing && model) await call('ai:pull', ai.model)
   }
+  // The microphone is as the box says, also for whoever skips the rest.
+  const skip = () => attempt(call('settings:patch', { voice: { micEnabled: mic } }).then(endSetup))
   return (
-    <dialog ref={dialog} className="confirm setup" onCancel={(e) => (e.preventDefault(), attempt(endSetup()))} aria-labelledby="setup">
+    <dialog ref={dialog} className="confirm setup" onCancel={(e) => (e.preventDefault(), skip())} aria-labelledby="setup">
       <form className="stack" onSubmit={(e) => (e.preventDefault(), attempt(save()))}>
         <h2 id="setup">{t`Vamos a prepararlo`}</h2>
         <label>{t`Idioma`}
@@ -38,14 +40,14 @@ export function Setup() {
         </label>
         <label>{t`Cómo quieres que te llame`}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" /></label>
         <label className="check"><input type="checkbox" checked={mic} onChange={(e) => setMic(e.target.checked)} />{t`Usar el micrófono`}</label>
-        <p className="note">{t`Windows puede pedirte permiso al terminar. Lo que oye se convierte en texto en tu ordenador, y lo que no va dirigido a «Jarvis» se olvida.`}</p>
+        <p className="note">{t`El ordenador puede pedirte permiso al terminar. Lo que oye se convierte en texto aquí mismo, y lo que no va dirigido a «Jarvis» se olvida.`}</p>
         {missing
           ? <label className="check"><input type="checkbox" checked={model} onChange={(e) => setModel(e.target.checked)} />{t`Descargar ahora el modelo de IA (${ai.model}, 1,9 GB)`}</label>
           : !ai?.modelReady && <p className="note">{t`El motor de IA todavía no responde. Podrás elegirlo en el panel Inteligencia artificial.`}</p>}
         <label className="check"><input type="checkbox" checked={check} onChange={(e) => setCheck(e.target.checked)} />{t`Buscar una versión nueva una vez al día`}</label>
         <p className="note">{t`Se pregunta a GitHub, que ve la dirección IP de tu conexión. No se descarga nada solo.`}</p>
         <div>
-          <button type="button" className="skip" onClick={() => attempt(endSetup())}>{t`Omitir`}</button>
+          <button type="button" className="skip" onClick={skip}>{t`Omitir`}</button>
           <button>{t`Empezar`}</button>
         </div>
       </form>
