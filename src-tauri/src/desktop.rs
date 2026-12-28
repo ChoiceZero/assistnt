@@ -253,11 +253,29 @@ fn mail() -> Option<String> {
     if !id.ends_with(".desktop") || ["chrom", "firefox", "brave", "opera", "vivaldi", "edge", "epiphany", "falkon"].iter().any(|b| id.to_lowercase().contains(b)) {
         return None;
     }
+    entries().into_iter().find(|(name, file)| *name == id && file.is_file()).map(|(_, file)| file.to_string_lossy().into_owned())
+}
+
+/// The programs of the menu, by the name others call them, in which the folders they are in are joined with «-». The user's own go first, and win.
+#[cfg(not(windows))]
+pub fn entries() -> Vec<(String, PathBuf)> {
+    fn walk(dir: &Path, before: &str, all: &mut Vec<(String, PathBuf)>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = format!("{before}{}", entry.file_name().to_string_lossy());
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&entry.path(), &format!("{name}-"), all);
+            } else if name.ends_with(".desktop") {
+                all.push((name, entry.path()));
+            }
+        }
+    }
     let own = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join(".local/share")));
     let shared = std::env::var_os("XDG_DATA_DIRS").filter(|d| !d.is_empty()).unwrap_or("/usr/local/share:/usr/share".into());
-    // In the name of an entry, the folders it is in are joined with «-».
-    own.into_iter().chain(std::env::split_paths(&shared)).find_map(|d| (0..=id.matches('-').count()).map(|n| d.join("applications").join(id.replacen('-', "/", n))).find(|f| f.is_file()))
-        .map(|f| f.to_string_lossy().into_owned())
+    let mut all = vec![];
+    for dir in own.into_iter().chain(std::env::split_paths(&shared)) {
+        walk(&dir.join("applications"), "", &mut all);
+    }
+    all
 }
 
 #[cfg(windows)]
