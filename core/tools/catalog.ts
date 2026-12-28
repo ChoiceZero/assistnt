@@ -58,9 +58,10 @@ const SERVER_ASKS: Record<string, string> = texts({
 })
 const query = (description: string) => ({ description, max: 200 })
 
-/** Who watches JARVIS, where what is said goes and what turns the camera on: only a person changes that, in the panels or in a terminal. */
-const BY_HAND = /^(?:supervision\.|ai\.(?:provider|baseUrl|headroomUrl)|voice\.engine|images\.provider|email\.server|camera\.voiceControl)/
+/** Who watches JARVIS, where what is said goes, whether it is all kept and what turns the camera on: only a person changes that, in the panels or in a terminal. */
+const BY_HAND = /^(?:supervision\.|ai\.(?:provider|baseUrl|headroomUrl|keepThreads)|voice\.engine|images\.provider|email\.server|camera\.voiceControl)/
 const EXTEND: Record<string, string> = texts({ listar: 'Consulto', buscar: 'Busco', instalar: 'Instalo', activar: 'Dejo activo', desactivar: 'Desactivo', quitar: 'Quito', origen: 'Añado como origen de plugins' })
+const EXTENSION: Record<string, string> = texts({ plugin: 'el plugin', habilidad: 'la habilidad' })
 
 export function catalog({ skills, aiStatus, speech, setOne, updates, store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
   const ACTIONS: Record<string, string> = texts({ list: 'Consultando las ventanas abiertas', minimize: 'Minimizando', maximize: 'Maximizando', switch: 'Cambiando de ventana', close: 'Cerrando' })
@@ -98,6 +99,8 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
     const now = skills.all().find((s) => s.name === fold(a.name).replace(/[\s_]+/g, '-'))
     return { old: now?.name ?? '', skill: cleanSkill({ name: a.name, description: a.description ?? now?.description ?? '', body: a.instructions ?? now?.body ?? '', enabled: now?.enabled }) }
   }
+  /** The one shown in each confirmation, so that is the one saved. */
+  const lesson = new WeakMap<object, { old: string; skill: Skill }>()
   const hasT3 = () => installed().includes('t3')
   /** The same for the thread of T3 Code. */
   const picked = new WeakMap<object, T3Thread>()
@@ -465,7 +468,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
       confirm: (a) => {
         if (a.action === 'listar' || a.action === 'buscar') return undefined
         if (!a.name) throw new Error(t`Falta «name».`)
-        const question = t`¿${EXTEND[a.action]} «${a.name}» en ${AGENTS[a.agent].label}?`
+        const question = a.action === 'origen' ? t`¿${EXTEND[a.action]} «${a.name}» en ${AGENTS[a.agent].label}?` : t`¿${EXTEND[a.action]} ${EXTENSION[a.kind || 'plugin']} «${a.name}» en ${AGENTS[a.agent].label}?`
         return a.action === 'desactivar' || a.action === 'quitar' ? question : `${question} ${t`Es código de otra persona que funcionará con tus permisos. Hazlo solo si te fías de su origen.`}`
       },
       run: (a) => onHost('agent_extend', { kind: 'plugin', ...a }),
@@ -493,6 +496,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
         if (a.action === 'borrar') return t`¿Borro la habilidad «${skills.find(a.name).name}»?`
         if (a.action !== 'guardar') return undefined
         const { old, skill } = taught(a)
+        lesson.set(a, { old, skill })
         return `${old ? t`¿Cambio la habilidad «${skill.name}»?` : t`¿Guardo la habilidad «${skill.name}»?`}\n${skill.description}\n\n${skill.body}`
       },
       run: (a) => {
@@ -501,7 +505,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
           return all.length ? `${all.length === 1 ? t`Tienes una habilidad.` : t`Tienes ${all.length} habilidades.`}\n${all.map((s) => `${s.name}: ${s.description}${s.enabled ? '' : ` (${t`pausada`})`}`).join('\n')}` : t`No tienes ninguna habilidad. Puedes crearlas en el panel Habilidades o pedírmelo.`
         }
         if (a.action === 'guardar') {
-          const { old, skill } = taught(a)
+          const { old, skill } = lesson.get(a)!
           skills.save(old, skill)
           return t`Habilidad guardada. Escribe «/${skill.name}» o pídeme algo que encaje con ella.`
         }

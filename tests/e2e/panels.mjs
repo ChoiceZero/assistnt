@@ -140,7 +140,7 @@ if (native) await step('plugins de un agente: verlos, instalar con el botón y p
   await p.getByRole('button', { name: 'Instalar' }).click()
   await p.getByText('Instalado: otro@equipo').waitFor()
   const answer = talk(() => page).ask('/plugins claude install nuevo@equipo')
-  await page.locator('dialog.confirm', { hasText: '¿Instalo «nuevo@equipo» en Claude Code?' }).waitFor()
+  await page.locator('dialog.confirm', { hasText: '¿Instalo el plugin «nuevo@equipo» en Claude Code?' }).waitFor()
   await page.screenshot({ path: join(shots, 'plugin-permiso.png') })
   await page.click('dialog.confirm button:has-text("No")')
   await answer

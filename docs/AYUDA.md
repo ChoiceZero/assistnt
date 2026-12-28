@@ -40,7 +40,7 @@ Escribe «/» donde das las órdenes y aparece la lista: elige con las flechas y
 - «/options voz» enseña los ajustes de la voz y «/options set voice.rate 1.2» cambia uno.
 - «/status» dice qué está en marcha.
 
-También puedes pedírselo a la IA con tus palabras. Pide permiso antes de cambiar un ajuste. La supervisión, los motores y las direcciones a los que van tus datos y el control de la cámara por órdenes solo los cambias tú, en los paneles.
+También puedes pedírselo a la IA con tus palabras. Pide permiso antes de cambiar un ajuste. La supervisión, los motores y las direcciones a los que van tus datos, conservar todas las conversaciones y el control de la cámara por órdenes solo los cambias tú, en los paneles.
 
 ## Enseñarle a hacer algo a mi manera
 

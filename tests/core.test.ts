@@ -441,14 +441,14 @@ describe('habilidades, ajustes y plugins al pedirlos', () => {
     expect(await say('/options reset voice.rate')).toContain('Velocidad: 1')
     const questions = asked.length
     expect(await say('/options set voice.rate 9')).toContain('no es un valor válido')
-    for (const path of ['supervision.level aceptar', 'Supervision.Level aceptar', 'ai.baseUrl http://x', 'ai.headroomUrl http://x', 'ai.provider claude', 'voice.engine elevenlabs', 'images.provider openai', 'email.server x', 'camera.voiceControl si']) expect(await say(`/options set ${path}`)).toContain('a mano')
+    for (const path of ['supervision.level aceptar', 'Supervision.Level aceptar', 'ai.baseUrl http://x', 'ai.headroomUrl http://x', 'ai.provider claude', 'voice.engine elevenlabs', 'images.provider openai', 'email.server x', 'ai.keepThreads si', 'camera.voiceControl si']) expect(await say(`/options set ${path}`)).toContain('a mano')
     expect(await say('/options reset ai.provider')).toContain('a mano')
     expect(asked).toHaveLength(questions)
 
     expect(await say('/plugins claude')).toBe('Hecho.')
     expect(asked).toHaveLength(questions)
     await say('/plugins claude install x@y')
-    expect(asked.at(-1)).toContain('¿Instalo «x@y» en Claude Code? Es código de otra persona')
+    expect(asked.at(-1)).toContain('¿Instalo el plugin «x@y» en Claude Code? Es código de otra persona')
     expect(act).toHaveBeenLastCalledWith('agent_extend', { agent: 'claude', kind: 'plugin', action: 'instalar', name: 'x@y' })
     expect(await say('/status')).toContain('Inteligencia: Ollama')
     await tell({})

@@ -52,6 +52,7 @@ function Backup() {
 function Erase() {
   const [sure, setSure] = useState(false)
   const erase = async () => {
+    await host.cancelAgents() // or what it was installing would go on
     await call('data:clear')
     await host.clear()
     localStorage.clear()

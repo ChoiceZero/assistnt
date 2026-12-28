@@ -8,7 +8,7 @@ import { AgentPermissions, useTools } from './contents'
 const MEANING: Record<Level, string> = texts({
   preguntar: 'Cada función, también las inofensivas como mirar la hora.',
   elegir: 'Lo delicado, salvo lo que cambies función por función en el panel Supervisión.',
-  aceptar: 'Nunca pregunto. Borro, cierro, envío mensajes y encargo tareas directamente.',
+  aceptar: 'Nunca pregunto. Borro, cierro, instalo, envío mensajes y encargo tareas directamente.',
 })
 export const risk = () => t`Con «Aceptar todo», un correo, una página o un error de la IA pueden acabar borrando archivos o enviando mensajes sin que lo veas antes.`
 
