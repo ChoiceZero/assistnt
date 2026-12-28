@@ -60,6 +60,8 @@ jobs:
       - run: npm ci
       - run: npm run setup
       - run: node infra/engines.mjs
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --bin jarvis temporal -- --ignored --nocapture
       - run: npm run typecheck
       - run: npm run build
       - run: npm test

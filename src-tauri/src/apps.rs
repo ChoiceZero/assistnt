@@ -221,4 +221,17 @@ mod tests {
         // Wine has no such folder.
         assert!(std::env::var_os("GITHUB_ACTIONS").is_none() || list().len() > 5);
     }
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn temporal() {
+        let stop = Stop::default();
+        println!("{:?} {:?}", list().iter().map(|a| (&a.name, &a.target)).collect::<Vec<_>>(), sources());
+        for name in ["Character Map", "Notepad", "Paint", "WordPad", "Calculator"] { println!("{name}: {:?}", open(name)); }
+        std::thread::sleep(Duration::from_secs(5));
+        println!("{:?}", crate::window::list().map(|w| serde_json::to_string(&w).unwrap()));
+        for (action, name) in [("buscar", Some("jq")), ("buscar", Some("no-existe-nada-asi")), ("instalar", Some("no.existe.nada")), ("instalar", Some("jqlang.jq")), ("novedades", None), ("actualizar", Some("jqlang.jq")), ("quitar", Some("jqlang.jq"))] {
+            println!("== {action} {name:?}\n{}", manage(action, name, None, &stop).unwrap_or_else(|e| format!("ERROR {e}")));
+        }
+    }
 }
