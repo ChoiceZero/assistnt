@@ -76,6 +76,15 @@ fn found() -> Vec<App> {
     all
 }
 
+/// What the windows of that program are called, which may be nothing like its name in the menu.
+#[cfg(not(windows))]
+pub fn class(name: &str) -> Option<String> {
+    let file = std::path::PathBuf::from(list().into_iter().find(|a| fold(&a.name) == fold(name))?.target);
+    let text = std::fs::read_to_string(&file).ok()?;
+    let own = text.lines().find_map(|line| line.strip_prefix("StartupWMClass=")).map(|c| c.trim().to_string());
+    own.filter(|c| !c.is_empty()).or_else(|| Some(file.file_stem()?.to_string_lossy().into_owned()))
+}
+
 /// The name of an entry in that language, if this desktop shows it.
 #[cfg(not(windows))]
 fn shown(entry: &str, locale: &str, desktops: &str) -> Option<String> {
@@ -126,7 +135,9 @@ fn order(id: &str, action: &str, name: Option<&str>) -> Res<Vec<String>> {
         ("novedades", _) => None,
         (_, None) => return Err(format!("Falta «{}».", "name")),
         ("buscar", Some(words)) if !words.starts_with('-') => Some(words),
-        (_, Some(name)) if action != "buscar" && name.len() <= 200 && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c)) => Some(name),
+        (_, Some(name)) if action != "buscar" && name.len() <= 200 && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
+            // These would be files of the current folder.
+            && ![".snap", ".flatpak", ".flatpakref", ".flatpakrepo"].iter().any(|end| name.to_ascii_lowercase().ends_with(end)) => Some(name),
         _ => return Err("Ese nombre no vale. Busca antes el programa y usa su identificador.".into()),
     };
     Ok(args.iter().copied().chain(text).map(String::from).collect())
@@ -150,7 +161,14 @@ pub fn manage(action: &str, name: Option<&str>, source: Option<&str>, stop: &Sto
     if !matches!(action, "buscar" | "novedades") {
         return Err(format!("Dime de dónde: {}.", from.join(", ")));
     }
-    let said: Vec<_> = from.iter().map(|m| (m, one(m, action, name, stop))).collect();
+    let (turn, mut said) = (stop.now(), vec![]);
+    for m in from {
+        let r = one(m, action, name, stop);
+        if stop.now() != turn {
+            return r.and(Err("Tarea cancelada.".into()));
+        }
+        said.push((m, r));
+    }
     if said.iter().all(|(_, r)| r.is_err()) {
         return said.into_iter().next().unwrap().1;
     }
@@ -190,7 +208,7 @@ mod tests {
         assert_eq!(order("winget", "quitar", Some("Mozilla.Firefox")).unwrap().last().unwrap(), "Mozilla.Firefox");
         assert_eq!(order("flatpak", "novedades", Some("sobra")).unwrap().len(), 4);
         assert_eq!(order("snap", "buscar", Some("editor de fotos")).unwrap(), ["find", "editor de fotos"]);
-        for bad in ["--all", "a b", "./x.snap", "http://x", "a;b", "a/b", ""] {
+        for bad in ["--all", "a b", "./x.snap", "http://x", "a;b", "a/b", "", "x.snap", "x.FlatpakRef"] {
             assert!(order("snap", "instalar", Some(bad)).unwrap_err().contains("no vale"), "{bad}");
         }
         assert!(order("snap", "buscar", Some("--x")).is_err());

@@ -84,7 +84,7 @@ function nativeSide(port, server) {
       case 'pc_find': return JSON.stringify({ id: '#1', title: 'Informe: Word' })
       case 'pc_look': return JSON.stringify({ title: 'Informe: Word', elements: [{ label: 'Guardar', kind: 'botón', x: 1, y: 1 }] })
       case 'power': return args.action === 'cancelar' ? 'Cancelado. El ordenador sigue como estaba.' : 'Apagaré el ordenador en 15 segundos. Di «para» si cambias de idea.'
-      case 'open_app': return `He abierto ${args.name}.`
+      case 'open_app': case 'open_program': return `He abierto ${args.name}.`
       default: return 'Hecho.'
     }
   }
@@ -202,7 +202,7 @@ export async function launch(data, flags = [], setup = false) {
   const server = { starts: 0, stop: () => stop(core), start: async () => void (core = await startCore(data, port), server.starts++) }
   const app = await (exe ? inTauri(data, flags) : inChrome(data, port, flags, server))
   const { page } = app
-  page.setDefaultTimeout(exe ? 15_000 : 5000) // GitHub's Windows machines draw without a graphics card
+  page.setDefaultTimeout(exe ? 30_000 : 5000) // GitHub's Windows machines draw without a graphics card
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -260,7 +260,7 @@ export function check(ok, message) {
 }
 /** Waits until `read` returns something truthy, for up to `ms`. */
 export async function until(read, message, ms = 15_000) {
-  const end = Date.now() + ms
+  const end = Date.now() + ms * (exe ? 2 : 1) // the slowest of those machines hears a sentence with less than a second to spare
   for (;;) {
     const v = await read()
     if (v) return v

@@ -165,11 +165,12 @@ const rules: Rule[] = [
 const TYPED = /^[\s¿¡]*(?:(?:por favor|oye|vale|puedes|quiero que)[, ]+)?teclea\s+/i
 
 export function parseCommand(input: string, customApps: string[] = [], routines: string[] = [], programs: string[] = []): Command | null {
-  const text = input
+  const clean = (ends: RegExp) => input
     .normalize('NFC')
-    .replace(/^[\s¿¡]+|[\s.,;!?…]+$/g, '')
+    .replace(ends, '')
     .replace(/^(?:por favor|oye|vale|puedes|quiero que)[, ]+/i, '')
     .replace(/[, ]+por favor$/i, '')
+  const text = clean(/^[\s¿¡]+|[\s.,;!?…]+$/g)
   const folded = fold(text)
   // The name of a routine is an order by itself: «buenos días».
   const routine = routines.find((name) => fold(name) === folded)
@@ -177,8 +178,12 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
   // Also how it ends.
   const typed = TYPED.test(input) && input.normalize('NFC').replace(TYPED, '').replace(/[, ]+por favor[\s.!]*$/i, '').trim()
   if (typed) return cmd('pc_act', { action: 'escribir', target: typed })
-  const app = /^abre (?:el |la |los |las )?(.+)$/.exec(folded)?.[1]
-  const custom = app && customApps.find((name) => fold(name) === app)
+  /** The program that is named after the verb. «Los Sims» has an article of its own, and «osu!» a mark. */
+  const named = (verb: string, names: string[]) => [clean(/^[\s¿¡]+|\s+$/g), text]
+    .flatMap((said) => (fold(said).startsWith(`${verb} `) ? [fold(said).slice(verb.length + 1)] : []))
+    .flatMap((said) => [said, said.replace(/^(?:el |la |los |las )?(?:(?:programa|aplicacion) )?/, '')])
+    .map((said) => names.find((name) => fold(name) === said)).find(Boolean)
+  const custom = named('abre', customApps)
   if (custom) return cmd('open_app', { name: custom })
   for (const [pattern, build] of rules) {
     const m = new RegExp(pattern.source, 'd').exec(folded)
@@ -188,10 +193,8 @@ export function parseCommand(input: string, customApps: string[] = [], routines:
     if (command) return command
   }
   // Last, so that a program cannot take the place of an order.
-  const [, verb, name] = /^(abre|cierra) (?:el |la |los |las )?(?:(?:programa|aplicacion) )?(.+)$/.exec(folded) ?? []
-  const program = name && programs.find((p) => fold(p) === name)
-  if (program) return verb === 'abre' ? cmd('open_app', { name: program }) : cmd('window', { action: 'close', title: program })
-  return null
+  const [opens, closes] = [named('abre', programs), named('cierra', programs)]
+  return opens ? cmd('open_app', { name: opens }) : closes ? cmd('window', { action: 'close', title: closes }) : null
 }
 
 const SPOKEN = [

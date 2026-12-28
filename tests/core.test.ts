@@ -485,7 +485,7 @@ describe('programas del ordenador', () => {
     await tell({ apps: ['Mi editor'], installed: ['Spotify', 'Calculadora', 'VLC', 'VLC skins'] })
     const act = vi.fn((fn: string, args: Record<string, string>) => {
       if (fn === 'apps_list') return JSON.stringify({ apps: ['Spotify', 'VLC', 'VLC skins', 'VideoVLC'], sources: ['flatpak', 'snap'] })
-      return fn === 'open_app' ? `He abierto ${args.name}.` : 'Hecho.'
+      return fn.startsWith('open_') ? `He abierto ${args.name}.` : 'Hecho.'
     })
     const asked: string[] = []
     const c = await client(act)
@@ -496,8 +496,10 @@ describe('programas del ordenador', () => {
     const say = async (text: string) => (await c.call('assistant:send', text)).text as string
     expect(await say('abre la calculadora')).toBe('He abierto calculadora.')
     expect(await say('abre mi editor')).toBe('He abierto Mi editor.')
+    expect(act).toHaveBeenLastCalledWith('open_app', { name: 'Mi editor' }) // which only opens the authorised ones
     expect(asked).toEqual([])
     expect(await say('abre Spotify')).toBe('He abierto Spotify.')
+    expect(act).toHaveBeenLastCalledWith('open_program', { name: 'Spotify' })
     expect(asked).toEqual(['¿Abro «Spotify»? No está en tu lista de programas autorizados.'])
     expect(await say('qué programas tengo instalados')).toBe('Hay 4 programas instalados.\nSpotify\nVLC\nVLC skins\nVideoVLC')
     expect(await say('/apps updates')).toBe('Hecho.')
@@ -506,6 +508,12 @@ describe('programas del ordenador', () => {
     await say('/apps install snap vlc')
     expect(asked.at(-1)).toContain('¿Instalo «vlc» (snap)? Aceptas las condiciones')
     expect(act).toHaveBeenLastCalledWith('apps_manage', { action: 'instalar', name: 'vlc', source: 'snap' })
+    await tell({})
+  })
+  it('una aplicación anterior, que no dice qué programas hay, sigue sirviendo', async () => {
+    expect(await tell({ installed: undefined, apps: ['Mi editor'] })).toBe(204)
+    const c = await client(() => 'Abierto.')
+    expect((await c.call('assistant:send', 'abre mi editor')).text).toBe('Abierto.')
     await tell({})
   })
   it('sin permiso no instala, ni abre lo que no existe', async () => {

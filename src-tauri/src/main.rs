@@ -110,16 +110,11 @@ impl Host {
             desktop::launch(p.path.as_os_str())?;
             return Ok(format!("He abierto {}.", p.name));
         }
-        let known = desktop::program(&wanted);
-        // The core asks before opening one that is not authorised.
-        if let (None, Some(opened)) = (&known, apps::open(name)) {
-            return opened;
-        }
-        let target = known.ok_or_else(|| if wanted == "correo" {
+        let target = desktop::program(&wanted).ok_or_else(|| if wanted == "correo" {
             "No hay ningún programa de correo predeterminado. Prueba «abre gmail» o «abre outlook», o añade el tuyo en Configuración.".into()
         } else if cfg!(not(windows)) && desktop::NAMES.contains(&wanted.as_str()) {
             format!("No encuentro ningún programa de «{name}» en este ordenador. Puedes añadir el tuyo en Configuración.")
-        } else { format!("No encuentro ningún programa que se llame «{name}» en este ordenador. Puedes añadirlo en Configuración.") })?;
+        } else { unknown(name) })?;
         desktop::launch(OsStr::new(&target))?;
         Ok(format!("He abierto {wanted}."))
     }
@@ -166,7 +161,9 @@ impl Host {
             *self.before.lock().unwrap() = window::before();
         }
         match function {
+            // Only the authorised ones. For the rest, which the user has just chosen or allowed, there is the next one.
             "open_app" => self.open_app(need("name")?),
+            "open_program" => need("name").and_then(|name| apps::open(name).unwrap_or_else(|| Err(unknown(name)))),
             "apps_list" => Ok(apps::json(self.programs())),
             "apps_manage" => {
                 let action = need("action")?;
@@ -228,11 +225,18 @@ impl Host {
     }
     /// Looks for the programs, and tells the core the names it understands without any AI. Windows may take seconds, so `sync` does not wait for it.
     fn programs(&self) -> Vec<String> {
+        // One at a time, or an older list could arrive last.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap();
         let names: Vec<_> = apps::list().into_iter().map(|a| a.name).collect();
         *self.installed.lock().unwrap() = names.clone();
         let _ = self.sync();
         names
     }
+}
+
+fn unknown(name: &str) -> String {
+    format!("No encuentro ningún programa que se llame «{name}» en este ordenador. Puedes añadirlo en Configuración.")
 }
 
 /// Runs blocking work away from the interface's thread.

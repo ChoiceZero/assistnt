@@ -23,7 +23,7 @@ export const host = {
   state: () => invoke<Host>('host_state'),
   /** Runs one of the listed functions. `args` is checked again on the other side. */
   act: (fn: HostFunction, args: Record<string, string> = {}) => invoke<string>('act', { function: fn, args }).then((said) => {
-    if (fn === 'open_app' || fn === 'open_folder' || fn === 'open_file') void adopt()
+    if (fn.startsWith('open_')) void adopt()
     if (fn === 'power') counting(args.action, fromNative(said))
     return fromNative(said)
   }),

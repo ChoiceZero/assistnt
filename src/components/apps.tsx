@@ -3,13 +3,14 @@ import { t, texts } from '../../shared/i18n'
 import { fold } from '../../shared/text'
 import type { Programs } from '../../shared/types'
 import { call, host } from '../bridge'
-import { errorText } from '../store'
+import { errorText, useApp } from '../store'
 import { attempt, useLoad } from './contents'
 
 const ACTIONS: Record<string, string> = texts({ buscar: 'Buscar', instalar: 'Instalar', actualizar: 'Poner al día', quitar: 'Quitar' })
 
 export function AppsPanel() {
-  const [found, reload, waiting] = useLoad(() => host.act('apps_list').then((r) => JSON.parse(r) as Programs), [])
+  const executing = useApp((s) => s.executing) // an order may install or remove one
+  const [found, reload, waiting] = useLoad(() => host.act('apps_list').then((r) => JSON.parse(r) as Programs), [executing])
   const [filter, setFilter] = useState('')
   const [name, setName] = useState('')
   const [chosen, choose] = useState('')
@@ -46,7 +47,7 @@ export function AppsPanel() {
       <label>{t`Filtrar por nombre`}<input value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
       {waiting}
       {shown?.length === 0 && <p className="empty">{t`No encuentro ningún programa instalado.`}</p>}
-      <ul className="tools">{shown?.map((a) => <li key={a}>{a}<button className="quiet" aria-label={t`Abrir ${a}`} onClick={() => attempt(host.act('open_app', { name: a }))}>{t`Abrir`}</button></li>)}</ul>
+      <ul className="tools">{shown?.map((a) => <li key={a}>{a}<button className="quiet" aria-label={t`Abrir ${a}`} onClick={() => attempt(host.act('open_program', { name: a }))}>{t`Abrir`}</button></li>)}</ul>
     </div>
   )
 }

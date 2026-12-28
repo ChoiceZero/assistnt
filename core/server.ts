@@ -412,8 +412,8 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
       // The command line: one question and its answer, without taking the place of the open window.
       if (req.url === '/call') return await answer(await body(req), (m) => end(200, JSON.stringify(m)))
       const h = JSON.parse(await body(req)) as HostInfo
-      if (!Array.isArray(h.apps) || !Array.isArray(h.installed) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error(t`Dato no válido`)
-      host = h
+      if (!Array.isArray(h.apps) || !Array.isArray(h.agents) || typeof h.phone !== 'boolean' || typeof h.secrets !== 'object' || !h.secrets) throw new Error(t`Dato no válido`)
+      host = { ...h, installed: Array.isArray(h.installed) ? h.installed : [] } // an older application does not send it
       end(204)
     } catch {
       end(400)

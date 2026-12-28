@@ -1,6 +1,9 @@
 /** Lower-cases and strips accents keeping the length, so matches can be cut from the original text. */
 export const fold = (text: string): string =>
-  Array.from(text.normalize('NFC'), (c) => (c.length === 1 ? c.normalize('NFD')[0].toLowerCase() : c)).join('')
+  Array.from(text.normalize('NFC'), (c) => {
+    const bare = c.normalize('NFD').replace(/\p{M}/gu, '')
+    return (bare.length === c.length ? bare : c).toLowerCase() // a syllable of Korean also comes apart, but into letters
+  }).join('')
 
 /** Splits a reply into speakable sentences of 1000 characters at most, without Markdown, links or code. */
 export function sentences(text: string): string[] {

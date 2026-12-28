@@ -101,7 +101,7 @@ impl Stop {
     pub fn all(&self) {
         self.0.fetch_add(1, Ordering::SeqCst);
     }
-    fn now(&self) -> u64 {
+    pub fn now(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }
 }

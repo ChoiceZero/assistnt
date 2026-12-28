@@ -104,6 +104,8 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
   }
   /** The one shown in each confirmation, so that is the one saved. */
   const lesson = new WeakMap<object, { old: string; skill: Skill }>()
+  /** The programs somebody was asked about. Only these are opened without being authorised. */
+  const allowed = new WeakSet<object>()
   const programs = async () => (JSON.parse(await onHost('apps_list')) as Programs).apps
   const hasT3 = () => installed().includes('t3')
   /** The same for the thread of T3 Code. */
@@ -130,9 +132,10 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
         if (!found.length) throw new Error(t`No encuentro ningún programa que se llame «${a.name}» en este ordenador. Puedes añadirlo en Configuración.`)
         if (found.length > 1) throw new Error(`${t`Hay ${found.length} programas con «${a.name}». Dime cuál.`}\n${found.slice(0, 20).join('\n')}`)
         a.name = found[0]
+        allowed.add(a)
         return t`¿Abro «${a.name}»? No está en tu lista de programas autorizados.`
       },
-      run: (a) => onHost('open_app', a),
+      run: (a) => onHost(allowed.has(a) ? 'open_program' : 'open_app', a),
     },
     {
       name: 'manage_apps', description: 'Gestiona los programas del ordenador: lista los instalados, busca otros, los instala, actualiza o quita, o dice cuáles tienen una versión nueva. Para instalar, actualizar o quitar hace falta el identificador exacto que da «buscar». El permiso lo pide JARVIS, no tú', group: 'escritorio',

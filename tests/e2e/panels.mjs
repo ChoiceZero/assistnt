@@ -154,7 +154,7 @@ if (native) await step('programas: verlos, abrirlos, instalar y quitar', async (
   await p.getByLabel('Filtrar por nombre').fill('gi')
   check((await p.locator('.tools li').count()) === 1, 'no filtra')
   await p.getByRole('button', { name: 'Abrir GIMP' }).click()
-  await until(() => native.acts.some(([fn, a]) => fn === 'open_app' && a.name === 'GIMP'), 'no lo abre')
+  await until(() => native.acts.some(([fn, a]) => fn === 'open_program' && a.name === 'GIMP'), 'no lo abre')
   await p.getByLabel('Filtrar por nombre').fill('')
   await p.getByLabel('Nombre o identificador').fill('org.videolan.VLC')
   await p.getByRole('button', { name: 'Buscar' }).click()
@@ -167,11 +167,15 @@ if (native) await step('programas: verlos, abrirlos, instalar y quitar', async (
   check(!native.acts.some(([fn, a]) => fn === 'apps_manage' && a.action === 'quitar'), 'quita sin confirmar')
   await p.getByRole('button', { name: 'Quitar' }).click()
   await p.getByRole('button', { name: 'Abrir VLC' }).waitFor({ state: 'detached' })
+  const order = talk(() => page).ask('/apps install flatpak org.videolan.VLC')
+  await page.click('dialog.confirm button:has-text("Sí")')
+  await order
+  await p.getByRole('button', { name: 'Abrir VLC' }).waitFor() // the open panel notices
   const answer = talk(() => page).ask('abre spotify')
   await page.locator('dialog.confirm', { hasText: '¿Abro «Spotify»?' }).waitFor()
   await page.click('dialog.confirm button:has-text("No")')
   await answer
-  check(!native.acts.some(([fn, a]) => fn === 'open_app' && a.name === 'Spotify'), 'lo abre sin permiso')
+  check(!native.acts.some(([fn, a]) => fn.startsWith('open_') && a.name === 'Spotify'), 'lo abre sin permiso')
 })
 await step('sin errores en la consola', async () => {
   const real = errors.filter((e) => !/Failed to load resource/.test(e))

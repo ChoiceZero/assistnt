@@ -68,8 +68,9 @@ const ORDERS: Record<SlashName, (rest: string) => Command> = {
   },
   apps: (rest) => {
     const [action = 'list', ...words] = rest.split(/\s+/).filter(Boolean)
-    const source = words.length > 1 && SOURCES.includes(words[0].toLowerCase()) ? words.shift()!.toLowerCase() : ''
-    return cmd('manage_apps', { action: APP[action.toLowerCase()] ?? action, ...(words.length ? { name: words.join(' ') } : {}), ...(source ? { source } : {}) })
+    const what = APP[action.toLowerCase()] ?? action
+    const source = words.length > (what === 'novedades' ? 0 : 1) && SOURCES.includes(words[0].toLowerCase()) ? words.shift()!.toLowerCase() : ''
+    return cmd('manage_apps', { action: what, ...(words.length ? { name: words.join(' ') } : {}), ...(source ? { source } : {}) })
   },
   routines: () => cmd('list_routines'),
   run: (rest) => (rest ? cmd('run_routine', { name: rest }) : { ask: '¿Qué rutina ejecuto?', prefix: '/run ' }),
