@@ -103,7 +103,8 @@ jobs:
       - if: env.SIGN == 'true'
         run: mv -f signed/jarvis*.exe src-tauri/target/release/
       # Without the patch, which would break the signature of a program that is already signed.
-      - run: npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }}
+      # Without --verbose the AppImage fails here, and Tauri hides why: https://github.com/tauri-apps/tauri/issues/14796
+      - run: npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }} --verbose
       - name: Name the files after their platform
         run: |
           mkdir dist
