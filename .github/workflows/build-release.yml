@@ -103,15 +103,8 @@ jobs:
       - if: env.SIGN == 'true'
         run: mv -f signed/jarvis*.exe src-tauri/target/release/
       # Without the patch, which would break the signature of a program that is already signed.
-      # Up to three times: for the AppImage it downloads several tools, and none of them tries again if that fails.
-      - name: Make the installers
-        run: |
-          for attempt in 1 2 3; do
-            if npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }} --verbose; then exit 0; fi
-            echo "::warning::Attempt $attempt failed."
-            sleep 15
-          done
-          exit 1
+      # Without --verbose the AppImage fails here, and Tauri hides why: https://github.com/tauri-apps/tauri/issues/14796
+      - run: npx tauri bundle --no-binary-patching --bundles ${{ matrix.bundles }} --verbose
       - name: Name the files after their platform
         run: |
           mkdir dist
