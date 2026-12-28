@@ -32,6 +32,26 @@ Di «apaga el ordenador», o reinicia, suspende, hiberna o bloquea, o usa los bo
 
 Con «a las 23:30 apaga el ordenador» se guarda una rutina, que a esa hora te pide permiso. Para que apague sin preguntar, cambia la supervisión de esa rutina en el panel Rutinas.
 
+## Las órdenes con «/»
+
+Escribe «/» donde das las órdenes y aparece la lista: elige con las flechas y pulsa Intro. Son las mismas en todos los idiomas y funcionan sin IA. Por ejemplo:
+
+- «/panel memoria» abre un panel y «/mode visión» cambia de modo.
+- «/options voz» enseña los ajustes de la voz y «/options set voice.rate 1.2» cambia uno.
+- «/status» dice qué está en marcha.
+
+También puedes pedírselo a la IA con tus palabras. Pide permiso antes de cambiar un ajuste. La supervisión, las direcciones a las que van tus datos y el control de la cámara por órdenes solo los cambias tú, en los paneles.
+
+## Enseñarle a hacer algo a mi manera
+
+Una habilidad son instrucciones guardadas para un tipo de tarea. Créala en el panel Habilidades, abre ahí un archivo `SKILL.md` o pídesela: «guarda una habilidad que resuma mi semana en tres frases». Antes de guardarla te la enseña.
+
+La IA la usa cuando encaja con lo que pides. Para usarla tú, escribe «/» y su nombre; con un agente como motor, por ejemplo Claude Code, es la única forma. De un `SKILL.md` solo se usa el texto: los programas que lo acompañen no se ejecutan.
+
+## Los plugins de Claude Code, Codex y otros agentes
+
+Se ven, se instalan y se quitan en el panel Habilidades, o pidiéndolo: «instala el plugin tal en Claude Code». Amplían lo que hace ese agente cuando le encargas algo, no lo que hace JARVIS. Un plugin es código de otra persona: instala solo los de un origen del que te fíes.
+
 ## JARVIS no me oye
 
 - Mira el indicador «Micrófono», arriba. Si dice «Apagado», enciéndelo en Ajustes o sal del modo privacidad.
@@ -73,7 +93,7 @@ El panel Hilos muestra los de la carpeta de trabajo de los agentes, que se elige
 
 ## Dónde están mis datos
 
-Los recuerdos, las rutinas, los ajustes y las conversaciones que conserves están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows. Desinstalar JARVIS no los borra.
+Los recuerdos, las rutinas, las habilidades, los ajustes y las conversaciones que conserves están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows. Desinstalar JARVIS no los borra.
 
 ## Parar JARVIS del todo
 

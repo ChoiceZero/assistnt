@@ -1,9 +1,12 @@
 import { parseCommand } from '../../shared/commands'
 import { t, tr } from '../../shared/i18n'
 import { PROVIDERS } from '../../shared/providers'
+import type { Skill } from '../../shared/skills'
+import { parseSlash, splitSlash } from '../../shared/slash'
 import { questionFor } from '../../shared/supervision'
 import type { Level, MainEvent, Reply, Settings } from '../../shared/types'
 import type { Store } from '../memory/store'
+import { brief, menu } from '../skills'
 import type { Tool, Toolbox } from '../tools/toolbox'
 import { shrink } from './headroom'
 import { context, persona } from './persona'
@@ -21,6 +24,8 @@ interface Deps {
   apps: () => string[]
   /** Names of the user's routines. */
   routines?: () => string[]
+  /** The user's skills that are in use. */
+  skills?: () => Skill[]
   /** Supervision that replaces the general one; empty for none. */
   level?: () => Level | ''
   brain: () => Brain
@@ -67,7 +72,9 @@ export class Assistant {
       const apps = this.d.apps()
       // An answer to a question, unless it is a complete order by itself.
       const routines = this.d.routines?.()
-      const command = parseCommand(input, apps, routines) ?? (prefix ? parseCommand(prefix + input, apps) : null)
+      const slash = splitSlash(input)
+      const read = (text: string) => (splitSlash(text) ? parseSlash(text) : parseCommand(text, apps, routines))
+      const command = read(input) ?? (prefix && !slash ? read(prefix + input) : null)
       if (command && 'ask' in command) {
         this.pending = command.prefix
         return { text: tr(command.ask), expectReply: true }
@@ -78,8 +85,16 @@ export class Assistant {
         if (this.d.tools.group(command.tool) !== 'conversaciones') this.remember(talk, input, result)
         return { text: result, speech: result.split('\n')[0], error: !ok }
       }
+      const skill = slash && this.d.skills?.().find((s) => s.name === slash.name)
+      if (slash && !skill) return { text: t`No conozco «/${slash.name}». Escribe «/» para ver las órdenes y tus habilidades.`, error: true }
+      let asked = input
+      if (skill) try {
+        asked = `${brief(skill, this.d.settings().ai.contextTokens)}\n\n${slash!.rest || 'Adelante.'}`
+      } catch (e) {
+        return { text: (e as Error).message, error: true }
+      }
       this.d.emit({ type: 'thinking', on: true })
-      return await this.think(talk, input, run.signal)
+      return await this.think(talk, input, run.signal, asked)
     } catch (e) {
       if (run.signal.aborted) return { text: '' }
       if (e instanceof ProviderError) return { text: t`${e.message} Las órdenes directas, como «activa cámara» o «abre la calculadora», siguen funcionando.`, speech: t`No puedo conectar con mi motor de inteligencia artificial.`, error: true }
@@ -97,7 +112,8 @@ export class Assistant {
     this.d.grew?.()
   }
 
-  private async think(talk: Msg[], input: string, signal: AbortSignal): Promise<Reply> {
+  /** `asked` is what the model reads when it is not the same as what the user has written. */
+  private async think(talk: Msg[], input: string, signal: AbortSignal, asked = input): Promise<Reply> {
     const s = this.d.settings()
     const brain = this.d.brain()
     // Agents have tools and permissions of their own.
@@ -107,14 +123,15 @@ export class Assistant {
     let room = s.ai.contextTokens * 1.5
     const history = talk.slice(-s.ai.historyMessages)
     const past = history.filter((_, i, all) => (room -= all[all.length - 1 - i].content.length) > 0).length
-    const turn: Msg[] = [{ role: 'user', content: `[${context(s.mode, s.userName, memories)}]\n\n${input}` }]
+    const turn: Msg[] = [{ role: 'user', content: `[${context(s.mode, s.userName, memories)}]\n\n${asked}` }]
     const start = history.slice(history.length - past)
     while (start.length && start[0].role !== 'user') start.shift()
 
+    const system = persona() + (tools.some((tool) => tool.name === 'use_skill') ? menu(this.d.skills?.() ?? [], s.ai.contextTokens) : '')
     for (let step = 0; ; step++) {
       const messages = await shrink([...start, ...turn], brain.model, s.ai.headroomUrl, this.d.log)
       const answer = await chat(brain, {
-        system: s.ai.instructions ? `${persona()}\n\nInstrucciones del usuario:\n${s.ai.instructions}` : persona(), messages, signal,
+        system: s.ai.instructions ? `${system}\n\nInstrucciones del usuario:\n${s.ai.instructions}` : system, messages, signal,
         tools: step < s.ai.maxSteps ? tools : [],
         temperature: s.ai.temperature, contextTokens: s.ai.contextTokens,
       })

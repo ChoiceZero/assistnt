@@ -2,7 +2,7 @@
 
 ## Qué está probado
 
-Última actualización: 27 de diciembre de 2026. «Automático» significa que la prueba se ejecutó y pasó. Nadie ha usado todavía JARVIS con un micrófono, unos altavoces o una webcam físicos.
+Última actualización: 28 de diciembre de 2026. «Automático» significa que la prueba se ejecutó y pasó. Nadie ha usado todavía JARVIS con un micrófono, unos altavoces o una webcam físicos.
 
 | Parte | Implementado | Probado automáticamente | Probado físicamente |
 |---|---|---|---|
@@ -12,6 +12,8 @@
 | Conversación con Ollama y `qwen2.5:3b` | Sí | Sí, en Linux | Pendiente |
 | Memoria, tareas, permisos, ajustes, reinicio | Sí | Sí | Pendiente |
 | Rutinas y automatizaciones | Sí | Sí: horas, intervalos, inicio, ventanas y pausas, con un reloj simulado; crear y ejecutar una, en la interfaz. La llegada de correo, contra un servidor IMAP real de pruebas | Pendiente |
+| Órdenes con «/» y habilidades | Sí | Sí, en Chrome y contra el núcleo real. Que un modelo elija bien cuándo usar una habilidad, no | Pendiente |
+| Plugins de los agentes | Sí. Claude Code y OpenCode, según la ayuda de sus programas; Codex, Gemini CLI, Copilot, Hermes y OpenClaw, según su documentación | Con programas simulados | Pendiente: no se ha instalado ninguno de verdad |
 | Supervisión (preguntar todo, algunas cosas o nada) | Sí | Sí | Pendiente |
 | Abrir JARVIS al iniciar sesión | Sí | Solo en Linux: la aplicación real crea y quita su entrada de inicio. En Windows, pendiente | Pendiente |
 | Paneles, barra lateral, ratón, teclado | Sí | Sí, en Chrome con la parte nativa simulada | Pendiente |
@@ -29,7 +31,7 @@
 | Aplicación en Linux | Sí, sin ventanas ni claves | Los paquetes `.deb` y `.AppImage` se generan; el programa arranca y habla con el núcleo, sin micrófono ni cámara | Pendiente |
 | Windows y Linux en ARM | Solo el flujo que los genera | No | Pendiente |
 | Flujos de publicación y firma | Sí | Solo su sintaxis, los nombres de versión y las órdenes que ejecutan. Nunca han funcionado en GitHub | No aplica |
-| `jarvis-cli` | Sí | En Linux: ajustes y preguntas contra el núcleo real, e instalar y actualizar con el `.deb` y el `.AppImage` desde un servidor simulado. En Windows, con Wine: ajustes, buscar la versión y lanzar el instalador, pero no el instalador mismo. Sin probar: Docker con winget, arrancar los contenedores y descargar el modelo | Pendiente |
+| `jarvis-cli` | Sí | En Linux: ajustes, preguntas y primera puesta en marcha contra el núcleo real, con un Ollama simulado, e instalar y actualizar con el `.deb` y el `.AppImage` desde un servidor simulado. En Windows, con Wine: ajustes, buscar la versión y lanzar el instalador, pero no el instalador mismo. Sin probar: Docker con winget, arrancar los contenedores y descargar el modelo | Pendiente |
 | Contenedor del núcleo | Sí | Sí, con Podman: arranca en solo lectura, habla y busca | Pendiente |
 | Arranque de los contenedores desde la aplicación | Sí | Solo que Docker Compose acepta el archivo. Nadie lo ha ejecutado con Docker Desktop | Pendiente |
 | Instalador de Windows | Sí | Se genera (11,7 MB); nadie lo ha instalado todavía | Pendiente |
@@ -96,6 +98,8 @@ Una orden hablada recorre este camino: detección de voz en la interfaz, Whisper
 
 Para añadir una función basta una entrada en `core/tools/catalog.ts`. Para añadir un ajuste, su valor de fábrica en `shared/settings.ts` y una fila en `shared/fields.ts`, de donde salen los dos paneles de ajustes; una prueba falla si falta. Para añadir un motor, una en `shared/providers.ts`. Para añadir un agente, una en `src-tauri/src/agents.rs` y su nombre en `shared/host.ts`.
 
+Las órdenes con «/» están en `shared/slash.ts` y acaban en las mismas funciones que usa la IA, con sus permisos. Las habilidades se guardan en la base de datos (`core/skills.ts`): el modelo recibe la lista de nombres y descripciones, y lee las instrucciones completas con `use_skill`, que no se recortan como los demás resultados. Los plugins de cada agente se manejan con sus propios programas; qué admite cada uno está en la tabla `extend` de `agents.rs`.
+
 T3 Code se maneja con su propio programa, `t3 thread` y `t3 project`, en la carpeta de los agentes. `agents.rs` reduce su JSON a lo que usa el panel, y el texto de los mensajes va por la entrada estándar.
 
 Dentro del contenedor, `localhost` se traduce a tu ordenador (`core/net.ts`), así que las direcciones se escriben como siempre.
@@ -118,7 +122,7 @@ En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa 
 - `jarvis-cli` habla con el núcleo por HTTP (`POST /call`) con la misma clave que la ventana, y no la desconecta. Los ajustes de supervisión exigen un terminal y una confirmación. Para cerrar la aplicación abierta ejecuta `jarvis --quit`, que se lo pide a esa.
 - Parar el servidor a propósito deja `server-stopped` en la carpeta de datos, para que una ventana abierta no lo arranque sola al perder la conexión. Arrancarlo lo borra.
 - Antes de pulsar en una ventana se comprueba que ese punto es suyo. No se usa la tecla Windows ni se manejan terminales: ahí escribir es ejecutar.
-- Ninguna función ni orden de voz puede cambiar el nivel de supervisión, y una rutina no puede crear ni ejecutar otras.
+- Ninguna función ni orden de voz puede cambiar el nivel de supervisión, las direcciones a las que van los datos ni el permiso de la cámara. Una rutina no puede crear ni ejecutar otras, guardar habilidades ni instalar plugins.
 - La cámara arranca apagada y un aviso la señala mientras está encendida. El modo privacidad apaga cámara y micrófono.
 - El audio se transcribe en el equipo y no se guarda. Los registros del núcleo se ven con `docker logs jarvis-core-1`.
 - Cada clave se ata al servidor para el que se escribió.

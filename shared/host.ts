@@ -23,6 +23,9 @@ export const INFO: Record<string, string[]> = {
   openclaw: ['estado', 'habilidades', 'programadas'],
 }
 
+/** Those that can install plugins or skills from a command. Which ones exactly, and how, is in src-tauri/src/agents.rs. */
+export const EXTENDS = ['claude', 'codex', 'opencode', 'gemini', 'copilot', 'hermes', 'openclaw']
+
 /** T3 Code's own states, in words. */
 export const t3Status = ({ waiting, status }: T3Thread): string =>
   waiting ? t`Espera tu respuesta`

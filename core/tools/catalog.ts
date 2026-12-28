@@ -1,10 +1,15 @@
 import { locale, t, texts, tr } from '../../shared/i18n'
 import { FOLDER_ALIASES } from '../../shared/commands'
-import { CATEGORIES, MODES, PANELS, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type PanelId, type Settings, type PcScreen, type PhoneScreen, type SystemInfo, type T3Thread, type Turn, type UiCommand } from '../../shared/types'
-import { AGENTS, APPS, INFO, t3Status } from '../../shared/host'
+import { CATEGORIES, MODES, PANELS, type AiStatus, type Category, type DeepPartial, type HostFunction, type Memory, type Mode, type Option, type PanelId, type Settings, type SpeechStatus, type PcScreen, type PhoneScreen, type SystemInfo, type T3Thread, type Turn, type UiCommand, type Updates } from '../../shared/types'
+import { AGENTS, APPS, EXTENDS, INFO, t3Status } from '../../shared/host'
+import { APP } from '../../shared/app'
+import { PROVIDERS } from '../../shared/providers'
+import { cleanSkill, LIMITS, type Skill } from '../../shared/skills'
 import { fold } from '../../shared/text'
 import { cleanRoutine, describe, parseWhen, type RoutineDraft } from '../../shared/routines'
+import { listOptions, setOption } from '../options'
 import type { Routines } from '../routines'
+import { brief, type Skills } from '../skills'
 import type { Store } from '../memory/store'
 import type { Threads } from '../threads'
 import { drawImage, IMAGE_MODELS, readMail, searchWeb, type Mailbox } from './outside'
@@ -13,6 +18,12 @@ import type { Tool } from './toolbox'
 interface Deps {
   store: Store
   threads: Threads
+  skills: Skills
+  aiStatus: () => Promise<AiStatus>
+  speech: () => SpeechStatus
+  /** Changes one setting, or with null returns it to its original value. */
+  setOne: (path: string, value: string | null) => Option
+  updates: () => Promise<Updates>
   /** Makes it the open conversation, also on screen. With 0, a new one. */
   openThread: (id: number) => void
   /** Runs something on the user's computer, through the desktop application. */
@@ -47,7 +58,11 @@ const SERVER_ASKS: Record<string, string> = texts({
 })
 const query = (description: string) => ({ description, max: 200 })
 
-export function catalog({ store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
+/** Who watches JARVIS, where what is said goes and what turns the camera on: only a person changes that, in the panels or in a terminal. */
+const BY_HAND = /^(?:supervision\.|ai\.(?:baseUrl|headroomUrl)|email\.server|camera\.voiceControl)/
+const EXTEND: Record<string, string> = texts({ listar: 'Consulto', buscar: 'Busco', instalar: 'Instalo', activar: 'Dejo activo', desactivar: 'Desactivo', quitar: 'Quito', origen: 'Añado como origen de plugins' })
+
+export function catalog({ skills, aiStatus, speech, setOne, updates, store, threads, openThread, onHost, installed, phone, search, mailbox, painter, routines, settings, patch, ui, memoryChanged }: Deps): Tool[] {
   const ACTIONS: Record<string, string> = texts({ list: 'Consultando las ventanas abiertas', minimize: 'Minimizando', maximize: 'Maximizando', switch: 'Cambiando de ventana', close: 'Cerrando' })
   const cameraByVoice = () => {
     if (!settings().camera.voiceControl) throw new Error(t`El control de la cámara por órdenes está desactivado en los ajustes.`)
@@ -71,6 +86,18 @@ export function catalog({ store, threads, openThread, onHost, installed, phone, 
   }
   /** The memory shown in each confirmation, so that is the one deleted. */
   const chosen = new WeakMap<object, Memory>()
+  /** The setting that is meant, by its path or its name. */
+  const option = (said: string): Option => {
+    const all = listOptions(settings(), speech())
+    const found = all.find((o) => fold(o.path) === fold(said)) ?? all.find((o) => [fold(o.label), fold(tr(o.label))].includes(fold(said)))
+    if (!found) throw new Error(t`No existe la opción «${said}».`)
+    return found
+  }
+  /** What will be saved: what is not said stays as it was. */
+  const taught = (a: Record<string, string>): { old: string; skill: Skill } => {
+    const now = skills.all().find((s) => s.name === fold(a.name).replace(/[\s_]+/g, '-'))
+    return { old: now?.name ?? '', skill: cleanSkill({ name: a.name, description: a.description ?? now?.description ?? '', body: a.instructions ?? now?.body ?? '', enabled: now?.enabled }) }
+  }
   const hasT3 = () => installed().includes('t3')
   /** The same for the thread of T3 Code. */
   const picked = new WeakMap<object, T3Thread>()
@@ -179,6 +206,43 @@ export function catalog({ store, threads, openThread, onHost, installed, phone, 
       name: 'server', description: 'Reinicia o para el servidor de JARVIS, o cierra JARVIS: «cerrar» deja el servidor en marcha y «cerrar todo» lo para también. El permiso lo pide JARVIS, no tú', group: 'interfaz',
       params: { action: oneOf(Object.keys(SERVER)) },
       say: (a) => SERVER[a.action], confirm: (a) => SERVER_ASKS[a.action], run: (a) => ui('server', a.action),
+    },
+    {
+      name: 'app_info', description: 'Consulta el propio JARVIS: su estado y su modelo de IA, sus ajustes con sus valores, o si hay una versión nueva', group: 'interfaz',
+      params: { about: oneOf(['estado', 'ajustes', 'versiones']), text: { description: 'Con «ajustes», parte del nombre del ajuste', optional: true } },
+      say: () => t`Consultando JARVIS`,
+      run: async (a) => {
+        if (a.about === 'versiones') {
+          const { newer } = await updates()
+          return newer ? t`Hay una versión nueva, la ${newer}. Tienes la ${APP.version}. El panel Acerca de dice qué trae, y se instala con «jarvis-cli update».` : t`Tienes la última versión, la ${APP.version}.`
+        }
+        if (a.about === 'estado') {
+          const ai = await aiStatus()
+          const { stt, tts } = speech()
+          return [`JARVIS ${APP.version}`, `${t`Inteligencia`}: ${PROVIDERS[ai.provider].label}, ${ai.model || t`sin modelo`}. ${ai.detail}`, ...(ai.models.length ? [`${t`Modelos`}: ${ai.models.slice(0, 20).join(', ')}`] : []),
+            `${t`Oído`}: ${stt ? t`Listo` : t`Falta Whisper`}`, `${t`Voz`}: ${tts ? t`Lista` : t`Falta Piper`}`].join('\n')
+        }
+        const wanted = fold(a.text ?? '')
+        const found = listOptions(settings(), speech()).filter((o) => [o.path, tr(o.group), tr(o.label)].some((x) => fold(x).includes(wanted)))
+        if (!found.length) return t`No hay ningún ajuste con «${a.text}».`
+        return `${found.length === 1 ? t`Hay un ajuste.` : t`Hay ${found.length} ajustes.`}\n${found.map((o) => `${tr(o.label)}: ${o.value} (${o.path})`).join('\n')}`
+      },
+    },
+    {
+      name: 'set_option', description: 'Cambia un ajuste de JARVIS, como la voz, el aspecto o el modelo de IA. Usa antes app_info para saber cómo se llama. El permiso lo pide JARVIS, no tú', group: 'interfaz',
+      params: { setting: query('El ajuste, como «voice.rate»'), value: { description: 'El valor nuevo. Vacío: el de fábrica', max: 4000, optional: true } },
+      say: (a) => t`Cambiando el ajuste ${a.setting}`,
+      confirm: (a) => {
+        const o = option(a.setting)
+        if (BY_HAND.test(o.path)) throw new Error(t`Ese ajuste solo se cambia a mano, en los paneles.`)
+        a.setting = o.path
+        setOption(settings(), speech(), o.path, a.value ?? null) // what is not valid is said before asking
+        return a.value ? t`¿Cambio «${tr(o.label)}» de «${o.value}» a «${a.value}»?` : t`¿Devuelvo «${tr(o.label)}» a su valor de fábrica?`
+      },
+      run: (a) => {
+        const o = setOne(a.setting, a.value ?? null)
+        return t`Ajuste cambiado. ${tr(o.label)}: ${o.value}`
+      },
     },
     {
       name: 'system_info', description: 'Datos reales del ordenador: procesador, memoria, disco, tiempo encendido', group: 'información',
@@ -387,6 +451,64 @@ export function catalog({ store, threads, openThread, onHost, installed, phone, 
       params: { agent: oneOf(Object.keys(INFO)), what: oneOf([...new Set(Object.values(INFO).flat())]) },
       available: () => Object.keys(INFO).some((id) => installed().includes(id)),
       say: (a) => t`Consultando ${AGENTS[a.agent].label}`, run: (a) => onHost('agent_info', a),
+    },
+    {
+      name: 'agent_plugins', description: 'Gestiona los plugins y las habilidades de los agentes instalados, como Claude Code o Codex: lista, busca, instala, activa, desactiva, quita o añade un origen. Las de JARVIS van con manage_skill. El permiso lo pide JARVIS, no tú', group: 'habilidades',
+      params: {
+        agent: oneOf(EXTENDS), action: oneOf(Object.keys(EXTEND)), kind: { ...oneOf(['plugin', 'habilidad']), optional: true },
+        name: { description: 'Nombre, «plugin@origen», «usuario/repositorio» o dirección', max: 200, optional: true },
+      },
+      available: () => EXTENDS.some((id) => installed().includes(id)), missing: 'Para esto hace falta un agente con plugins, como Claude Code o Codex. El panel Agentes dice cuáles hay.',
+      say: (a) => `${EXTEND[a.action]}${a.name ? ` «${a.name}»` : ''}: ${AGENTS[a.agent].label}`,
+      confirm: (a) => {
+        if (a.action === 'listar' || a.action === 'buscar') return undefined
+        if (!a.name) throw new Error(t`Falta «name».`)
+        const question = t`¿${EXTEND[a.action]} «${a.name}» en ${AGENTS[a.agent].label}?`
+        return a.action === 'desactivar' || a.action === 'quitar' ? question : `${question} ${t`Es código de otra persona que funcionará con tus permisos. Hazlo solo si te fías de su origen.`}`
+      },
+      run: (a) => onHost('agent_extend', { kind: 'plugin', ...a }),
+    },
+    {
+      name: 'use_skill', description: 'Lee las instrucciones de una habilidad del usuario, para seguirlas', group: 'habilidades', params: { name: query('Nombre de la habilidad') },
+      available: () => skills.all().some((s) => s.enabled),
+      say: (a) => t`Usando la habilidad ${a.name}`,
+      run: (a) => {
+        const s = skills.find(a.name)
+        if (!s.enabled) throw new Error(t`La habilidad «${s.name}» está pausada.`)
+        return brief(s, settings().ai.contextTokens)
+      },
+    },
+    {
+      name: 'manage_skill', description: 'Gestiona las habilidades de JARVIS, que son instrucciones guardadas para un tipo de tarea: lista, lee, guarda, activa, pausa o borra. Guarda solo si el usuario lo pide. El permiso lo pide JARVIS, no tú', group: 'habilidades',
+      params: {
+        action: oneOf(['listar', 'leer', 'guardar', 'activar', 'pausar', 'borrar']), name: { description: 'Nombre corto, con guiones', max: LIMITS.name, optional: true },
+        description: { description: 'Con «guardar»: qué hace y cuándo usarla', max: LIMITS.description, optional: true },
+        instructions: { description: 'Con «guardar»: los pasos, completos', max: LIMITS.body, optional: true },
+      },
+      say: (a) => (a.name ? t`Habilidad ${a.name}: ${tr(a.action)}` : t`Consultando las habilidades`),
+      confirm: (a) => {
+        if (a.action !== 'listar' && !a.name) throw new Error(t`Falta «name».`)
+        if (a.action === 'borrar') return t`¿Borro la habilidad «${skills.find(a.name).name}»?`
+        if (a.action !== 'guardar') return undefined
+        const { old, skill } = taught(a)
+        return `${old ? t`¿Cambio la habilidad «${skill.name}»?` : t`¿Guardo la habilidad «${skill.name}»?`}\n${skill.description}\n\n${skill.body}`
+      },
+      run: (a) => {
+        if (a.action === 'listar') {
+          const all = skills.all()
+          return all.length ? `${all.length === 1 ? t`Tienes una habilidad.` : t`Tienes ${all.length} habilidades.`}\n${all.map((s) => `${s.name}: ${s.description}${s.enabled ? '' : ` (${t`pausada`})`}`).join('\n')}` : t`No tienes ninguna habilidad. Puedes crearlas en el panel Habilidades o pedírmelo.`
+        }
+        if (a.action === 'guardar') {
+          const { old, skill } = taught(a)
+          skills.save(old, skill)
+          return t`Habilidad guardada. Escribe «/${skill.name}» o pídeme algo que encaje con ella.`
+        }
+        const s = skills.find(a.name)
+        if (a.action === 'leer') return `${s.name}: ${s.description}\n\n${s.body}`
+        if (a.action === 'borrar') skills.remove(s.name)
+        else skills.save(s.name, { ...s, enabled: a.action === 'activar' })
+        return a.action === 'borrar' ? t`He borrado la habilidad «${s.name}».` : a.action === 'activar' ? t`La habilidad «${s.name}» está activa.` : t`La habilidad «${s.name}» está pausada.`
+      },
     },
     {
       name: 'send_message', description: 'Envía un mensaje por Telegram, WhatsApp, Discord, Slack, etc. a través de Hermes u OpenClaw (Moltbot). El permiso lo pide JARVIS, no tú', group: 'agentes',

@@ -427,6 +427,8 @@ function onEvent(e: MainEvent): void {
       return set({ messages: e.messages.slice(-200).map((m) => ({ id: ++messageId, from: m.role === 'user' ? 'user' : 'jarvis', text: m.content })), heard: '' })
     case 'threads':
       return set({ threadsVersion: get().threadsVersion + 1 })
+    case 'skills':
+      return set({ skillsVersion: get().skillsVersion + 1 })
     case 'routines':
       return set({ routinesVersion: get().routinesVersion + 1 })
     case 'routine': {

@@ -245,6 +245,12 @@ progress::-webkit-progress-value { background: rgb(var(--c)); }
 .command > input:focus-visible { outline: 0; }
 .command:has(> input:focus-visible) { border-color: rgb(var(--ink)); box-shadow: 0 0 0 1px rgb(var(--ink)); }
 .command > button { padding-inline: 18px; }
+.command, .talk form { position: relative; }
+.slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 25; max-height: 300px; margin: 0; padding: 4px; overflow: auto; list-style: none; border: 1px solid rgb(var(--c) / 0.55); border-radius: 3px; background: rgb(var(--solid)); font-size: 14px; }
+.slash li { display: flex; gap: 12px; padding: 7px 10px; border-radius: 2px; cursor: pointer; }
+.slash li[aria-selected='true'], .slash li:hover { background: rgb(var(--c) / 0.24); }
+.slash b { flex: none; font-weight: 500; }
+.slash span { overflow: hidden; color: rgb(var(--ink) / 0.72); text-overflow: ellipsis; white-space: nowrap; }
 .command > .mic { padding-inline: 14px; }
 .command:has(.mic.active) { border-color: rgb(var(--hot)); box-shadow: 0 0 34px rgb(var(--hot) / 0.35); }
 .command > .mic.active { background: rgb(var(--hot)); color: rgb(var(--back)); }

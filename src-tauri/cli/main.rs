@@ -76,6 +76,11 @@ fn system_language() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| env::var(k).ok()).find(|v| !v.is_empty()).unwrap_or_default()
 }
 
+/// The same, as the web writes it: "en_GB.UTF-8" is "en-GB".
+fn language_tag(system: &str) -> String {
+    system.split(['.', '@']).next().unwrap_or_default().chars().map(|c| if c == '_' { '-' } else { c }).filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect()
+}
+
 // Questions.
 
 fn ask(question: &str, default: &str) -> Res {
@@ -373,7 +378,7 @@ impl Core {
         Ok(core)
     }
     fn call(&self, channel: &str, args: Value) -> Res<Value> {
-        let (status, body) = infra::post(&self.token, "/call", &json!({ "id": 1, "channel": channel, "args": args }).to_string(), Duration::from_secs(60))
+        let (status, body) = infra::post(&self.token, "/call", &json!({ "id": 1, "channel": channel, "args": args }).to_string(), &language_tag(&system_language()), Duration::from_secs(60))
             .map_err(|e| t("Sin conexión con la infraestructura: {0}", &[&e.to_string()]))?;
         match status {
             200 => {}
@@ -407,7 +412,15 @@ fn setup() -> Res<()> {
     }]))?;
     core.call("setup:done", json!([]))?;
 
-    let ai = core.call("ai:status", json!([]))?;
+    // Ollama takes a moment after its container starts.
+    let mut ai = core.call("ai:status", json!([]))?;
+    for _ in 0..10 {
+        if ai["provider"] != "ollama" || ai["online"] == true {
+            break;
+        }
+        sleep(Duration::from_secs(1));
+        ai = core.call("ai:status", json!([]))?;
+    }
     let model = ai["model"].as_str().unwrap_or("");
     if ai["provider"] == "ollama" && ai["online"] == true && ai["modelReady"] != true && yes(&t("Descargar ahora el modelo de IA ({0}, 1,9 GB)", &[model]), true)? {
         let own = settings["ai"]["baseUrl"]["ollama"].as_str().unwrap_or("").is_empty();
@@ -425,6 +438,9 @@ fn setup() -> Res<()> {
                 println!("{}", t("La descarga sigue en segundo plano.", &[]));
             }
         }
+    }
+    if ai["online"] != true {
+        println!("{} {}", ai["detail"].as_str().unwrap_or(""), t("Cuando funcione, elige o descarga el modelo en el panel Inteligencia artificial.", &[]));
     }
     println!("{}", t("Listo. Ya puedes abrir JARVIS.", &[]));
     Ok(())
@@ -572,6 +588,7 @@ mod tests {
     #[test]
     fn habla_el_idioma_del_ordenador() {
         assert_eq!(set_language("en_GB.UTF-8"), "en");
+        assert_eq!(["en_GB.UTF-8", "ca_ES@valencia", "en-US", "C\r\nx: y"].map(language_tag), ["en-GB", "ca-ES", "en-US", "Cxy"]);
         assert_eq!(t("De {0} a {1}", &["1", "2"]), "From 1 to 2");
         assert_eq!(native("Arrancando Docker..."), "Starting Docker...");
         assert_ne!(native("Docker ha fallado: x"), "Docker ha fallado: x");

@@ -25,11 +25,11 @@ pub fn token(dir: &Path) -> Res {
     Ok(token)
 }
 
-/// Asks the core something. Returns the HTTP status and the body.
-pub fn post(token: &str, path: &str, body: &str, wait: Duration) -> std::io::Result<(u16, String)> {
+/// Asks the core something. Returns the HTTP status and the body. `language` is the computer's, like "en-GB", or empty.
+pub fn post(token: &str, path: &str, body: &str, language: &str, wait: Duration) -> std::io::Result<(u16, String)> {
     let mut s = TcpStream::connect_timeout(&CORE, Duration::from_secs(3))?;
     s.set_read_timeout(Some(wait))?;
-    write!(s, "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
+    write!(s, "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nAccept-Language: {language}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
     let mut answer = String::new();
     s.read_to_string(&mut answer)?;
     let (head, body) = answer.split_once("\r\n\r\n").unwrap_or_default();
@@ -39,7 +39,7 @@ pub fn post(token: &str, path: &str, body: &str, wait: Duration) -> std::io::Res
 /// Tells the core what this computer has. It goes from here, so the interface never handles the keys.
 #[allow(dead_code)] // jarvis-cli shares this file and has nothing to tell
 pub fn tell(token: &str, body: &str) -> Res<()> {
-    match post(token, "/host", body, Duration::from_secs(5)) {
+    match post(token, "/host", body, "", Duration::from_secs(5)) {
         Ok((204, _)) => Ok(()),
         Ok((code, _)) => Err(format!("La infraestructura ha respondido: {code}")),
         Err(e) => Err(format!("Sin conexión con la infraestructura: {e}")),

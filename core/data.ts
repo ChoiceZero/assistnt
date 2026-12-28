@@ -1,22 +1,23 @@
 import { t } from '../shared/i18n'
 import { cleanRoutine, type Routine } from '../shared/routines'
 import { defaults, merge } from '../shared/settings'
+import { cleanSkill, type Skill } from '../shared/skills'
 import { fold } from '../shared/text'
 import { CATEGORIES, type Category, type Memory, type Settings, type Thread, type Turn } from '../shared/types'
 
 /** Goes up when an older JARVIS could not read the file. */
 const VERSION = 1
 
-export interface Backup { settings: Settings; memories: Pick<Memory, 'category' | 'text' | 'done' | 'updatedAt'>[]; routines: Routine[]; threads: Omit<Thread, 'id' | 'kept'>[] }
+export interface Backup { settings: Settings; memories: Pick<Memory, 'category' | 'text' | 'done' | 'updatedAt'>[]; routines: Routine[]; skills: Skill[]; threads: Omit<Thread, 'id' | 'kept'>[] }
 
 /** A file bigger than this is not read back, so it is not written either. */
 export const MAX = 20_000_000
 /** Everything the user has put in, except the keys: those never leave the application's native side. */
-export const exportData = ({ settings, memories, routines, threads }: Backup): string => {
+export const exportData = ({ settings, memories, routines, skills, threads }: Backup): string => {
   const text = JSON.stringify({
     app: 'jarvis', formatVersion: VERSION, exportedAt: new Date().toISOString(), settings,
     memories: memories.map(({ category, text, done, updatedAt }) => ({ category, text, done, updatedAt })),
-    routines: routines.map(({ name, steps, trigger, enabled, level }) => ({ name, steps, trigger, enabled, level })),
+    routines: routines.map(({ name, steps, trigger, enabled, level }) => ({ name, steps, trigger, enabled, level })), skills,
     threads: threads.map(({ title, at, messages }) => ({ title, at, messages })),
   }, null, 2)
   if (text.length > MAX) throw new Error(t`Tus datos no caben en una copia. Borra alguna conversación conservada y vuelve a intentarlo.`)
@@ -49,6 +50,8 @@ export function readBackup(text: string, now: Settings): Backup {
     const r: Routine = { ...cleanRoutine(raw), level: '', id: i + 1 }
     return names.has(fold(r.name)) ? [] : (names.add(fold(r.name)), [r])
   })
+  if (list(file.skills).length > 100) throw new Error(t`Ya hay cien habilidades.`)
+  const skills = [...new Map(list(file.skills).map(cleanSkill).map((s) => [s.name, s])).values()]
   const damaged = (): never => { throw new Error(t`El archivo está dañado: no se puede leer.`) }
   const threads = list(file.threads).map((raw) => {
     const { title, at } = raw ?? {}
@@ -61,5 +64,5 @@ export function readBackup(text: string, now: Settings): Backup {
     if (typeof title !== 'string' || !title || title.length > 60 || !Number.isSafeInteger(at) || !messages.length || messages.length % 2 || messages.length > 1000) damaged()
     return { title: title as string, at: at as number, messages }
   })
-  return { settings: { ...merge(defaults, file.settings), supervision: now.supervision }, memories, routines, threads }
+  return { settings: { ...merge(defaults, file.settings), supervision: now.supervision }, memories, routines, skills, threads }
 }

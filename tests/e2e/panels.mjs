@@ -3,7 +3,7 @@ import { check, finish, launch, profile, shots, step, talk, until } from './app.
 
 const PANELS = {
   ventanas: 'Ventanas', hilos: 'Hilos', ia: 'Inteligencia artificial', modelos: 'Modelos locales', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
-  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', datos: 'Tus datos', ayuda: 'Ayuda', acerca: 'Acerca de',
+  estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', habilidades: 'Habilidades', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', datos: 'Tus datos', ayuda: 'Ayuda', acerca: 'Acerca de',
 }
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'])
 await core.call('settings:patch', { voice: { wakeEnabled: false } })
@@ -90,6 +90,61 @@ if (native) await step('hilos de T3 Code: leer, contestar, abrir y empezar otro'
   await p.getByRole('button', { name: 'Empezar hilo' }).click()
   await p.getByRole('button', { name: 'revisa el README' }).waitFor()
   check(native.acts.some(([fn, a]) => fn === 't3_send' && a.thread === 'mcp:a' && a.message === 'sí'), 'escribe en otro hilo')
+})
+await step('órdenes con «/»: la lista, el teclado y lo que hacen', async () => {
+  const input = page.locator('.command input')
+  const { ask } = talk(() => page)
+  await input.fill('/')
+  await page.locator('.command .slash li').first().waitFor()
+  await page.screenshot({ path: join(shots, 'ordenes.png') })
+  await input.fill('/pan')
+  check((await page.locator('.command .slash li').allInnerTexts()).join().startsWith('/panel'), 'no filtra')
+  await input.press('Tab')
+  check((await input.inputValue()) === '/panel ', 'no la completa')
+  await input.pressSequentially('habilidades')
+  await input.press('Enter')
+  await page.waitForSelector('[data-panel=habilidades]')
+  check((await ask('/options voice.rate')).includes('voice.rate'), 'no enseña el ajuste')
+  const answer = ask('/options set voice.rate 1.2')
+  await page.click('dialog.confirm button.danger')
+  await answer
+  check((await core.call('settings:get')).voice.rate === 1.2, 'no cambia el ajuste')
+  await core.call('settings:patch', { voice: { rate: 1 } })
+  check(/a mano/.test(await ask('/options set supervision.level aceptar')), 'deja cambiar la supervisión')
+  check((await core.call('settings:get')).supervision.level === 'elegir', 'ha cambiado la supervisión')
+  check(/No conozco/.test(await ask('/inventada')), 'no dice que no existe')
+})
+await step('habilidades: abrir un SKILL.md, usarla con «/», pausarla y borrarla', async () => {
+  const p = page.locator('[data-panel=habilidades]')
+  await p.locator('input[type=file]').setInputFiles({ name: 'SKILL.md', mimeType: 'text/markdown', buffer: Buffer.from('---\nname: resumen\ndescription: Resume la semana\n---\nResponde en tres frases.\n') })
+  check((await p.getByLabel('Instrucciones').inputValue()).includes('tres frases'), 'no lo lee')
+  check(!(await core.call('skills:list')).length, 'la guarda sin preguntar')
+  await p.getByRole('button', { name: 'Guardar' }).click()
+  await p.getByLabel('Activa: resumen').waitFor()
+  await page.fill('.command input', '/res')
+  await page.locator('.command .slash li', { hasText: 'Resume la semana' }).waitFor()
+  await page.fill('.command input', '')
+  await page.waitForTimeout(350)
+  await page.screenshot({ path: join(shots, 'habilidades.png') })
+  await p.getByLabel('Activa: resumen').click()
+  await until(async () => !(await core.call('skills:list'))[0].enabled, 'no la pausa')
+  await p.getByRole('button', { name: 'Borrar', exact: true }).click()
+  await p.getByRole('button', { name: 'Borrar', exact: true }).click()
+  await p.getByText('Todavía no hay ninguna').waitFor()
+})
+if (native) await step('plugins de un agente: verlos, instalar con el botón y pedir permiso con «/»', async () => {
+  const p = page.locator('[data-panel=habilidades]')
+  await p.getByRole('button', { name: 'Ver los instalados' }).click()
+  await p.getByText('revisor@equipo 1.0').waitFor()
+  await p.getByLabel('Nombre, o dirección del origen').fill('otro@equipo')
+  await p.getByRole('button', { name: 'Instalar' }).click()
+  await p.getByText('Instalado: otro@equipo').waitFor()
+  const answer = talk(() => page).ask('/plugins claude install nuevo@equipo')
+  await page.locator('dialog.confirm', { hasText: '¿Instalo «nuevo@equipo» en Claude Code?' }).waitFor()
+  await page.screenshot({ path: join(shots, 'plugin-permiso.png') })
+  await page.click('dialog.confirm button:has-text("No")')
+  await answer
+  check(!native.acts.some(([fn, a]) => fn === 'agent_extend' && a.name === 'nuevo@equipo'), 'instala sin permiso')
 })
 await step('sin errores en la consola', async () => {
   const real = errors.filter((e) => !/Failed to load resource/.test(e))

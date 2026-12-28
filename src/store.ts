@@ -50,6 +50,7 @@ export interface State {
   pull: { model: string; status: string; percent: number } | null
   memoryVersion: number
   routinesVersion: number
+  skillsVersion: number
   threadsVersion: number
 }
 
@@ -68,6 +69,7 @@ export const PANEL_DEFAULTS: Record<PanelId, PanelLayout> = {
   gestos: panel(0.8, 0.5, 400, 540),
   herramientas: panel(0.76, 0.5, 460, 540),
   agentes: panel(0.74, 0.5, 480, 580),
+  habilidades: panel(0.74, 0.5, 480, 620),
   configuracion: panel(0.72, 0.5, 500, 620),
   escritorio: panel(0.74, 0.5, 480, 560),
   telefono: panel(0.8, 0.5, 400, 640),
@@ -93,7 +95,7 @@ function remembered(): Settings {
 let state: State = {
   language: language(), settings: remembered(), host: null, infra: { state: 'starting', detail: '' }, ai: null, speech: null, mic: 'off', micError: '', hearing: false, awaiting: false, transcribing: false,
   thinking: false, speaking: false, executing: 0, failed: false, heard: '', camera: 'DISABLED', cameraError: '', hands: false,
-  handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, windows: [], shown: '', setup: false, confirm: null, countdown: '', pull: null, memoryVersion: 0, routinesVersion: 0, threadsVersion: 0,
+  handCount: 0, gesture: null, messages: [], panels: PANEL_DEFAULTS, order: ['estado', 'conversacion'], menu: false, windows: [], shown: '', setup: false, confirm: null, countdown: '', pull: null, memoryVersion: 0, routinesVersion: 0, skillsVersion: 0, threadsVersion: 0,
 }
 const listeners = new Set<() => void>()
 export const get = () => state

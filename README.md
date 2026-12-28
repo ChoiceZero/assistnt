@@ -84,6 +84,25 @@ Whatever does not fit a fixed order is interpreted by the AI, which can use the 
 
 With the camera on: an open hand opens the menu, a fist closes it, a pinch presses or drags, a moving hand scrolls the active panel, and moving both hands apart or together changes its size.
 
+## Commands and skills
+
+Type `/` where you give orders and the list appears. These commands are the same in every language and work without any AI. The ones that `jarvis-cli` also has are called the same.
+
+| Commands | What they do |
+|---|---|
+| `/panel`, `/mode`, `/help` | Open a panel, change the mode, open the help |
+| `/options`, `/model`, `/status`, `/update` | See or change the settings and the AI model, see what is running, look for a new version |
+| `/new`, `/threads`, `/keep` | Start, find or keep a conversation |
+| `/skills`, `/plugins` | Manage your skills and the plugins of your agents |
+| `/routines`, `/run`, `/tasks` | Your routines and pending tasks |
+| `/power`, `/restart`, `/stop`, `/quit` | The computer, the server and JARVIS itself |
+
+You can also ask the AI for any of this in your own words. It asks for permission before changing a setting. The level of supervision, the addresses your data goes to and the voice control of the camera are only changed by hand.
+
+A **skill** is a set of instructions for one kind of task, for example how you like your weekly summary. You create it in the **Skills** panel, open a `SKILL.md` file there, or ask for it: “save a skill that sums up my week in three sentences”. The AI uses it when it fits what you ask, or you type `/` and its name. Only the text of a `SKILL.md` is used: the scripts that may come with it do not run.
+
+The **plugins** of Claude Code, Codex, OpenCode, Gemini CLI, GitHub Copilot CLI, Hermes and OpenClaw are managed in the same panel or by asking: “install the plugin X in Claude Code”. JARVIS uses the commands of each agent, so it can do what that agent offers. They extend the agent, not JARVIS. A plugin is somebody else's code running with your permissions, so JARVIS asks for permission when an order or the AI installs one or turns one on. The buttons of the panel act at once.
+
 ## Routines and automations
 
 A routine is a list of orders, the same ones you would say aloud, one per line. Besides, «di...» (say...) reads a text aloud and «espera 10 segundos» (wait 10 seconds) makes a pause. You create them in the **Routines** panel or by speaking, and they start:

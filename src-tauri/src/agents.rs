@@ -17,33 +17,55 @@ struct Agent {
     url: &'static str,
     /// Read-only questions, as fixed argument lists.
     info: &'static [(&'static str, &'static [&'static str])],
+    /// Its own commands for plugins and skills. The name goes last. None of these flags skips a check of the agent
+    /// that JARVIS has not already made by asking: what still needs an answer fails and says so.
+    extend: &'static [(&'static str, &'static [&'static str])],
 }
 
-const NONE: Agent = Agent { id: "", label: "", bin: "", read: &[], edit: &[], as_arg: false, own_permissions: false, url: "", info: &[] };
+const NONE: Agent = Agent { id: "", label: "", bin: "", read: &[], edit: &[], as_arg: false, own_permissions: false, url: "", info: &[], extend: &[] };
 const AGENTS: &[Agent] = &[
     Agent { id: "claude", label: "Claude Code", bin: "claude", url: "https://code.claude.com",
-        read: &["-p", "--permission-mode", "plan"], edit: &["-p", "--permission-mode", "acceptEdits"], ..NONE },
+        read: &["-p", "--permission-mode", "plan"], edit: &["-p", "--permission-mode", "acceptEdits"],
+        extend: &[("plugin listar", &["plugin", "list"]), ("plugin instalar", &["plugin", "install"]), ("plugin activar", &["plugin", "enable"]),
+            ("plugin desactivar", &["plugin", "disable"]), ("plugin quitar", &["plugin", "uninstall"]), ("plugin origen", &["plugin", "marketplace", "add"])], ..NONE },
     Agent { id: "codex", label: "Codex", bin: "codex", url: "https://github.com/openai/codex",
         read: &["exec", "--skip-git-repo-check", "--color", "never", "--sandbox", "read-only", "-"],
-        edit: &["exec", "--skip-git-repo-check", "--color", "never", "--sandbox", "workspace-write", "-"], ..NONE },
+        edit: &["exec", "--skip-git-repo-check", "--color", "never", "--sandbox", "workspace-write", "-"],
+        extend: &[("plugin listar", &["plugin", "list"]), ("plugin instalar", &["plugin", "add"]), ("plugin quitar", &["plugin", "remove"]),
+            ("plugin origen", &["plugin", "marketplace", "add"])], ..NONE },
     Agent { id: "opencode", label: "OpenCode", bin: "opencode", url: "https://opencode.ai",
-        read: &["run", "--agent", "plan"], edit: &["run"], ..NONE },
+        read: &["run", "--agent", "plan"], edit: &["run"],
+        extend: &[("plugin listar", &["plugin", "list"]), ("plugin instalar", &["plugin", "add"]), ("plugin quitar", &["plugin", "remove"])], ..NONE },
     Agent { id: "gemini", label: "Gemini CLI", bin: "gemini", url: "https://github.com/google-gemini/gemini-cli",
-        read: &["--skip-trust", "--approval-mode", "plan"], edit: &["--skip-trust", "--approval-mode", "auto_edit"], ..NONE },
+        read: &["--skip-trust", "--approval-mode", "plan"], edit: &["--skip-trust", "--approval-mode", "auto_edit"],
+        extend: &[("plugin listar", &["extensions", "list"]), ("plugin instalar", &["extensions", "install", "--consent", "--skip-settings"]), ("plugin activar", &["extensions", "enable"]),
+            ("plugin desactivar", &["extensions", "disable"]), ("plugin quitar", &["extensions", "uninstall"]),
+            ("habilidad listar", &["skills", "list"]), ("habilidad instalar", &["skills", "install", "--consent"]), ("habilidad activar", &["skills", "enable"]),
+            ("habilidad desactivar", &["skills", "disable"]), ("habilidad quitar", &["skills", "uninstall"])], ..NONE },
     Agent { id: "copilot", label: "GitHub Copilot CLI", bin: "copilot", url: "https://github.com/github/copilot-cli",
         // Denials win over whatever the user has allowed for good.
-        read: &["-s", "--no-ask-user", "--deny-tool=write", "--deny-tool=shell"], edit: &["-s", "--no-ask-user", "--allow-tool=write"], ..NONE },
+        read: &["-s", "--no-ask-user", "--deny-tool=write", "--deny-tool=shell"], edit: &["-s", "--no-ask-user", "--allow-tool=write"],
+        extend: &[("plugin listar", &["plugin", "list"]), ("plugin instalar", &["plugin", "install"]), ("plugin activar", &["plugin", "enable"]),
+            ("plugin desactivar", &["plugin", "disable"]), ("plugin quitar", &["plugin", "uninstall"]), ("plugin origen", &["plugin", "marketplace", "add"]),
+            ("habilidad listar", &["skill", "list"]), ("habilidad instalar", &["skill", "add"]), ("habilidad activar", &["skill", "enable"]),
+            ("habilidad desactivar", &["skill", "disable"]), ("habilidad quitar", &["skill", "remove"])], ..NONE },
     Agent { id: "aider", label: "Aider", bin: "aider", url: "https://aider.chat", as_arg: true,
         read: &["--yes", "--no-git", "--no-pretty", "--dry-run", "--message"], edit: &["--yes", "--no-git", "--no-pretty", "--message"], ..NONE },
     Agent { id: "grok", label: "Grok CLI", bin: "grok", url: "https://docs.grok.com/build", as_arg: true,
         read: &["--deny", "Edit", "--deny", "Bash", "--deny", "MCPTool", "-p"], edit: &["--always-approve", "-p"], ..NONE },
     Agent { id: "hermes", label: "Hermes Agent", bin: "hermes", url: "https://github.com/NousResearch/hermes-agent", as_arg: true,
         read: &["-z"], edit: &["-z"], own_permissions: true,
-        info: &[("estado", &["status"]), ("habilidades", &["skills", "list"]), ("programadas", &["cron", "list"]), ("destinos", &["send", "--list"])] },
+        info: &[("estado", &["status"]), ("habilidades", &["skills", "list"]), ("programadas", &["cron", "list"]), ("destinos", &["send", "--list"])],
+        extend: &[("plugin listar", &["plugins", "list"]), ("plugin buscar", &["plugins", "search"]), ("plugin instalar", &["plugins", "install", "--no-enable"]), ("plugin activar", &["plugins", "enable"]),
+            ("plugin desactivar", &["plugins", "disable"]), ("plugin quitar", &["plugins", "remove"]),
+            ("habilidad listar", &["skills", "list"]), ("habilidad buscar", &["skills", "search"]), ("habilidad instalar", &["skills", "install", "--yes"]), ("habilidad quitar", &["skills", "uninstall", "--yes"])] },
     Agent { id: "openclaw", label: "OpenClaw (Moltbot)", bin: "openclaw", url: "https://openclaw.ai",
         read: &["agent", "--session-key", "jarvis", "--message-file", "-"], edit: &["agent", "--session-key", "jarvis", "--message-file", "-"],
         own_permissions: true,
-        info: &[("estado", &["health"]), ("habilidades", &["skills", "list", "--eligible"]), ("programadas", &["cron", "list"])], ..NONE },
+        info: &[("estado", &["health"]), ("habilidades", &["skills", "list", "--eligible"]), ("programadas", &["cron", "list"])],
+        extend: &[("plugin listar", &["plugins", "list"]), ("plugin buscar", &["plugins", "search"]), ("plugin instalar", &["plugins", "install"]), ("plugin activar", &["plugins", "enable"]),
+            ("plugin desactivar", &["plugins", "disable"]), ("plugin quitar", &["plugins", "uninstall", "--force"]),
+            ("habilidad listar", &["skills", "list"]), ("habilidad buscar", &["skills", "search"]), ("habilidad instalar", &["skills", "install"])], ..NONE },
     // Each task is a thread in its own application, where the user can follow it.
     Agent { id: "t3", label: "T3 Code", bin: "t3", url: "https://t3.codes",
         read: &["thread", "start", ".", "-", "--wait"], edit: &["thread", "start", ".", "-", "--wait"], own_permissions: true, ..NONE },
@@ -51,12 +73,12 @@ const AGENTS: &[Agent] = &[
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AgentInfo { pub id: &'static str, label: &'static str, pub installed: bool, own_permissions: bool, info: Vec<&'static str>, url: &'static str }
+pub struct AgentInfo { pub id: &'static str, label: &'static str, pub installed: bool, own_permissions: bool, info: Vec<&'static str>, extend: Vec<&'static str>, url: &'static str }
 
 pub fn list() -> Vec<AgentInfo> {
     AGENTS.iter().map(|a| AgentInfo {
         id: a.id, label: a.label, installed: which(a.bin).is_some(), own_permissions: a.own_permissions,
-        info: a.info.iter().map(|(name, _)| *name).collect(), url: a.url,
+        info: a.info.iter().map(|(name, _)| *name).collect(), extend: a.extend.iter().map(|(name, _)| *name).collect(), url: a.url,
     }).collect()
 }
 
@@ -163,6 +185,25 @@ pub fn info(id: &str, what: &str, folder: &Path, stop: &Stop) -> Res {
     exec(a, args, &[], "", folder, Duration::from_secs(60), stop)
 }
 
+/// Plugins and skills, through the agent's own commands. `kind` and `action` are the words of the tables above.
+pub fn extend(id: &str, kind: &str, action: &str, name: Option<&str>, folder: &Path, stop: &Stop) -> Res {
+    let a = find(id)?;
+    let what = format!("{kind} {action}");
+    let (_, args) = a.extend.iter().find(|(name, _)| *name == what).ok_or_else(|| format!("{} no ofrece «{what}».", a.label))?;
+    let texts = match (action, name) {
+        ("listar", _) => vec![],
+        (_, None) => return Err(format!("Falta «{}».", "name")),
+        ("buscar", Some(words)) => vec![words],
+        // Nothing that could be read as an option, nor a folder of this computer.
+        (_, Some(name)) if name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '@') && name.len() <= 200 && name.chars().all(|c| c.is_ascii_alphanumeric() || "@/:._+#-".contains(c)) => vec![name],
+        _ => return Err("Ese nombre no vale. Usa el del plugin, «plugin@origen», «usuario/repositorio» o su dirección.".into()),
+    };
+    let r = launch(a, args, &texts, "", folder, Duration::from_secs(5 * 60), stop)?;
+    let said = answer(a, &r)?;
+    // Some say everything, also what went wrong, where errors go.
+    Ok(if plain(&r.out).is_empty() && !r.err.is_empty() { tail(&r.err, 1500).into() } else { said })
+}
+
 pub fn send(id: &str, channel: &str, target: Option<&str>, message: &str, folder: &Path, stop: &Stop) -> Res {
     if channel.is_empty() || !channel.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || (c == '-' && !channel.starts_with('-'))) {
         return Err("El canal no es válido.".into());
@@ -249,6 +290,15 @@ pub mod tests {
         fake("openclaw", ECHO);
         assert_eq!(json(info("openclaw", "estado", dir, &stop))["args"][0], "health");
         assert!(info("openclaw", "destinos", dir, &stop).unwrap_err().contains("no ofrece"));
+        let extend = |id: &str, kind: &str, action: &str, name: Option<&str>| extend(id, kind, action, name, dir, &stop);
+        assert_eq!(json(extend("openclaw", "plugin", "quitar", Some("@ana/x")))["args"], serde_json::json!(["plugins", "uninstall", "--force", "@ana/x"]));
+        assert_eq!(json(extend("openclaw", "habilidad", "buscar", Some("--x y")))["args"][2], " --x y");
+        assert_eq!(json(extend("codex", "plugin", "listar", Some("sobra")))["args"], serde_json::json!(["plugin", "list"]));
+        assert!(extend("codex", "habilidad", "instalar", Some("x")).unwrap_err().contains("no ofrece"));
+        for bad in ["--force", "a b", "a;b", "a&calc", "a%PATH%", "../x", ""] {
+            assert!(extend("codex", "plugin", "instalar", Some(bad)).unwrap_err().contains("no vale"), "{bad}");
+        }
+        assert!(extend("codex", "plugin", "instalar", None).unwrap_err().contains("Falta"));
         assert_eq!(send("openclaw", "telegram", Some("@ana"), "--hola", dir, &stop).unwrap(), "Mensaje enviado por telegram.");
         assert_eq!(send("openclaw", "telegram", Some("@ana"), "dos\nlíneas", dir, &stop).is_err(), cfg!(windows));
         assert!(send("hermes", "telegram", None, "hola", dir, &stop).is_ok());

@@ -413,6 +413,64 @@ describe('línea de órdenes', () => {
   })
 })
 
+describe('habilidades, ajustes y plugins al pedirlos', () => {
+  it('la IA los maneja, y pregunta con todo a la vista', async () => {
+    await tell({ agents: ['claude'] })
+    const act = vi.fn((_fn: string, _args: Record<string, string>) => 'Hecho.')
+    const asked: string[] = []
+    const c = await client(act)
+    c.ws.on('message', (raw) => {
+      const { event } = JSON.parse(String(raw))
+      if (event?.name === 'confirm') asked.push(event.arg)
+    })
+    const say = async (text: string) => (await c.call('assistant:send', text)).text as string
+    await c.call('skills:save', '', { name: 'breve', description: 'Responde corto', body: 'Una frase.', enabled: true })
+    expect((await c.call('tools:list')).some((x: { name: string }) => x.name === 'use_skill')).toBe(true)
+    expect(await say('/skills')).toContain('breve: Responde corto')
+    expect(await say('/skills off breve')).toContain('pausada')
+    expect(await say('/breve hola')).toContain('No conozco')
+    expect(asked).toEqual([])
+    expect(await say('/skills remove breve')).toContain('He borrado')
+    expect(await c.call('skills:list')).toEqual([])
+
+    expect(await say('/options set voice.rate 1.2')).toBe('Ajuste cambiado. Velocidad: 1.2')
+    expect(await say('/options velocidad')).toContain('Velocidad: 1.2 (voice.rate)')
+    expect(await say('/options reset voice.rate')).toContain('Velocidad: 1')
+    const questions = asked.length
+    expect(await say('/options set voice.rate 9')).toContain('no es un valor válido')
+    for (const path of ['supervision.level aceptar', 'Supervision.Level aceptar', 'ai.baseUrl http://x', 'ai.headroomUrl http://x', 'email.server x', 'camera.voiceControl si']) expect(await say(`/options set ${path}`)).toContain('a mano')
+    expect(asked).toHaveLength(questions)
+
+    expect(await say('/plugins claude')).toBe('Hecho.')
+    expect(asked).toHaveLength(questions)
+    await say('/plugins claude install x@y')
+    expect(asked.at(-1)).toContain('¿Instalo «x@y» en Claude Code? Es código de otra persona')
+    expect(act).toHaveBeenLastCalledWith('agent_extend', { agent: 'claude', kind: 'plugin', action: 'instalar', name: 'x@y' })
+    expect(await say('/status')).toContain('Inteligencia: Ollama')
+    await tell({})
+  })
+  it('sin permiso no instala nada', async () => {
+    await tell({ agents: ['claude'] })
+    const act = vi.fn(() => '')
+    const c = await client(act, 'no')
+    expect((await c.call('assistant:send', '/plugins claude install x@y')).text).toContain('Cancelado')
+    expect(act).not.toHaveBeenCalled()
+    await tell({})
+  })
+})
+
+it('sin ninguna ventana, los errores salen en el idioma del terminal', async () => {
+  const fail = async (tag: string) => {
+    const res = await fetch(`http://127.0.0.1:${core.port}/call`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'accept-language': tag }, body: JSON.stringify({ id: 1, channel: 'options:set', args: ['voice.rate', '9'] }) })
+    return (await res.json() as { error: string }).error
+  }
+  await vi.waitFor(async () => expect(await fail('en-GB')).toBe('“9” is not a valid value for voice.rate.')) // once the last window has gone
+  expect(await fail('C')).toContain('not a valid')
+  const c = await client() // what the window says is what counts
+  await c.call('app:hello', 'Europe/Madrid', 'es-ES')
+  expect(await fail('en-GB')).toContain('no es un valor válido')
+})
+
 describe('servicios', () => {
   it('busca en Internet', async () => {
     const c = await client()

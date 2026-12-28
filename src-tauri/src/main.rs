@@ -180,6 +180,7 @@ impl Host {
                 agents::task(need("agent")?, need("task")?, false, &dir, &self.chat)
             }
             "agent_info" => agents::info(need("agent")?, need("what")?, &dir, &self.stop),
+            "agent_extend" => agents::extend(need("agent")?, need("kind")?, need("action")?, maybe("name"), &dir, &self.stop),
             "agent_send" => agents::send(need("agent")?, need("channel")?, maybe("target"), need("message")?, &dir, &self.stop),
             // The panel asks every few seconds: stopping an agent must not show as a failure there.
             "t3_list" | "t3_show" => agents::t3(function, maybe("thread"), "", &dir, &process::Stop::default()),
