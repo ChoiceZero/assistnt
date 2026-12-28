@@ -1,8 +1,8 @@
-FROM node:24-trixie-slim AS engines
+FROM node:26-trixie-slim AS engines
 COPY engines.mjs /
 RUN node /engines.mjs /speech
 
-FROM node:24-trixie-slim
+FROM node:26-trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY --from=engines /speech /speech
 COPY core.mjs licencias.md /app/
