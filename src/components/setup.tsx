@@ -38,7 +38,7 @@ export function Setup() {
         </label>
         <label>{t`Cómo quieres que te llame`}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" /></label>
         <label className="check"><input type="checkbox" checked={mic} onChange={(e) => setMic(e.target.checked)} />{t`Usar el micrófono`}</label>
-        <p className="note">{t`Windows puede pedirte permiso al terminar. Lo que oye se convierte en texto en tu ordenador, y lo que no va dirigido a «Jarvis» se olvida.`}</p>
+        <p className="note">{t`El ordenador puede pedirte permiso al terminar. Lo que oye se convierte en texto aquí mismo, y lo que no va dirigido a «Jarvis» se olvida.`}</p>
         {missing
           ? <label className="check"><input type="checkbox" checked={model} onChange={(e) => setModel(e.target.checked)} />{t`Descargar ahora el modelo de IA (${ai.model}, 1,9 GB)`}</label>
           : !ai?.modelReady && <p className="note">{t`El motor de IA todavía no responde. Podrás elegirlo en el panel Inteligencia artificial.`}</p>}

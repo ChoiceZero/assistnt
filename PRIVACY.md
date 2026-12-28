@@ -5,7 +5,7 @@ JARVIS no tiene servidores propios ni cuentas, y quienes lo desarrollan no recib
 ## Qué guarda y dónde
 
 - En un volumen de Docker de tu ordenador, `jarvis_data`: los recuerdos y tareas que le pides guardar, las rutinas, las habilidades, los ajustes, las últimas mil acciones con su resultado y cuántas órdenes das cada día. También los modelos de voz que descargues.
-- En el Administrador de credenciales de Windows: las claves y contraseñas que escribes. Cada una se envía solo a su servidor.
+- En el Administrador de credenciales de Windows, o en el llavero de tu escritorio en Linux: las claves y contraseñas que escribes. Cada una se envía solo a su servidor.
 - En la carpeta de datos de la aplicación: los programas autorizados, la carpeta de trabajo de los agentes, los últimos ajustes de pantalla y si permitiste el micrófono y la cámara.
 - En el registro de Docker, hasta diez megas: errores técnicos, que pueden incluir parte de un mensaje de error.
 - Las conversaciones se olvidan al volver a abrir JARVIS. Solo se guardan en ese volumen las que marques para conservar en el panel Hilos, o todas si activas ese ajuste.

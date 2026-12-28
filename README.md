@@ -2,9 +2,9 @@
 
 # J.A.R.V.I.S.
 
-A personal assistant for Windows 10 and 11 with voice, memory, control of the desktop and the phone, hand gestures and a holographic interface. The voice, the vision, the memory and the AI run on your computer. Something only leaves for the Internet if you choose an external service, search the web, read your mail or give work to an agent that uses it. The **Security** panel shows at any time what can leave.
+A personal assistant for Windows 10 and 11, and for Linux, with voice, memory, control of the desktop and the phone, hand gestures and a holographic interface. The voice, the vision, the memory and the AI run on your computer. Something only leaves for the Internet if you choose an external service, search the web, read your mail or give work to an agent that uses it. The **Security** panel shows at any time what can leave.
 
-The application is a Tauri window. Everything that does not need Windows (the AI, the voice, the memory and the search) lives apart, in Docker containers that it starts by itself.
+The application is a Tauri window. Everything that does not need your desktop (the AI, the voice, the memory and the search) lives apart, in Docker containers that it starts by itself.
 
 The interface speaks Spanish, English, Basque, Galician and Catalan. The other documents in this repository are in Spanish.
 
@@ -49,7 +49,12 @@ On Windows it is at `%LOCALAPPDATA%\JARVIS\jarvis-cli.exe`, which is not added t
 
 ### On Linux and on ARM
 
-JARVIS is made for Windows. On Linux, Docker Engine and its Compose plugin are enough, and your user must be allowed to use `docker`. There it does not manage windows, does not open the Windows programs on its list and does not store keys, so mail, images and the AI engines that need a key do not work. Ollama, the agents you already have, the memory, the routines and the files do. The microphone and the camera have not been tried.
+On Linux, Docker Engine and its Compose plugin are enough, and your user must be allowed to use `docker`. The rest works as on Windows, with these differences:
+
+- **Windows of other programs.** JARVIS lists, moves and closes them, and shows them in its **Windows** panel, on any desktop with X11 and on KDE Plasma 6 with Wayland. GNOME, Sway and other desktops with Wayland do not let one program manage the windows of another: there, programs open in their usual place.
+- **Keys** are stored in the keyring of your desktop, such as GNOME Keyring or KWallet. Without one, JARVIS says so and does not store them.
+- **Hands and gestures** are analysed in the window itself, so they take more of the processor. Without a graphics card, they need up to half a minute to start.
+- **Programs** are the ones you have: «abre la calculadora» opens KCalc on KDE and the GNOME calculator on GNOME.
 
 On ARM processors Docker has to emulate the core's container, because Whisper and Piper are not published for them. Nobody has tried it yet.
 
@@ -114,7 +119,7 @@ A routine is a list of orders, the same ones you would say aloud, one per line. 
 - when mail arrives, if you have connected your account (it is checked every five minutes);
 - when a program's window opens.
 
-They only work while JARVIS is open, and the times that pass while it is closed are not made up for. In the same panel you can make it open when you sign in to Windows. Each routine can have its own level of supervision.
+They only work while JARVIS is open, and the times that pass while it is closed are not made up for. In the same panel you can make it open when you sign in. Each routine can have its own level of supervision.
 
 ## Supervision
 
@@ -174,11 +179,11 @@ The **Local models** panel changes what runs on your computer, without restartin
 
 In **Artificial intelligence** you can change the engine. On your computer: Ollama, LM Studio, llama.cpp and vLLM. External, with your own key: Claude, OpenAI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI and any server compatible with OpenAI. With **Claude Code (your session)** or **Codex (your session)** the brain is the program you already have installed, with no separate key; it is slower and cannot use JARVIS's functions, although the fixed orders still work.
 
-An external engine receives the conversation, the related memories and the results of the functions it uses, and is usually paid. The key is stored in the Windows Credential Manager and is only sent to the server you typed it for. The default Claude model, Claude Opus 5.6, requires Anthropic to keep the data for 30 days.
+An external engine receives the conversation, the related memories and the results of the functions it uses, and is usually paid. The key is stored in the Windows Credential Manager, or in the keyring of your desktop on Linux, and is only sent to the server you typed it for. The default Claude model, Claude Opus 5.6, requires Anthropic to keep the data for 30 days.
 
 ## Hermes and Moltbot
 
-Moltbot is now called OpenClaw; JARVIS understands both names. With Hermes Agent or OpenClaw installed on Windows you can:
+Moltbot is now called OpenClaw; JARVIS understands both names. With Hermes Agent or OpenClaw installed you can:
 
 - **Use them as the engine.** Hermes: `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in `~/.hermes/.env`, and `hermes gateway`. OpenClaw: turn on `gateway.http.endpoints.chatCompletions.enabled`. Paste the key or the token in the panel.
 - **Give them tasks** and check their status, skills and scheduled tasks (and the message destinations, in Hermes) from the **Agents** panel or by speaking.

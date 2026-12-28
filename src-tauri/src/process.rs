@@ -36,7 +36,23 @@ pub fn command(file: &PathBuf) -> Command {
     std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // no console window
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    #[cfg(unix)]
+    if let Some(own) = env::var_os("APPDIR") {
+        outside(&mut c, &own.to_string_lossy());
+    }
     c
+}
+/// An AppImage points the system at the libraries it carries, and with those other programs break.
+#[cfg(unix)]
+fn outside(c: &mut Command, own: &str) {
+    for (name, value) in env::vars_os().filter_map(|(k, v)| Some((k, v.into_string().ok()?))) {
+        if value.contains(own) {
+            let rest = value.split(':').filter(|part| !part.is_empty() && !part.starts_with(own)).collect::<Vec<_>>().join(":");
+            if rest.is_empty() { c.env_remove(name) } else { c.env(name, rest) };
+        }
+    }
+    // Its own start-up script chooses these.
+    c.env_remove("GDK_BACKEND").env_remove("GTK_THEME");
 }
 
 /// The launcher starts other processes: stop the whole tree.
@@ -131,6 +147,16 @@ pub fn write_private(path: &PathBuf, text: &str) -> Res<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn otros_programas_no_reciben_las_bibliotecas_del_appimage() {
+        let path = env::var("PATH").unwrap();
+        let first = env::split_paths(&path).next().unwrap();
+        let mut c = Command::new("/bin/sh");
+        outside(&mut c, first.to_str().unwrap());
+        let given = c.get_envs().find(|(k, _)| *k == "PATH").unwrap().1.unwrap().to_str().unwrap();
+        assert!(!env::split_paths(given).any(|p| p.starts_with(&first)) && !given.is_empty());
+        assert!(c.get_envs().any(|(k, v)| k == "GDK_BACKEND" && v.is_none()));
+    }
     #[test]
     fn lo_que_deja_un_lanzador_no_alarga_el_plazo() {
         let mut c = command(&PathBuf::from("/bin/sh"));

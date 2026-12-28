@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { check, finish, launch, profile, shots, step, talk, until } from './app.mjs'
 
 const PANELS = {
-  ventanas: 'Ventanas', hilos: 'Hilos', ia: 'Inteligencia artificial', modelos: 'Modelos locales', memoria: 'Memoria', sistema: 'Sistema Windows', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
+  ventanas: 'Ventanas', hilos: 'Hilos', ia: 'Inteligencia artificial', modelos: 'Modelos locales', memoria: 'Memoria', sistema: 'Sistema', camara: 'Cámara', gestos: 'Gestos', herramientas: 'Herramientas', agentes: 'Agentes',
   estado: 'Estado general', escritorio: 'Escritorio', telefono: 'Teléfono', conexiones: 'Conexiones', seguridad: 'Seguridad', rutinas: 'Rutinas', habilidades: 'Habilidades', supervision: 'Supervisión', configuracion: 'Configuración', ajustes: 'Todos los ajustes', datos: 'Tus datos', ayuda: 'Ayuda', acerca: 'Acerca de',
 }
 const { page, errors, core, native, close } = await launch(profile(), ['--use-fake-device-for-media-stream'])

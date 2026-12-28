@@ -1,4 +1,4 @@
-//! Keys, in the Windows Credential Manager. Each one remembers the only server it may be sent to.
+//! Keys, in the Windows Credential Manager or in the keyring of the Linux session. Each one remembers the only server it may be sent to.
 use crate::desktop::Res;
 use serde::{Deserialize, Serialize};
 
@@ -9,15 +9,12 @@ pub struct Secret {
     pub value: String,
 }
 
-#[cfg(windows)]
 fn entry(id: &str) -> Res<keyring::Entry> {
-    keyring::Entry::new("com.choicezero.jarvis", id).map_err(|e| format!("No puedo usar el almacén de Windows: {e}"))
+    keyring::Entry::new("com.choicezero.jarvis", id).map_err(|e| format!("No puedo usar el almacén de claves del sistema: {e}"))
 }
-#[cfg(windows)]
 pub fn get(id: &str) -> Option<Secret> {
     serde_json::from_str(&entry(id).ok()?.get_password().ok()?).ok()
 }
-#[cfg(windows)]
 pub fn set(id: &str, secret: Option<Secret>) -> Res<()> {
     let e = entry(id)?;
     match secret {
@@ -26,19 +23,11 @@ pub fn set(id: &str, secret: Option<Secret>) -> Res<()> {
     }.map_err(|e| format!("No he podido guardar la clave: {e}"))
 }
 
-#[cfg(not(windows))]
-pub fn get(_: &str) -> Option<Secret> {
-    None
-}
-#[cfg(not(windows))]
-pub fn set(_: &str, _: Option<Secret>) -> Res<()> {
-    Err("Este sistema no permite cifrar la clave, así que no la guardo.".into())
-}
-
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
+    #[cfg_attr(not(windows), ignore = "needs an open keyring, and writes in it")]
     fn guarda_y_borra() {
         set("prueba", Some(Secret { host: "h".into(), value: "ñ".into() })).unwrap();
         assert_eq!(get("prueba").unwrap().value, "ñ");

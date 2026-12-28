@@ -16,7 +16,7 @@
 
 ## Maneja los paneles con la mano
 
-1. Pulsa **Cámara** en la barra de la izquierda y después **Activar cámara**. Windows puede pedirte permiso.
+1. Pulsa **Cámara** en la barra de la izquierda y después **Activar cámara**. El ordenador puede pedirte permiso.
 2. Enseña la mano abierta y quieta: se abre el menú con todos los paneles.
 3. Junta el pulgar y el índice sobre un botón para pulsarlo. Mantén la pinza sobre el título de un panel para arrastrarlo.
 4. Cierra el puño para cerrar el menú o el panel activo. Si la pinza falla, pulsa **Calibrar la pinza** en el panel Gestos.

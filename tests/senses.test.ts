@@ -159,7 +159,7 @@ describe('GestureEngine', () => {
 it('apagar la cámara anula un encendido a medias', async () => {
   const track = { stop: vi.fn(), onended: null }
   let grant = (_: unknown) => {}
-  vi.stubGlobal('document', { createElement: () => ({ play: async () => {} }) })
+  vi.stubGlobal('document', { body: { append: () => {} }, createElement: () => ({ play: async () => {} }) })
   vi.stubGlobal('navigator', { mediaDevices: { enumerateDevices: async () => [{ kind: 'videoinput' }], getUserMedia: () => new Promise((ok) => (grant = ok)) } })
   const camera = new CameraManager(() => {})
   const starting = camera.start({ deviceId: '', width: 640, fps: 30 })

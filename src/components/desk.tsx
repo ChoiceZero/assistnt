@@ -106,7 +106,7 @@ export function Security() {
       <h3>{t`Claves guardadas`}</h3>
       {!s.host?.secrets.length && <p className="empty">{t`Ninguna.`}</p>}
       <ul className="tools">{s.host?.secrets.map((id) => <li key={id}>{SECRETS[id] ?? PROVIDERS[id as keyof typeof PROVIDERS]?.label ?? id}<button className="quiet" onClick={() => drop(id)}>{t`Borrar`}</button></li>)}</ul>
-      <p className="note">{t`Se guardan cifradas en el Administrador de credenciales de Windows y cada una solo se envía a su servidor.`}</p>
+      <p className="note">{t`Se guardan cifradas en el almacén de claves de tu sistema y cada una solo se envía a su servidor.`}</p>
       <h3>{t`Agentes`}</h3>
       <AgentPermissions />
       <ActionLog />

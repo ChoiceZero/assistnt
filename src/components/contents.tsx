@@ -245,7 +245,7 @@ function CameraPanel() {
   const [stats, setStats] = useState(tracker.stats)
   useEffect(() => {
     holder.current?.prepend(camera.video)
-    return () => camera.video.remove()
+    return () => camera.park()
   }, [])
   useEffect(() => {
     if (state !== 'ACTIVE') return

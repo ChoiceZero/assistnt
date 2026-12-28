@@ -12,6 +12,8 @@ El navegador, el correo, las carpetas y los demás programas aparecen dentro del
 
 **Sacar del panel** devuelve la ventana a su sitio normal. Para que no aparezcan ahí nunca, quita «Mostrar dentro de JARVIS los programas que abre» en Todos los ajustes. Los que se abren como administrador, como el Administrador de tareas, se quedan fuera: Windows no deja moverlos.
 
+En Linux esto funciona con X11 y con KDE Plasma 6. GNOME y otros escritorios con Wayland no dejan que un programa maneje las ventanas de otro: allí cada programa se abre en su sitio de siempre.
+
 ## Usar los programas por mí
 
 JARVIS lee los nombres de los botones, los campos y los enlaces de la ventana que tienes delante, y usa el ratón y el teclado. Prueba:
@@ -93,7 +95,7 @@ El panel Hilos muestra los de la carpeta de trabajo de los agentes, que se elige
 
 ## Dónde están mis datos
 
-Los recuerdos, las rutinas, las habilidades, los ajustes y las conversaciones que conserves están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows. Desinstalar JARVIS no los borra.
+Los recuerdos, las rutinas, las habilidades, los ajustes y las conversaciones que conserves están en un volumen de Docker llamado `jarvis_data`, en tu ordenador. Las claves, en el Administrador de credenciales de Windows o, en Linux, en el llavero de tu escritorio. Desinstalar JARVIS no los borra.
 
 ## Parar JARVIS del todo
 

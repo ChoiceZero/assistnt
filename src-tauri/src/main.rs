@@ -104,13 +104,15 @@ impl Host {
             if !p.path.exists() {
                 return Err(format!("No encuentro el programa de «{name}» en este ordenador."));
             }
-            (self.desktop.open)(p.path.as_os_str())?;
+            desktop::launch(p.path.as_os_str())?;
             return Ok(format!("He abierto {}.", p.name));
         }
         let target = desktop::program(&wanted).ok_or_else(|| if wanted == "correo" {
-            "Windows no tiene un programa de correo predeterminado. Prueba «abre gmail» o «abre outlook», o añade el tuyo en Configuración.".into()
+            "No hay ningún programa de correo predeterminado. Prueba «abre gmail» o «abre outlook», o añade el tuyo en Configuración.".into()
+        } else if cfg!(not(windows)) && desktop::NAMES.contains(&wanted.as_str()) {
+            format!("No encuentro ningún programa de «{name}» en este ordenador. Puedes añadir el tuyo en Configuración.")
         } else { format!("«{name}» no está en la lista de aplicaciones autorizadas. Puedes añadirla en Configuración.") })?;
-        (self.desktop.open)(OsStr::new(&target))?;
+        desktop::launch(OsStr::new(&target))?;
         Ok(format!("He abierto {wanted}."))
     }
 
@@ -351,21 +353,27 @@ fn dock_window(host: State<Host>, window: tauri::WebviewWindow, id: String, plac
     *host.docked.lock().unwrap() = place.map(|p| (id.clone(), p));
     match place {
         Some(_) => dock(&window.as_ref().window()),
-        None => window::dock(&id, handle(&window.as_ref().window()), None),
+        None => put(&window.as_ref().window(), &id, None),
     }
 }
-fn handle(_w: &tauri::Window) -> isize {
+fn put(w: &tauri::Window, id: &str, place: Option<window::Place>) -> Res<()> {
     #[cfg(windows)]
-    return _w.hwnd().map_or(0, |h| h.0 as isize);
+    {
+        let corner = w.inner_position().map_err(|e| e.to_string())?;
+        window::dock(id, w.hwnd().map_or(0, |h| h.0 as isize), place.map(|[x, y, width, height]| [corner.x + x, corner.y + y, width, height]))
+    }
+    // On Wayland no program knows where its own window is, only the desktop does.
     #[cfg(not(windows))]
-    0
+    {
+        let view = w.inner_size().map_err(|e| e.to_string())?;
+        window::dock(id, [view.width, view.height], place)
+    }
 }
 /// Again each time ours moves or comes to the front, which would cover it.
 fn dock(w: &tauri::Window) -> Res<()> {
     let docked = w.state::<Host>().docked.lock().unwrap().clone();
-    let (Some((id, [x, y, width, height])), false) = (docked, w.is_minimized().unwrap_or(false)) else { return Ok(()) };
-    let corner = w.inner_position().map_err(|e| e.to_string())?;
-    window::dock(&id, handle(w), Some([corner.x + x, corner.y + y, width, height]))
+    let (Some((id, place)), false) = (docked, w.is_minimized().unwrap_or(false)) else { return Ok(()) };
+    put(w, &id, Some(place))
 }
 /// The place is chosen in the system's own dialog; the interface only suggests a name.
 #[tauri::command]
@@ -488,7 +496,21 @@ fn main() {
             });
             // Links never open inside the application.
             let window = tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
-            window.on_navigation(|url| matches!(url.host_str(), Some("tauri.localhost" | "localhost")) || url.scheme() == "tauri").build()?;
+            let window = window.on_navigation(|url| matches!(url.host_str(), Some("tauri.localhost" | "localhost")) || url.scheme() == "tauri");
+            // WebKitGTK comes with the microphone and the camera off, and asks nobody. JARVIS only uses them once the user has turned them on.
+            #[cfg(target_os = "linux")]
+            let window = window.on_permission_request(|_, kind| match kind {
+                tauri::webview::PermissionKind::Microphone | tauri::webview::PermissionKind::Camera => tauri::webview::PermissionResponse::Allow,
+                _ => tauri::webview::PermissionResponse::Deny,
+            });
+            let _window = window.build()?;
+            #[cfg(target_os = "linux")]
+            _window.with_webview(|view| {
+                use webkit2gtk::{SettingsExt, WebViewExt};
+                if let Some(settings) = view.inner().settings() {
+                    settings.set_enable_media_stream(true);
+                }
+            })?;
             Ok(())
         })
         .on_window_event(|w, e| {

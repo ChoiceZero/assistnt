@@ -28,7 +28,7 @@
 | Exportar, importar y borrar los datos; estadísticas | Sí | Sí, con la parte nativa simulada | Pendiente |
 | Volver a pedir un permiso bloqueado (WebView2) | Sí | No: solo existe en Windows | Pendiente |
 | Aviso de versiones nuevas | Sí | Con un servidor simulado: todavía no hay ninguna publicada | No aplica |
-| Aplicación en Linux | Sí, sin ventanas ni claves | Los paquetes `.deb` y `.AppImage` se generan; el programa arranca y habla con el núcleo, sin micrófono ni cámara | Pendiente |
+| Aplicación en Linux | Sí | La aplicación real contra el núcleo real, en un contenedor con Debian 13: abrir programas y verlos en el panel Ventanas, en Openbox y Xfce con X11 y en KWin 6 con Wayland; una orden hablada con una grabación como micrófono, y su respuesta en voz alta; la cámara simulada de WebKit y una foto de una mano; guardar una clave en GNOME Keyring. Sin probar: un escritorio, un micrófono y una cámara de verdad, KWallet, y varios monitores | Pendiente |
 | Windows y Linux en ARM | Solo el flujo que los genera | No | Pendiente |
 | Flujos de publicación y firma | Sí | Solo su sintaxis, los nombres de versión y las órdenes que ejecutan. Nunca han funcionado en GitHub | No aplica |
 | `jarvis-cli` | Sí | En Linux: ajustes, preguntas y primera puesta en marcha contra el núcleo real, con un Ollama simulado, e instalar y actualizar con el `.deb` y el `.AppImage` desde un servidor simulado. En Windows, con Wine: ajustes, buscar la versión y lanzar el instalador, pero no el instalador mismo. Sin probar: Docker con winget, arrancar los contenedores y descargar el modelo | Pendiente |
@@ -64,9 +64,9 @@ Windows                                      Docker (proyecto «jarvis»)
 ```
 
 ```
-src/            Interfaz (React, Three.js), en WebView2
+src/            Interfaz (React, Three.js), en WebView2 o, en Linux, WebKitGTK
   voice/        Micrófono, detección de voz, reproducción
-  vision/       Webcam y MediaPipe en un worker
+  vision/       Webcam y MediaPipe, en un worker o, donde no hay WebGL en ellos (WebKitGTK), en la página
   gestures/     De puntos de la mano a gestos, y de gestos a acciones
   holograms/    Núcleo 3D
   components/   Paneles
@@ -74,6 +74,7 @@ src-tauri/src/  Lo que toca el ordenador (Rust)
   main.rs       Órdenes que acepta de la interfaz, configuración propia
   desktop.rs    Archivos, carpetas y programas
   window.rs     Ventanas, y colocarlas sobre el panel que les guarda el sitio
+  window_linux.rs  Lo mismo en Linux: X11, o guiones de KWin en KDE Plasma con Wayland
   screen.rs     Leer una ventana (UI Automation) y usar el ratón y el teclado
   screen_linux.rs  Lo mismo en Linux: AT-SPI, y el portal RemoteDesktop para el teclado en Wayland
   power.rs      Apagar, suspender y demás
@@ -115,7 +116,7 @@ En Claude, si un filtro de seguridad rechaza una petición, el servicio la pasa 
 - La interfaz solo puede llamar a las órdenes de `src-tauri/capabilities/main.json`, y su CSP no permite conexiones externas.
 - El núcleo solo escucha en 127.0.0.1 y no hace nada hasta recibir una clave aleatoria que la aplicación crea en cada ordenador. Una página web abierta en el navegador no puede usarlo.
 - El contenedor del núcleo funciona sin privilegios, en solo lectura y sin acceso a tus archivos.
-- Las claves se guardan en el Administrador de credenciales de Windows y llegan al núcleo sin pasar por la interfaz. Allí están solo en memoria.
+- Las claves se guardan en el Administrador de credenciales de Windows, o con el Secret Service en Linux, y llegan al núcleo sin pasar por la interfaz. Allí están solo en memoria.
 - Los programas salen de una lista cerrada; los tuyos solo se añaden desde el diálogo del sistema. Nunca se ejecuta texto de un modelo en una consola.
 - Los archivos se limitan a tus carpetas personales, sin ocultas ni enlaces que salgan de ellas. No se abren ejecutables ni scripts como documentos.
 - Borrar envía a la papelera. Las acciones delicadas piden permiso, salvo que elijas «Aceptar todo» o las marques como «Nunca» en el panel Supervisión. Si no contestas a tiempo (55 segundos de fábrica), la respuesta es no.

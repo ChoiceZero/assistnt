@@ -26,7 +26,23 @@ fn gpu() -> String {
 }
 #[cfg(not(windows))]
 fn gpu() -> String {
-    "no identificada".into()
+    let out = crate::process::which("lspci").and_then(|f| crate::process::command(&f).arg("-mm").output().ok()).map(|o| o.stdout).unwrap_or_default();
+    Some(cards(&String::from_utf8_lossy(&out))).filter(|c| !c.is_empty()).unwrap_or("no identificada".into())
+}
+/// 00:02.0 "VGA compatible controller" "Intel Corporation" "UHD Graphics 630" …
+#[cfg(not(windows))]
+fn cards(list: &str) -> String {
+    list.lines().filter_map(|line| {
+        let parts: Vec<_> = line.split('"').collect();
+        let kind = parts.get(1)?;
+        ["VGA", "3D", "Display"].iter().any(|k| kind.starts_with(k)).then_some(format!("{} {}", parts.get(3)?, parts.get(5)?))
+    }).collect::<Vec<_>>().join(", ")
+}
+#[cfg(all(test, not(windows)))]
+#[test]
+fn reconoce_las_tarjetas_graficas() {
+    let list = "00:00.0 \"Host bridge\" \"Intel Corporation\" \"8th Gen\" -r07\n00:02.0 \"VGA compatible controller\" \"Intel Corporation\" \"UHD Graphics 630\" \"HP\"\n01:00.0 \"3D controller\" \"NVIDIA Corporation\" \"GP107M\" -ra1";
+    assert_eq!(cards(list), "Intel Corporation UHD Graphics 630, NVIDIA Corporation GP107M");
 }
 
 pub fn info(home: &Path) -> Res<Info> {
