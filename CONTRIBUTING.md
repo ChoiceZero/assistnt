@@ -29,7 +29,7 @@ npm run e2e
 
 ## Cómo está escrito
 
-- Los textos para las personas y la documentación, en español. El código y sus comentarios, en inglés. Un comentario explica el porqué, no lo que ya se lee.
+- Los textos para las personas y la documentación, en español, salvo el README, que está en inglés. El código y sus comentarios, en inglés. Un comentario explica el porqué, no lo que ya se lee.
 - Solo lo necesario para resolver el problema: ni opciones ni dependencias por si acaso.
 - Nada de botones sin función ni de datos inventados. Si algo no está probado, [docs/TECNICA.md](docs/TECNICA.md) lo dice.
 - Una acción delicada tiene que pedir permiso (`ask` en `core/tools/catalog.ts`).
