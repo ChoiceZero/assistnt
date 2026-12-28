@@ -6,7 +6,7 @@ import { setLanguage, t } from '../shared/i18n'
 import { isLocal, PROVIDERS, type ProviderId } from '../shared/providers'
 import { SPEECH, SUGGESTED, type LocalModel } from '../shared/models'
 import { defaults, merge } from '../shared/settings'
-import { CATEGORIES, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type OpenWindow, type Settings, type UiCommand } from '../shared/types'
+import { CATEGORIES, type AiStatus, type Category, type CoreApi, type CoreChannel, type HostFunction, type HostInfo, type MainEvent, type OpenWindow, type Option, type Settings, type UiCommand } from '../shared/types'
 import { fold } from '../shared/text'
 import { Assistant } from './ai/assistant'
 import { listModels, offered, pullModel, removeModel, type Brain } from './ai/providers'
@@ -15,6 +15,7 @@ import { Store } from './memory/store'
 import { reachHost } from './net'
 import { listOptions, setOption } from './options'
 import { Routines } from './routines'
+import { Skills } from './skills'
 import { catalog } from './tools/catalog'
 import { newestMail } from './tools/outside'
 import { Toolbox } from './tools/toolbox'
@@ -178,15 +179,38 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     assistant.open(threads.current.messages)
     emit({ type: 'threads' })
   }
-  const list = catalog({ store, threads, openThread, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
+  const skills = new Skills(store, () => emit({ type: 'skills' }))
+  const usable = () => skills.all().filter((s) => s.enabled)
+  async function aiStatus(): Promise<AiStatus> {
+    const id = settings.ai.provider
+    const b = brain()
+    const base = { provider: id, local: b.local, model: b.model, hasKey: !!b.key }
+    if (b.kind === 'cli') {
+      const online = host.agents.includes(b.baseUrl.slice(4))
+      return { ...base, online, model: PROVIDERS[id].label, models: [], modelReady: online, detail: online ? t`Listo` : t`No encuentro ese programa en tu ordenador.` }
+    }
+    try {
+      const models = await listModels(b)
+      const modelReady = !!b.model && (models.includes(b.model) || models.includes(`${b.model}:latest`))
+      const detail = modelReady ? t`Listo` : !b.model ? t`Elige un modelo.` : id === 'ollama' ? t`El modelo ${b.model} no está descargado. Pulsa «Descargar».` : t`El proveedor no ofrece ${b.model}.`
+      return { ...base, online: true, detail, models, modelReady }
+    } catch (e) {
+      return { ...base, online: false, detail: (e as Error).message, models: [], modelReady: false }
+    }
+  }
+  function setOne(path: string, value: string | null): Option {
+    save(setOption(settings, speech.status(), path, value))
+    return listOptions(settings, speech.status()).find((o) => o.path === path)!
+  }
+  const list = catalog({ skills, aiStatus, speech: () => speech.status(), setOne, updates: () => updates(store, 'now', releases), store, threads, openThread, onHost, installed: () => host.agents, phone: () => host.phone, search: () => search, mailbox, painter, routines: () => routines, settings: () => settings, patch: (p) => save(merge(settings, p)), ui, memoryChanged })
   const tools = new Toolbox(list)
-  const shared = { store, settings: () => settings, apps: () => host.apps, brain, emit, confirm, log }
+  const shared = { store, settings: () => settings, apps: () => host.apps, skills: usable, brain, emit, confirm, log }
   const assistant = new Assistant({ ...shared, grew: () => threads.grew(), tools, routines: () => routines.all().map((r) => r.name) })
   assistant.open(threads.current.messages)
   const routines: Routines = new Routines({
     ...shared,
-    // One cannot start or write others, nor change the conversation the user is in.
-    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones')), level: () => routines.level }),
+    // One cannot start or write others, nor change the conversation the user is in. Nor install anything or change the settings: it may run without anybody watching.
+    assistant: new Assistant({ ...shared, tools: new Toolbox(list.filter((tool) => tool.group !== 'rutinas' && tool.group !== 'conversaciones' && !['manage_skill', 'agent_plugins', 'set_option'].includes(tool.name))), level: () => routines.level }),
     connected: () => !!client,
     newestMail: async (about) => {
       const box = mailbox()
@@ -196,15 +220,27 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
   })
   const clock = setInterval(() => void routines.tick().catch((e: Error) => log(`Rutinas: ${e.message}`)), 10_000)
 
+  /** What is asked for from a panel, in the same history as the rest. */
+  async function byHand(tool: string, fn: HostFunction, args: Record<string, string>): Promise<string> {
+    const { wipes } = store
+    // What was running when the user erased everything must not leave a trace afterwards.
+    const note = (ok: boolean, result: string) => void (wipes === store.wipes && store.logAction(tool, args, ok, result))
+    try {
+      const out = await onHost(fn, args)
+      note(true, out)
+      return out
+    } catch (e) {
+      note(false, (e as Error).message)
+      throw e
+    }
+  }
+
   const handlers: { [K in CoreChannel]: (...args: Parameters<CoreApi[K]>) => ReturnType<CoreApi[K]> | Promise<ReturnType<CoreApi[K]>> } = {
     'settings:get': () => settings,
     'settings:patch': (patch) => save(merge(settings, patch)),
     'settings:reset': () => save(defaults),
     'options:list': () => listOptions(settings, speech.status()),
-    'options:set': (path, value) => {
-      save(setOption(settings, speech.status(), text(path, 100), value === null ? null : text(value, 4000)))
-      return listOptions(settings, speech.status()).find((o) => o.path === path)!
-    },
+    'options:set': (path, value) => setOne(text(path, 100), value === null ? null : text(value, 4000)),
     'assistant:send': (said) => {
       const order = text(said, 8000)
       store.countOrder()
@@ -226,23 +262,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
       threads.remove(id)
       if (open) openThread(0)
     },
-    'ai:status': async () => {
-      const id = settings.ai.provider
-      const b = brain()
-      const base = { provider: id, local: b.local, model: b.model, hasKey: !!b.key }
-      if (b.kind === 'cli') {
-        const online = host.agents.includes(b.baseUrl.slice(4))
-        return { ...base, online, model: PROVIDERS[id].label, models: [], modelReady: online, detail: online ? t`Listo` : t`No encuentro ese programa en tu ordenador.` }
-      }
-      try {
-        const models = await listModels(b)
-        const modelReady = !!b.model && (models.includes(b.model) || models.includes(`${b.model}:latest`))
-        const detail = modelReady ? t`Listo` : !b.model ? t`Elige un modelo.` : id === 'ollama' ? t`El modelo ${b.model} no está descargado. Pulsa «Descargar».` : t`El proveedor no ofrece ${b.model}.`
-        return { ...base, online: true, detail, models, modelReady }
-      } catch (e) {
-        return { ...base, online: false, detail: (e as Error).message, models: [], modelReady: false }
-      }
-    },
+    'ai:status': aiStatus,
     'ai:pull': (model) => {
       if (!/^[\w.\-/]+(:[\w.-]+)?$/.test(text(model, 200))) throw new Error(t`El nombre del modelo no es válido.`)
       pull(model, (progress) => pullModel(baseUrl('ollama'), model, progress))
@@ -287,17 +307,11 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     'actions:list': () => store.actions(),
     'actions:clear': () => store.clearActions(),
     'tools:list': () => tools.list(),
-    'agents:run': async (agent, task) => {
-      const args = { agent: text(agent, 40), task: text(task, 8000) }
-      try {
-        const out = await onHost('agent_run', args)
-        store.logAction('delegate_to_agent', args, true, out)
-        return out
-      } catch (e) {
-        store.logAction('delegate_to_agent', args, false, (e as Error).message)
-        throw e
-      }
-    },
+    'agents:run': (agent, task) => byHand('delegate_to_agent', 'agent_run', { agent: text(agent, 40), task: text(task, 8000) }),
+    'agents:extend': (agent, kind, action, name) => byHand('agent_plugins', 'agent_extend', { agent: text(agent, 40), kind: text(kind, 20), action: text(action, 20), name: text(name, 200).trim() }),
+    'skills:list': () => skills.all(),
+    'skills:save': (old, skill) => void skills.save(text(old, 100), skill),
+    'skills:remove': (name) => skills.remove(text(name, 100)),
     'routines:list': () => routines.all(),
     'routines:save': (id, r) => void routines.save(int(id), r),
     'routines:remove': (id) => routines.remove(int(id)),
@@ -319,7 +333,7 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
       return updates(store, when, releases)
     },
     'stats:get': () => ({ ...store.stats(), routines: routines.all().length }),
-    'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all(), threads: store.threads() }),
+    'data:export': () => exportData({ settings, memories: store.list(), routines: routines.all(), skills: skills.all(), threads: store.threads() }),
     'data:import': (file, replace) => {
       const backup = readBackup(text(file, MAX), settings)
       const kept = replace === true ? [] : routines.all().map(({ running: _, ...r }) => r)
@@ -328,25 +342,29 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
       if (kept.length + added.length > 100) throw new Error(t`Ya hay cien rutinas.`)
       let memories = 0
       let restored = 0
+      let learned = 0
       routines.cancel()
       store.transaction(() => {
         if (replace === true) store.clearMemories()
         for (const m of backup.memories) memories += Number(store.restore(m))
         store.set('routines', JSON.stringify([...kept, ...added]))
         if (replace === true) store.set('settings', JSON.stringify(backup.settings))
+        if (replace === true) store.set('skills', null)
+        learned = skills.restore(backup.skills)
         restored = threads.restore(backup.threads)
       })
       if (replace === true) save(backup.settings)
       routines.load()
       memoryChanged()
       emit({ type: 'threads' })
-      return { memories, routines: added.length, threads: restored }
+      return { memories, routines: added.length, skills: learned, threads: restored }
     },
     'data:clear': () => {
       assistant.cancel()
       routines.cancel()
       store.wipe()
       startOver()
+      emit({ type: 'skills' })
       store.set('setup', 'pending')
       save(defaults)
       routines.load()
@@ -385,6 +403,11 @@ export async function serve({ token, db, speechDir, modelsDir, search, releases,
     if (req.method !== 'POST' || (req.url !== '/host' && req.url !== '/call')) return end(404)
     if (!allowed(req.headers.authorization?.replace(/^Bearer /, ''))) return end(401)
     try {
+      // Until the window opens and says it, only the command line knows the language of the computer.
+      const spoken = req.headers['accept-language']
+      if (req.url === '/call' && spoken && !client) try {
+        setLanguage(settings.ui.language, (system = Intl.getCanonicalLocales(spoken)[0]))
+      } catch { /* «C», for example, is not one */ }
       // The command line: one question and its answer, without taking the place of the open window.
       if (req.url === '/call') return await answer(await body(req), (m) => end(200, JSON.stringify(m)))
       const h = JSON.parse(await body(req)) as HostInfo

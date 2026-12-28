@@ -2,6 +2,7 @@ import { texts, type Language } from './i18n'
 import type { LocalModel, ModelKind } from './models'
 import type { ProviderId } from './providers'
 import type { Routine, RoutineDraft } from './routines'
+import type { Skill } from './skills'
 
 export type Mode = 'normal' | 'escritorio' | 'vision' | 'holografico' | 'silencioso' | 'privacidad'
 export const MODES: Record<Mode, string> = texts({
@@ -47,6 +48,7 @@ export const PANELS = texts({
   gestos: 'Gestos',
   herramientas: 'Herramientas',
   agentes: 'Agentes',
+  habilidades: 'Habilidades',
   estado: 'Estado general',
   escritorio: 'Escritorio',
   telefono: 'Teléfono',
@@ -154,7 +156,7 @@ export interface HostInfo { apps: string[]; agents: string[]; phone: boolean; se
 /** Everything the core may ask the application to do on the computer. */
 export type HostFunction =
   | 'open_app' | 'open_folder' | 'open_file' | 'search_files' | 'create_folder' | 'locate' | 'trash'
-  | 'window' | 'window_find' | 'window_list' | 'system_info' | 'agent_run' | 'agent_chat' | 'agent_info' | 'agent_send'
+  | 'window' | 'window_find' | 'window_list' | 'system_info' | 'agent_run' | 'agent_chat' | 'agent_info' | 'agent_extend' | 'agent_send'
   | 't3_list' | 't3_show' | 't3_send' | 't3_start'
   | 'phone_look' | 'phone_act' | 'pc_find' | 'pc_look' | 'pc_act' | 'power' | 'save_image'
 
@@ -210,7 +212,7 @@ export interface AiStatus {
 
 export interface SpeechStatus { stt: boolean; tts: boolean; models: string[]; voices: string[] }
 export interface ToolInfo { name: string; description: string; group: string; confirms: boolean }
-export interface AgentInfo { id: string; label: string; installed: boolean; ownPermissions: boolean; info: string[]; url: string }
+export interface AgentInfo { id: string; label: string; installed: boolean; ownPermissions: boolean; info: string[]; /** «plugin instalar», «habilidad quitar»... */ extend: string[]; url: string }
 /** `image` is a PNG in base64. It stays in the interface; the core only gets the names. */
 export interface PhoneScreen { elements: { label: string; x: number; y: number }[]; image: string }
 export interface PcScreen { title: string; elements: { label: string; kind: string; x: number; y: number }[] }
@@ -238,6 +240,7 @@ export type MainEvent =
   | { type: 'thread'; messages: Turn[] }
   /** The list of conversations has changed. */
   | { type: 'threads' }
+  | { type: 'skills' }
   /** The list or what is running has changed. */
   | { type: 'routines' }
   /** What one step of a routine has answered. */
@@ -285,6 +288,12 @@ export interface CoreApi {
   'actions:clear': () => void
   'tools:list': () => ToolInfo[]
   'agents:run': (id: string, task: string) => string
+  /** Plugins and skills of an agent, with its own commands. */
+  'agents:extend': (id: string, kind: string, action: string, name: string) => string
+  'skills:list': () => Skill[]
+  /** `old` is the name of the one it replaces, or empty for a new one. */
+  'skills:save': (old: string, skill: Skill) => void
+  'skills:remove': (name: string) => void
   'routines:list': () => (Routine & { running: boolean })[]
   /** With id 0 it is a new one. */
   'routines:save': (id: number, routine: RoutineDraft) => void
@@ -301,7 +310,7 @@ export interface CoreApi {
   /** One JSON file, without keys. */
   'data:export': () => string
   /** Adds to what there is or replaces it. All of it or nothing. */
-  'data:import': (file: string, replace: boolean) => { memories: number; routines: number; threads: number }
+  'data:import': (file: string, replace: boolean) => { memories: number; routines: number; skills: number; threads: number }
   /** Back to the first day. */
   'data:clear': () => void
   'setup:done': () => void

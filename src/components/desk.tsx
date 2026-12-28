@@ -67,6 +67,7 @@ const ASKS: Record<string, string> = texts({
   delete_file: 'Enviar algo a la papelera', window: 'Cerrar una ventana', forget: 'Borrar un recuerdo', delegate_to_agent: 'Encargar una tarea a un agente',
   send_message: 'Enviar un mensaje', create_routine: 'Guardar una rutina', phone_act: 'Tocar o escribir en el teléfono',
   pc_act: 'Pulsar o escribir en una ventana', power: 'Apagar, reiniciar o cerrar la sesión', server: 'Parar el servidor o cerrar JARVIS',
+  set_option: 'Cambiar un ajuste', manage_skill: 'Guardar o borrar una habilidad', agent_plugins: 'Instalar o quitar los plugins de un agente',
 })
 const SECRETS: Record<string, string> = texts({ email: 'Contraseña del correo', elevenlabs: 'ElevenLabs' })
 

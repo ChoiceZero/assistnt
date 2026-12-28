@@ -39,7 +39,7 @@ export function allTexts(): Set<string> {
   for (const tool of catalog(new Proxy({} as Parameters<typeof catalog>[0], { get: () => all }))) {
     found.add(tool.description)
     if (tool.missing) found.add(tool.missing)
-    if (tool.name === 'phone_act' || tool.name === 'switch_routine') Object.values(tool.params).forEach((p) => p.enum?.forEach((e) => found.add(e)))
+    if (['phone_act', 'switch_routine', 'manage_skill'].includes(tool.name)) Object.values(tool.params).forEach((p) => p.enum?.forEach((e) => found.add(e)))
   }
   // The rest of the buttons, which say themselves aloud.
   for (const m of readFileSync('core/tools/catalog.ts', 'utf8').matchAll(/uiTool\('\w+', '[^']+', '([^']+)'/g)) found.add(m[1])

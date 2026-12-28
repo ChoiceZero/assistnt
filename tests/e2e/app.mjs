@@ -69,6 +69,7 @@ function nativeSide(port, server) {
       case 'window_list': return JSON.stringify(desktop.list)
       case 'window': if (args.action === 'close' && args.title !== '#1') desktop.list = desktop.list.filter((w) => w.id !== args.title); return 'Hecho.'
       case 'phone_look': return JSON.stringify({ elements: [{ label: 'Enviar', x: 1, y: 1 }], image: pixel })
+      case 'agent_extend': return args.action === 'listar' ? 'revisor@equipo 1.0' : `Instalado: ${args.name}`
       case 't3_list': return JSON.stringify(t3)
       case 't3_show': return JSON.stringify(said)
       case 't3_send': return said.push({ role: 'user', content: args.message }), 'Mensaje enviado a T3 Code.'
@@ -84,7 +85,7 @@ function nativeSide(port, server) {
     acts, links, exports, desktop, server, setPhone: (on) => (phone = on, sync()),
     invoke: async (cmd, a) => {
       if (cmd === 'act') return act(a)
-      if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, ownPermissions: false, info: [], url: 'https://code.claude.com' }, { id: 't3', label: 'T3 Code', installed: true, ownPermissions: true, info: [], url: 'https://t3.codes' }] }
+      if (cmd === 'host_state') return { config, phone, secrets: Object.keys(secrets), agents: [{ id: 'claude', label: 'Claude Code', installed: true, extend: ['plugin listar', 'plugin buscar', 'plugin instalar'], ownPermissions: false, info: [], url: 'https://code.claude.com' }, { id: 't3', label: 'T3 Code', installed: true, extend: [], ownPermissions: true, info: [], url: 'https://t3.codes' }] }
       if (cmd === 'core_token') return token
       if (cmd === 'allow_edits') return void (config.allowEdits = a.on)
       if (cmd === 'autostart') return void (config.autostart = a.on)

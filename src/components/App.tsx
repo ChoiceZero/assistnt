@@ -6,6 +6,7 @@ import { answerConfirm, listen, setMode, start, stopTalking, submit } from '../j
 import { closePanel, closePanels, openPanel } from '../panels'
 import { coreState, live, set, useApp } from '../store'
 import { accent, useLight } from '../theme'
+import { Ask } from './ask'
 import { CONTENT } from './contents'
 import { Panel } from './Panel'
 import { Setup } from './setup'
@@ -82,16 +83,17 @@ function Clock() {
 
 function CommandBar() {
   const [text, setText] = useState('')
+  const send = (said: string) => (void submit(said), setText(''))
   const state = useApp(coreState)
   const { heard, awaiting, micOff, wake } = useStatus()
   const busy = state === 'speaking' || state === 'thinking' || state === 'executing'
   const hint = awaiting ? t`Dime` : heard || (micOff ? t`Escribe una orden` : t`Di «${wake}» o escribe una orden`)
   return (
-    <form className="command" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
+    <form className="command" onSubmit={(e) => (e.preventDefault(), send(text))}>
       <button type="button" className={`mic ${awaiting ? 'active' : ''}`} onClick={() => void listen()} aria-pressed={awaiting} aria-label={t`Hablar sin decir la palabra de activación`}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4" /></svg>
       </button>
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={hint} aria-label={t`Orden`} maxLength={8000} />
+      <Ask value={text} change={setText} send={send} placeholder={hint} aria-label={t`Orden`} />
       {busy ? <button type="button" onClick={stopTalking}>{t`Detener`}</button> : <button disabled={!text.trim()}>{t`Enviar`}</button>}
     </form>
   )

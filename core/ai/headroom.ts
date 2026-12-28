@@ -3,6 +3,8 @@ import { reach } from '../net'
 import type { Msg } from './providers'
 
 const LIMIT = 6000
+/** Instructions, not data: half of them would say something else. */
+const WHOLE = new Set(['use_skill'])
 const ALERT = /.{0,120}(?:error|fatal|exception|traceback|failed|fall[oóa]|denegad).{0,200}/gi
 
 /** Drops the middle, except the first lines in it that look like a problem. */
@@ -17,7 +19,7 @@ function cut(text: string, limit: number): string {
  * keeps errors and outliers; without one, or if it is down, long results lose their middle.
  */
 export async function shrink(messages: Msg[], model: string, proxy: string, log: (m: string) => void): Promise<Msg[]> {
-  const big = (m: Msg) => m.role === 'tool' && m.content.length > 1500
+  const big = (m: Msg) => m.role === 'tool' && !WHOLE.has(m.name) && m.content.length > 1500
   if (!messages.some(big)) return messages
   let out = messages
   // Headroom's result keeps the unusual rows wherever they are, so cutting its middle could drop them.
@@ -39,7 +41,7 @@ export async function shrink(messages: Msg[], model: string, proxy: string, log:
       log(`Headroom no disponible: ${(e as Error).message}`)
     }
   }
-  return out.map((m) => (m.role === 'tool' && m.content.length > limit
+  return out.map((m) => (m.role === 'tool' && !WHOLE.has(m.name) && m.content.length > limit
     ? { ...m, content: cut(m.content, limit) }
     : m))
 }

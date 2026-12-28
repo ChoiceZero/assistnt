@@ -8,6 +8,7 @@ import { camera, cameraOff, cameraOn, fail, handsOff, handsOn, openThread, patch
 import { openPanel } from '../panels'
 import { errorText, live, useApp } from '../store'
 import { About } from './about'
+import { Ask } from './ask'
 import { Connections, Phone } from './connections'
 import { Data } from './data'
 import { Desk, Security } from './desk'
@@ -15,6 +16,7 @@ import { Help } from './help'
 import { download, Models, Pulling } from './models'
 import { RoutinesPanel } from './routines'
 import { AllSettings, Settings } from './Settings'
+import { SkillsPanel } from './skills'
 import { Supervision } from './supervision'
 import { ThreadsPanel } from './threads'
 import { Windows } from './windows'
@@ -79,6 +81,7 @@ function Conversation() {
   const messages = useApp((s) => s.messages)
   const ai = useApp((s) => s.ai)
   const [text, setText] = useState('')
+  const send = (said: string) => (void submit(said), setText(''))
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [messages])
   return (
@@ -95,8 +98,8 @@ function Conversation() {
         <button className="quiet" onClick={() => openPanel('hilos')}>{t`Otras conversaciones`}</button>
       </div>
       </div>
-      <form className="row" onSubmit={(e) => (e.preventDefault(), void submit(text), setText(''))}>
-        <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={t`Escribe una orden o una pregunta`} aria-label={t`Mensaje`} maxLength={8000} />
+      <form className="row" onSubmit={(e) => (e.preventDefault(), send(text))}>
+        <Ask className="grow" value={text} change={setText} send={send} placeholder={t`Escribe una orden o una pregunta`} aria-label={t`Mensaje`} />
         <button disabled={!text.trim()}>{t`Enviar`}</button>
       </form>
     </div>
@@ -389,6 +392,7 @@ function AgentsPanel() {
         </form>
       )}
       {(busy || output) && <pre className="output" role="status">{busy ? t`Trabajando...` : output}</pre>}
+      <button className="quiet" onClick={() => openPanel('habilidades')}>{t`Plugins y habilidades`}</button>
       <h3>{t`Permisos`}</h3>
       <AgentPermissions />
       {agent?.ownPermissions && <p className="warning">{t`${agent.label} ignora este ajuste: aplica los permisos de su propia configuración.`}</p>}
@@ -415,7 +419,7 @@ function Status() {
         [t`Infraestructura`, s.infra.state === 'online' ? t`En marcha` : s.infra.detail],
         [t`Inteligencia`, s.ai ? `${PROVIDERS[s.ai.provider].label}. ${s.ai.detail}` : t`Comprobando...`],
         [t`Oído`, s.mic === 'error' ? s.micError : !s.speech?.stt ? t`Falta Whisper` : s.mic === 'on' ? t`Escuchando la palabra de activación` : t`Micrófono apagado`],
-        [t`Voz`, !s.speech?.tts ? t`Falta Piper` : s.settings.mode === 'silencioso' ? t`En silencio` : t`Lista`],
+        [t`Voz`, !s.speech?.tts && s.settings.voice.engine === 'piper' ? t`Falta Piper` : s.settings.mode === 'silencioso' ? t`En silencio` : t`Lista`],
         [t`Cámara`, s.cameraError || (s.camera === 'ACTIVE' ? t`Activa` : t`Apagada`)],
       ]} />
       <h3>{t`Servidor de JARVIS`}</h3>
@@ -433,6 +437,6 @@ function Status() {
 
 export const CONTENT: Record<PanelId, ComponentType> = {
   conversacion: Conversation, ventanas: Windows, hilos: ThreadsPanel, ia: Brain, modelos: Models, memoria: MemoryPanel, sistema: System, camara: CameraPanel, gestos: Gestures,
-  herramientas: Tools, agentes: AgentsPanel, estado: Status, configuracion: Settings,
+  herramientas: Tools, agentes: AgentsPanel, habilidades: SkillsPanel, estado: Status, configuracion: Settings,
   escritorio: Desk, telefono: Phone, conexiones: Connections, seguridad: Security, rutinas: RoutinesPanel, supervision: Supervision, ajustes: AllSettings, datos: Data, ayuda: Help, acerca: About,
 }
