@@ -86,9 +86,9 @@ fn find(id: &str) -> Res<&'static Agent> {
     AGENTS.iter().find(|a| a.id == id).ok_or_else(|| format!("No conozco el agente «{id}»."))
 }
 
-/// A task must not be read as an option, and a .cmd launcher (npm on Windows) cannot take line breaks.
+/// A task must not be read as an option, nor as one of the orders of Aider, where `/` and `!` run commands even in read mode. And a .cmd launcher (npm on Windows) cannot take line breaks.
 fn argument(text: &str, batch: bool) -> String {
-    let text = if text.starts_with('-') { format!(" {text}") } else { text.into() };
+    let text = if text.starts_with(['-', '/', '!']) { format!(" {text}") } else { text.into() };
     if batch { text.replace(['\r', '\n'], " ") } else { text }
 }
 
@@ -286,6 +286,11 @@ pub mod tests {
         assert!(r["args"][1].as_str().unwrap().contains("segunda línea ñ") && r["args"][1].as_str().unwrap().contains("%PATH%"));
         assert!(!dir.join("hacked.txt").exists() && !dir.join("x").exists());
         assert_eq!(json(task("hermes", "--yolo", false, dir, &stop))["args"][1], " --yolo");
+
+        fake("aider", ECHO);
+        for order in ["!touch x", "/run touch x"] {
+            assert_eq!(json(task("aider", order, false, dir, &stop))["args"].as_array().unwrap().last().unwrap(), &format!(" {order}"));
+        }
 
         fake("openclaw", ECHO);
         assert_eq!(json(info("openclaw", "estado", dir, &stop))["args"][0], "health");

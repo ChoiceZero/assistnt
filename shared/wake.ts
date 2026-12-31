@@ -31,3 +31,13 @@ export function isEcho(heard: string, spoken: string): boolean {
   const got = words(heard)
   return got.length > 0 && got.filter((w) => said.has(w)).length / got.length > 0.6
 }
+
+const YES = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|yes|yeah|ok|okay|sure|go ahead|do it|bai|aurrera|ados|sim|adiante|d'acord|endavant)\b/
+const NO = "(no|non|not|nunca|never|don't|ez|cancela|cancel|dejalo|deixao|utzi|espera|wait|stop)\\b"
+const REFUSES = new RegExp(`^\\W*${NO}`)
+const DENIES = new RegExp(`\\b${NO}`)
+/** What was said to a question that asks for permission, or null if it does not answer it. A yes that takes itself back, as in «claro que no», is a no. */
+export function yesOrNo(said: string): boolean | null {
+  const text = fold(said).replaceAll('’', "'")
+  return YES.test(text) ? !DENIES.test(text) : REFUSES.test(text) ? false : null
+}

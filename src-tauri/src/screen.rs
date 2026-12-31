@@ -232,9 +232,16 @@ mod real {
         send(&click.repeat(times))
     }
 
+    /// The window of a program without one of its own, as Python: it belongs to that program and not to the terminal.
+    fn console(h: HWND) -> bool {
+        let mut class = [0u16; 32];
+        let len = unsafe { GetClassNameW(h, &mut class) } as usize;
+        String::from_utf16_lossy(&class[..len]) == "ConsoleWindowClass"
+    }
+
     pub fn act(action: &str, target: &str, title: Option<&str>) -> Res {
         let w = choose("find", title)?;
-        if TERMINALS.contains(&w.app.to_lowercase().as_str()) {
+        if TERMINALS.contains(&w.app.to_lowercase().as_str()) || console(w.h) {
             return Err("Por seguridad no manejo ventanas de comandos.".into());
         }
         if elevated(w.pid) {
@@ -311,7 +318,18 @@ mod real {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use windows::{Win32::Foundation::{LPARAM, WPARAM}, core::w};
+        use windows::{Win32::Foundation::{LPARAM, LRESULT, WPARAM}, core::w};
+
+        #[test]
+        fn reconoce_la_consola_de_otro_programa() {
+            unsafe extern "system" fn nothing(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
+                unsafe { DefWindowProcW(h, m, a, b) }
+            }
+            let class = w!("ConsoleWindowClass");
+            unsafe { RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(nothing), lpszClassName: class, ..Default::default() }) };
+            let hidden = |class| unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Python"), WS_OVERLAPPEDWINDOW, 0, 0, 90, 90, None, None, None, None) }.unwrap();
+            assert!(console(hidden(class)) && !console(hidden(w!("#32770"))));
+        }
 
         /// Real controls of Windows, read and used as a person would.
         #[test]

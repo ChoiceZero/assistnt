@@ -50,7 +50,7 @@ export class CameraManager {
       this.set('INITIALIZING')
       stream.getVideoTracks()[0].onended = () => {
         this.release()
-        this.set('ERROR', 'La cámara se ha desconectado.')
+        this.set('ERROR', t`La cámara se ha desconectado.`)
       }
       this.video.srcObject = stream
       await this.video.play()

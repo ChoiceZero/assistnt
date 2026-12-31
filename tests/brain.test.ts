@@ -132,13 +132,12 @@ describe('compresión', () => {
 })
 
 describe('asistente', () => {
-  const setup = (url: string, confirm = true, settings = defaults) => {
+  const setup = (url: string, confirm = true, settings = defaults, brain: Brain = { kind: 'ollama', baseUrl: url, model: 'm', local: true }) => {
     const ran: string[] = []
     const events: MainEvent[] = []
     const store = new Store(':memory:')
     const tool = (name: string, extra: Partial<Tool> = {}): Tool => ({ name, description: name, group: 'escritorio', params: { name: { description: '' } }, say: () => name, run: (a) => (ran.push(`${name}:${a.name}`), `hecho ${a.name}`), ...extra })
-    const tools = new Toolbox([tool('open_app'), tool('borrar', { confirm: () => '¿Seguro?' }), tool('falla', { run: () => { throw new Error('acceso denegado') } })])
-    const brain: Brain = { kind: 'ollama', baseUrl: url, model: 'm', local: true }
+    const tools = new Toolbox([tool('open_app'), tool('borrar', { confirm: () => '¿Seguro?' }), tool('falla', { run: () => { throw new Error('acceso denegado') } }), tool('largo', { run: () => 'x'.repeat(9000) })])
     const assistant = new Assistant({ store, tools, settings: () => settings, apps: () => [], brain: () => brain, emit: (e) => events.push(e), confirm: async () => confirm, log: () => {} })
     return { assistant, ran, store, events }
   }
@@ -180,6 +179,21 @@ describe('asistente', () => {
     await t.assistant.handle('repite')
     expect(t.ran).toHaveLength(6)
     expect(s.seen.at(-1)!.body).not.toHaveProperty('tools')
+  })
+  it('Claude recibe siempre las mismas herramientas y lo anterior sin tocar, o rechazaría lo que ha pensado', async () => {
+    const model = await serve({ id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'tool_use', id: 't', name: 'largo', input: { name: 'x' } }], stop_reason: 'tool_use', usage: {} })
+    // It works once and then goes down, so the long results are shortened in two ways.
+    const headroom = await serve({ messages: [{}, {}, { role: 'tool', content: 'resumen' }], tokens_before: 9, tokens_after: 3, tokens_saved: 6, compression_ratio: 0.3, transforms_applied: [], ccr_hashes: [] }, { status: 500, text: '{}' })
+    const t = setup('', true, { ...defaults, ai: { ...defaults.ai, provider: 'anthropic', headroomUrl: headroom.url } }, { kind: 'anthropic', baseUrl: model.url, model: 'claude-opus-5-6', key: 'k', local: false })
+    await t.assistant.handle('repite')
+    const bodies = model.seen.map((x) => x.body)
+    expect(bodies).toHaveLength(7)
+    expect(bodies.map((b) => b.tool_choice)).toEqual([...Array(6).fill(undefined), { type: 'none' }])
+    bodies.slice(1).forEach((b, i) => {
+      expect(b.tools).toEqual(bodies[i].tools)
+      expect(b.messages.slice(0, bodies[i].messages.length)).toEqual(bodies[i].messages)
+    })
+    expect(bodies[6].messages[2].content[0].content).toBe('resumen')
   })
   it('no ofrece herramientas a un agente, que ya tiene las suyas', async () => {
     const s = await serve(say('Hola.'))

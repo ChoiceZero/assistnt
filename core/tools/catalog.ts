@@ -78,10 +78,9 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
       return ui(name)
     },
   })
-  const find = (text: string, category?: Category) => {
-    const found = store.search(text).filter((m) => !category || m.category === category)
-    if (!found.length) throw new Error(t`No encuentro nada sobre «${text}» en la memoria.`)
-    return found[0]
+  const found = (m: Memory | undefined, text: string): Memory => {
+    if (!m) throw new Error(t`No encuentro nada sobre «${text}» en la memoria.`)
+    return m
   }
   const draft = (a: Record<string, string>): RoutineDraft => {
     const steps = a.steps.split(/[\n;]/).map((s) => s.trim()).filter(Boolean)
@@ -325,7 +324,7 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
       params: { query: query('Qué olvidar') },
       say: () => t`Buscando el recuerdo que quieres borrar`,
       confirm: (a) => {
-        const m = find(a.query)
+        const m = found(store.search(a.query)[0], a.query)
         chosen.set(a, m)
         return t`¿Borro este recuerdo? «${m.text}»`
       },
@@ -363,7 +362,8 @@ export function catalog({ skills, aiStatus, speech, setOne, updates, store, thre
     {
       name: 'task_done', description: 'Marca una tarea como completada', group: 'memoria', params: { text: query('La tarea') }, say: () => t`Completando la tarea`,
       run: (a) => {
-        const m = find(a.text, 'tarea')
+        // Nobody is asked, so one that is only similar will not do.
+        const m = found(store.search(a.text, 50, true).find((m) => m.category === 'tarea' && !m.done), a.text)
         store.update(m.id, m.text, true)
         memoryChanged()
         return t`Tarea completada: ${m.text}`

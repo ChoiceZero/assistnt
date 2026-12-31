@@ -416,6 +416,18 @@ describe('línea de órdenes', () => {
   })
 })
 
+it('completa la tarea pendiente que se dice, no una hecha ni una parecida', async () => {
+  const c = await client()
+  await c.call('memory:clear')
+  const say = async (text: string) => (await c.call('assistant:send', text)).text as string
+  for (const text of ['comprar pan', 'comprar pan integral', 'llamar al banco']) await c.call('memory:save', 'tarea', text)
+  expect(await say('completa la tarea comprar pan')).toBe('Tarea completada: comprar pan')
+  expect(await say('marca la tarea comprar pan como hecha')).toBe('Tarea completada: comprar pan integral')
+  expect(await say('completa la tarea llamar a Ana')).toContain('No encuentro')
+  expect((await c.call('memory:list', '')).filter((m: { done: boolean }) => !m.done)).toMatchObject([{ text: 'llamar al banco' }])
+  await c.call('memory:clear')
+})
+
 describe('habilidades, ajustes y plugins al pedirlos', () => {
   it('la IA los maneja, y pregunta con todo a la vista', async () => {
     await tell({ agents: ['claude'] })

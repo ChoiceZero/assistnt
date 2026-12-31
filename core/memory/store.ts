@@ -68,11 +68,12 @@ export class Store {
       : this.memories(`SELECT ${COLUMNS} FROM memories m ORDER BY done, updated_at DESC`)
   }
 
-  search(query: string, limit = 50): Memory[] {
+  /** With any of the words, the most relevant first; or only what has all of them. */
+  search(query: string, limit = 50, all = false): Memory[] {
     const terms = norm(query).split(' ').filter((w) => w.length > 2 && !STOP.has(w))
     if (!terms.length) return []
     // Quoted prefixes: user text can never be read as FTS syntax.
-    const match = terms.map((t) => `"${t}"*`).join(' OR ')
+    const match = terms.map((t) => `"${t}"*`).join(all ? ' AND ' : ' OR ')
     return this.memories(
       `SELECT ${COLUMNS} FROM memories_fts f JOIN memories m ON m.id = f.rowid WHERE memories_fts MATCH ? ORDER BY rank LIMIT ?`,
       match, limit,

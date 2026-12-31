@@ -16,7 +16,7 @@ const ALIASES: [(&str, &str); 9] = [
     ("fotos", "imagenes"), ("musica", "musica"), ("videos", "videos"), ("inicio", "inicio"), ("carpeta personal", "inicio"),
 ];
 /// Files that run code when opened.
-const RUNNABLE: &str = " exe msi msix appx appxbundle bat cmd com ps1 psm1 vbs vbe js jse wsf wsh hta scr pif cpl msc reg lnk url jar wsb py pyw inf scf chm application gadget settingcontent-ms library-ms iso img vhd vhdx sh desktop appimage ";
+const RUNNABLE: &str = " exe msi msix appx appxbundle bat cmd com ps1 psm1 vbs vbe js jse wsf wsh hta scr pif cpl msc reg lnk url jar wsb py pyw inf scf chm application appref-ms appinstaller msp msixbundle diagcab ws wsc sct xll ppkg gadget settingcontent-ms library-ms iso img vhd vhdx pyz pyzw run sh desktop appimage ";
 
 fn hidden(name: &str) -> bool {
     name.starts_with(['.', '$']) || name.starts_with("~$")
@@ -167,7 +167,8 @@ impl Desktop {
 
     pub fn to_trash(&self, name: &str) -> Res {
         let path = self.locate(name, false)?;
-        if self.roots().contains(&path) {
+        // Nor what has one inside, as OneDrive has the desktop of many people.
+        if self.roots().iter().any(|root| root.starts_with(&path)) {
             return Err("No borro carpetas principales del usuario.".into());
         }
         (self.trash)(&path)?;
@@ -406,7 +407,7 @@ mod tests {
     #[test]
     fn no_abre_programas_como_archivos() {
         let (_dir, d) = home();
-        for f in ["juego.exe", "virus.PS1", "a.lnk", "b.bat", "c.js", "d.wsb"] {
+        for f in ["juego.exe", "virus.PS1", "a.lnk", "b.bat", "c.js", "d.wsb", "e.msixbundle", "f.xll"] {
             let path = put(&d, &format!("Downloads/{f}"));
             assert!(d.open_file(&path).unwrap_err().contains("seguridad"), "{f}");
         }
@@ -444,11 +445,16 @@ mod tests {
     }
     #[test]
     fn envia_a_la_papelera_pero_nunca_las_carpetas_principales() {
-        let (_dir, d) = home();
+        let (_dir, mut d) = home();
         let old = put(&d, "Documents/viejo.txt");
         d.to_trash(&old).unwrap();
         assert!(!Path::new(&old).exists());
         assert!(d.to_trash(&d.folders["documentos"].to_string_lossy()).unwrap_err().contains("principales"));
+        let cloud = d.folders["inicio"].join("OneDrive");
+        fs::create_dir_all(cloud.join("Escritorio")).unwrap();
+        d.folders.insert("escritorio", cloud.join("Escritorio"));
+        assert!(d.to_trash(&cloud.to_string_lossy()).unwrap_err().contains("principales"));
+        assert!(cloud.exists());
     }
     #[cfg(unix)]
     #[test]

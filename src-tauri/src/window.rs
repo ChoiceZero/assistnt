@@ -27,7 +27,7 @@ pub struct Window { id: String, title: String, app: String }
 mod real {
     use super::*;
     use crate::text::fold;
-    use std::{sync::Mutex, thread::sleep, time::{Duration, Instant}};
+    use std::{path::Path, sync::Mutex, thread::sleep, time::{Duration, Instant}};
     use windows::{
         Win32::{
             Foundation::{CloseHandle, HWND, LPARAM, RECT, WPARAM},
@@ -52,8 +52,8 @@ mod real {
                 return String::new();
             }
         }
-        let path = String::from_utf16_lossy(&name[..len as usize]);
-        path.rsplit('\\').next().unwrap_or("").trim_end_matches(".exe").into()
+        // Whatever the case: «CMD.EXE» is also «cmd».
+        Path::new(&String::from_utf16_lossy(&name[..len as usize])).file_stem().unwrap_or_default().to_string_lossy().into()
     }
 
     unsafe extern "system" fn each(h: HWND, list: LPARAM) -> BOOL {

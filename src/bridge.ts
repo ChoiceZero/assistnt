@@ -31,8 +31,7 @@ export const host = {
   cancelAgents: () => invoke<void>('cancel_agents').then(() => counting('cancelar')),
   /** Only the agent that answers as the brain. */
   cancelChat: () => invoke<void>('cancel_chat'),
-  /** Why the last order to turn the computer off was not obeyed, once. */
-  /** Answers when the action that is waiting has finished, or will not happen. */
+  /** Why the last order to turn the computer off was not obeyed, once. It answers when the action that is waiting has finished, or will not happen. */
   powerFailure: () => invoke<string | null>('power_failure').then((e) => e && fromNative(e)),
   allowEdits: (on: boolean) => invoke<void>('allow_edits', { on }),
   /** Open with the user's session. */
