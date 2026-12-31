@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { plain } from '../core/tools/outside'
 import { parseCommand, repair } from '../shared/commands'
 import { fold, sentences } from '../shared/text'
-import { afterWake, isEcho } from '../shared/wake'
+import { afterWake, isEcho, yesOrNo } from '../shared/wake'
 
 describe('palabra de activación', () => {
   it.each([
@@ -23,6 +23,12 @@ describe('palabra de activación', () => {
     expect(isEcho('la cámara está activada', 'Cámara activada. La cámara está operativa.')).toBe(true)
     expect(isEcho('para, abre la calculadora', 'Cámara activada.')).toBe(false)
   })
+})
+
+describe('respuesta a un permiso', () => {
+  it.each(['Sí.', '¡Claro!', 'Sí, adelante', 'vale', 'De acuerdo', 'OK', 'Bai', "D’acord"])('«%s» es que sí', (text) => expect(yesOrNo(text)).toBe(true))
+  it.each(['No.', 'no, gracias', 'Cancela', 'Déjalo', 'Claro que no', 'Vale, no', 'Sí… no, espera', 'OK, cancela', "Sure, don't", 'Bai, ez'])('«%s» es que no', (text) => expect(yesOrNo(text)).toBe(false))
+  it.each(['¿Qué hora es?', 'Noche cerrada', 'Siempre', ''])('«%s» no contesta', (text) => expect(yesOrNo(text)).toBeNull())
 })
 
 describe('órdenes directas', () => {

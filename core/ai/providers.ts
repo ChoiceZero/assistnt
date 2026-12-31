@@ -12,7 +12,7 @@ export type Msg =
   | { role: 'tool'; id: string; name: string; content: string; failed: boolean }
 
 export interface Brain { kind: 'ollama' | 'openai' | 'anthropic' | 'cli'; baseUrl: string; model: string; key?: string; local: boolean; /** Asks a terminal agent on the computer. */ ask?: (prompt: string, signal?: AbortSignal) => Promise<string> }
-export interface ChatRequest { system: string; messages: Msg[]; tools: ToolSpec[]; temperature: number; contextTokens: number; signal?: AbortSignal }
+export interface ChatRequest { system: string; messages: Msg[]; tools: ToolSpec[]; /** No more calls: only the answer. */ last?: boolean; temperature: number; contextTokens: number; signal?: AbortSignal }
 export interface ChatResult { content: string; calls: ToolCall[]; raw?: Anthropic.Beta.BetaContentBlock[] }
 
 export class ProviderError extends Error {}
@@ -137,6 +137,8 @@ async function anthropic(b: Brain, r: ChatRequest): Promise<ChatResult> {
       system: r.system,
       messages,
       ...(r.tools.length ? { tools: r.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.schema })) } : {}),
+      // The tools stay: Claude's thinking is signed with them, and without them the whole request is rejected.
+      ...(r.tools.length && r.last ? { tool_choice: { type: 'none' as const } } : {}),
       ...(effort ? { output_config: { effort: 'low' as const } } : {}),
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     }, { signal: r.signal })
@@ -169,7 +171,7 @@ async function cli(b: Brain, r: ChatRequest): Promise<ChatResult> {
   return { content, calls: [] }
 }
 
-export const chat = (b: Brain, r: ChatRequest): Promise<ChatResult> => ({ ollama, openai, anthropic, cli })[b.kind](b, r)
+export const chat = (b: Brain, r: ChatRequest): Promise<ChatResult> => ({ ollama, openai, anthropic, cli })[b.kind](b, r.last && b.kind !== 'anthropic' ? { ...r, tools: [] } : r)
 
 interface Offered { name: string; bytes: number; onlyTalks: boolean }
 export const listModels = async (b: Brain, wait?: number): Promise<string[]> => (await offered(b, wait)).map((m) => m.name)

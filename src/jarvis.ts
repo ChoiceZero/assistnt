@@ -1,4 +1,4 @@
-import { afterWake, isEcho } from '../shared/wake'
+import { afterWake, isEcho, yesOrNo } from '../shared/wake'
 import { repair } from '../shared/commands'
 import { fold } from '../shared/text'
 import { setLanguage, t, texts } from '../shared/i18n'
@@ -185,8 +185,8 @@ async function understand(audio: Float32Array, interrupted: boolean, question: n
     player.stop()
   }
   if (s.confirm) {
-    const answer = /^\W*(si|claro|adelante|confirmo|hazlo|vale|de acuerdo|yes|yeah|ok|okay|sure|go ahead|do it|bai|aurrera|ados|sim|adiante|d'acord|endavant|no|non|ez|cancela|cancel|dejalo|deixao|utzi)\b/.exec(fold(command ?? text))?.[1]
-    if (answer) return s.confirm.id === question && s.settings.supervision.voiceAnswers ? answerConfirm(!/^(no|non|ez|cancela|cancel|dejalo|deixao|utzi)$/.test(answer)) : undefined
+    const answer = yesOrNo(command ?? text)
+    if (answer !== null) return s.confirm.id === question && s.settings.supervision.voiceAnswers ? answerConfirm(answer) : undefined
   }
   if (!interrupted && !s.awaiting && command === null && !(stop && s.countdown)) return // not for us: forgotten
   set({ heard: text })
@@ -482,7 +482,7 @@ export async function start(again = false): Promise<void> {
   if (!again || get().infra.state !== 'stopped') set({ infra: { state: 'starting', detail: t`Conectando...` } })
   const attempt = () => connect(onEvent, () => {
     // Nothing that was in progress will finish.
-    set({ thinking: false, executing: 0, transcribing: false, confirm: null, pull: null, ai: null })
+    set({ thinking: false, executing: 0, transcribing: false, confirm: null, pull: null, ai: null, messages: get().messages.map((m) => (m.status === 'running' ? { ...m, status: 'error' } : m)) })
     void start(true)
   }, () => mine === starting)
   try {

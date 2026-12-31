@@ -355,9 +355,13 @@ const LINKS: &[&str] = &[
 const PROJECT: &str = "https://github.com/ChoiceZero/assistnt";
 /// Where T3 Code shows each of its threads.
 const THREADS: &str = "https://app.t3.codes/threads";
+/// Browsers read `%2e` as a dot too. After the `?` they are only text, as the dots of a report.
+fn climbs(rest: &str) -> bool {
+    rest.split(['?', '#']).next().unwrap_or("").to_lowercase().replace("%2e", ".").contains("..")
+}
 fn link_allowed(url: &str) -> bool {
     LINKS.contains(&url) || url == PROJECT || [PROJECT, THREADS].iter().any(|site| url.strip_prefix(site)
-        .is_some_and(|rest| rest.starts_with('/') && !rest.contains("..") && url.len() < 4000 && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '<' | '>'))))
+        .is_some_and(|rest| rest.starts_with('/') && !climbs(rest) && url.len() < 4000 && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\\' | '<' | '>'))))
 }
 #[tauri::command]
 async fn open_link(app: tauri::AppHandle, url: String) -> Res<()> {
@@ -590,10 +594,10 @@ mod tests {
     }
     #[test]
     fn solo_abre_los_enlaces_del_proyecto() {
-        for ok in [PROJECT, "https://github.com/ChoiceZero", "https://github.com/ChoiceZero/assistnt/issues/new?labels=bug&body=a%0Ab", "https://app.t3.codes/threads/a1/mcp:b2"] {
+        for ok in [PROJECT, "https://github.com/ChoiceZero", "https://github.com/ChoiceZero/assistnt/issues/new?labels=bug&body=a%0Ab", "https://github.com/ChoiceZero/assistnt/issues/new?body=1.+...", "https://app.t3.codes/threads/a1/mcp:b2"] {
             assert!(link_allowed(ok), "{ok}");
         }
-        for no in ["https://github.com/ChoiceZero/assistnt.evil.com", "https://app.t3.codes/otra", "https://app.t3.codes/threads/../x", "https://github.com/otro", "file:///C:/Windows", "calc.exe", "https://github.com/ChoiceZero/assistnt/../otro", "https://github.com/ChoiceZero/assistnt/a b", "https://github.com/ChoiceZero/assistnt/\"x"] {
+        for no in ["https://github.com/ChoiceZero/assistnt.evil.com", "https://app.t3.codes/otra", "https://app.t3.codes/threads/../x", "https://github.com/otro", "file:///C:/Windows", "calc.exe", "https://github.com/ChoiceZero/assistnt/../otro", "https://github.com/ChoiceZero/assistnt/%2E%2e/otro", "https://github.com/ChoiceZero/assistnt/a b", "https://github.com/ChoiceZero/assistnt/\"x"] {
             assert!(!link_allowed(no), "{no}");
         }
     }

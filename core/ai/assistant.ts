@@ -146,11 +146,15 @@ export class Assistant {
     while (start.length && start[0].role !== 'user') start.shift()
 
     const system = persona() + (tools.some((tool) => tool.name === 'use_skill') ? menu(this.d.skills?.() ?? [], s.ai.contextTokens) : '')
+    /** What has been sent stays as it was sent: Claude rejects its own thinking after a change in what came before. */
+    const sent: Msg[] = []
     for (let step = 0; ; step++) {
       const messages = await shrink([...start, ...turn], brain.model, s.ai.headroomUrl, this.d.log)
+      messages.splice(0, sent.length, ...sent)
+      sent.push(...messages.slice(sent.length))
       const answer = await chat(brain, {
         system: s.ai.instructions ? `${system}\n\nInstrucciones del usuario:\n${s.ai.instructions}` : system, messages, signal,
-        tools: step < s.ai.maxSteps ? tools : [],
+        tools, last: step >= s.ai.maxSteps,
         temperature: s.ai.temperature, contextTokens: s.ai.contextTokens,
       })
       signal.throwIfAborted()

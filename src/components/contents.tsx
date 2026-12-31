@@ -123,6 +123,7 @@ function Engine({ id }: { id: ProviderId }) {
   useEffect(() => setDraft(url), [url])
   const model = settings.model[id] || p.model || ''
   const local = isLocal(url)
+  const origin = URL.parse(url)?.origin
   const groups: [string, ProviderId[]][] = [
     [t`En este ordenador`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => isLocal(PROVIDERS[k].baseUrl) && !PROVIDERS[k].agent)],
     [t`Agentes`, (Object.keys(PROVIDERS) as ProviderId[]).filter((k) => PROVIDERS[k].agent)],
@@ -161,8 +162,9 @@ function Engine({ id }: { id: ProviderId }) {
         <label className="grow">{t`Dirección`}<input value={draft} onChange={(e) => setDraft(e.target.value)} type="url" /></label>
         <button disabled={draft === url}>{t`Guardar`}</button>
       </form>
-      {id !== 'ollama' && (
-        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, new URL(url).origin, key).then(() => setKey('')).then(refreshHost).then(refreshAi)))}>
+      {!origin && <p className="bad">{t`Esa dirección no es válida.`}</p>}
+      {id !== 'ollama' && origin && (
+        <form className="row" onSubmit={(e) => (e.preventDefault(), attempt(host.setSecret(id, origin, key).then(() => setKey('')).then(refreshHost).then(refreshAi)))}>
           <label className="grow">{ai?.hasKey ? t`Clave (guardada y cifrada)` : p.needsKey ? t`Clave (necesaria)` : t`Clave (opcional)`}<input value={key} onChange={(e) => setKey(e.target.value)} type="password" autoComplete="off" /></label>
           <button disabled={!key && !ai?.hasKey}>{key || !ai?.hasKey ? t`Guardar` : t`Borrar`}</button>
         </form>
@@ -398,7 +400,7 @@ function AgentsPanel() {
       <AgentPermissions />
       {agent?.ownPermissions && <p className="warning">{t`${agent.label} ignora este ajuste: aplica los permisos de su propia configuración.`}</p>}
       <h3>{t`Compatibles`}</h3>
-      <ul className="tools">{agents?.map((a) => <li key={a.id}>{a.label}<em>{a.installed ? 'instalado' : a.url.replace('https://', '')}</em></li>)}</ul>
+      <ul className="tools">{agents?.map((a) => <li key={a.id}>{a.label}<em>{a.installed ? t`instalado` : a.url.replace('https://', '')}</em></li>)}</ul>
       <button className="quiet" onClick={() => attempt(refreshHost())}>{t`Buscar de nuevo`}</button>
     </div>
   )

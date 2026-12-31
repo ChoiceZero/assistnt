@@ -76,9 +76,10 @@ pub fn stop(data: &Path) -> Res<bool> {
         Err(why)
     };
     if !ids.is_empty() {
-        let out = command(&docker).arg("stop").args(&ids).output().map_err(|e| format!("No he podido usar Docker: {e}"))?;
-        if !out.status.success() {
-            return failed(format!("Docker ha fallado: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        match command(&docker).arg("stop").args(&ids).output() {
+            Err(e) => return failed(format!("No he podido usar Docker: {e}")),
+            Ok(out) if !out.status.success() => return failed(format!("Docker ha fallado: {}", String::from_utf8_lossy(&out.stderr).trim())),
+            Ok(_) => {}
         }
     }
     // The port takes a moment to close.
